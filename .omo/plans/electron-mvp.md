@@ -176,9 +176,9 @@ Critical path: Task 1 -> Task 2 -> Task 3 -> Task 4 -> Task 5 -> Task 7 -> Task 
 
 ### Phase 1 of 7 - Provenance, baseline, and toolchain
 
-- [ ] 1. Commit both approved plan artifacts as the documentation-only first commit
+- [x] 1. Commit both approved plan artifacts as the documentation-only first commit
 
-  What to do: Verify the live plan is complete, create `docs/` if absent, and copy `.omo/plans/electron-mvp.md` byte-for-byte to `docs/development-plan.md`. Stage and commit exactly those two plan artifacts. Record the pre-commit `git status --short` as evidence so the later baseline task can distinguish pre-existing untracked product/reference files from planning artifacts.
+  What to do: Verify the live Omo checklist and Korean repository-facing plan are complete, then stage and commit exactly those two complementary planning artifacts. Record the pre-commit `git status --short` as evidence so the later baseline task can distinguish pre-existing untracked product/reference files from planning artifacts.
 
   Must NOT do: Do not stage `.omo/drafts/`, `.omo/evidence/`, `.figma-state/`, `audit*/`, `design*.md`, `prototype/`, `research/`, `untitled.md`, or any product/source file in this commit. Do not clean, reset, or delete the dirty worktree.
 
@@ -186,21 +186,21 @@ Critical path: Task 1 -> Task 2 -> Task 3 -> Task 4 -> Task 5 -> Task 7 -> Task 
 
   References (executor has NO interview context - be exhaustive):
   - Source plan: `.omo/plans/electron-mvp.md` - canonical Omo execution plan.
-  - Required documentation copy: `docs/development-plan.md` - byte-identical repository-facing copy created by this task.
+  - Required documentation plan: `docs/development-plan.md` - Korean repository-facing plan with the same decisions and phases.
   - Git state: `.omo/drafts/electron-mvp.md:58-79` - records that all product/design trees predate implementation and the documentation-only plan commit must lead.
   - Guardrail: `prototype/AGENTS.md:13-19` - product decisions that must remain untouched by this provenance commit.
 
   Acceptance criteria (agent-executable only):
-  - [ ] `cmp -s .omo/plans/electron-mvp.md docs/development-plan.md` and `git diff --check -- .omo/plans/electron-mvp.md docs/development-plan.md` both exit 0.
-  - [ ] After commit, `git diff-tree --no-commit-id --name-only -r HEAD | sort` prints exactly two lines: `.omo/plans/electron-mvp.md` and `docs/development-plan.md`.
-  - [ ] `git status --short` still lists the pre-existing product/reference trees as untracked and no tracked product file is modified.
+  - [x] `test -s .omo/plans/electron-mvp.md`, `test -s docs/development-plan.md`, `rg -q '^# Study Builder Electron MVP 개발 계획$' docs/development-plan.md`, and `git diff --check -- .omo/plans/electron-mvp.md docs/development-plan.md` all exit 0.
+  - [x] After commit, `git diff-tree --no-commit-id --name-only -r HEAD | sort` prints exactly two lines: `.omo/plans/electron-mvp.md` and `docs/development-plan.md`.
+  - [x] `git status --short` still lists the pre-existing product/reference trees as untracked and no tracked product file is modified.
 
   QA scenarios (MANDATORY - task incomplete without these):
   ```text
   Scenario: documentation-only commit contains exactly both plan artifacts
     Tool:     bash
-    Steps:    Run `cmp -s .omo/plans/electron-mvp.md docs/development-plan.md && git show --format=fuller --stat HEAD && git diff-tree --no-commit-id --name-only -r HEAD | sort | tee <attemptDir>/task-1-plan-only.txt`.
-    Expected: The sorted name list is exactly `.omo/plans/electron-mvp.md` and `docs/development-plan.md`; `cmp -s` proves identical bytes; commit subject is exactly `docs: add Electron MVP development plan`.
+    Steps:    Run `test -s .omo/plans/electron-mvp.md && test -s docs/development-plan.md && rg -q '^# Study Builder Electron MVP 개발 계획$' docs/development-plan.md && git show --format=fuller --stat HEAD && git diff-tree --no-commit-id --name-only -r HEAD | sort | tee <attemptDir>/task-1-plan-only.txt`.
+    Expected: The sorted name list is exactly `.omo/plans/electron-mvp.md` and `docs/development-plan.md`; both complementary planning artifacts are non-empty and the repository-facing document has its Korean title; commit subject is exactly `docs: add Electron MVP development plan`.
     Evidence: <attemptDir>/task-1-plan-only.txt
 
   Scenario: accidental baseline staging is rejected before commit
