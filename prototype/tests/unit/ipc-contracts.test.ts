@@ -1,16 +1,21 @@
 import { createRequire } from "node:module"
+import { existsSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import {
   IpcContractError,
   providerFailure,
   toPublicFailure,
 } from "../../electron/ipc/errors.js"
 import {
-  createOwnedEventSubscription,
   INPUT_VALIDATORS,
   validateAssistantPreview,
   validateProviderSave,
   validateTerminalResize,
 } from "../../electron/ipc/validate.js"
+import {
+  createOwnedEventSubscription,
+  EVENT_VALIDATORS,
+} from "../../electron/ipc/event-validate.js"
 import { describe, expect, it } from "vitest"
 
 type ContractRow = {
@@ -28,6 +33,12 @@ type ContractModule = {
   readonly ERROR_CODES: readonly string[]
   readonly IPC_CONTRACTS: readonly ContractRow[]
 }
+type PolicyTuple = readonly [
+  member: string,
+  prerequisite: string,
+  failures: readonly string[],
+  cancellation: string,
+]
 
 const Contracts: ContractModule = createRequire(import.meta.url)(
   "../../electron/ipc/contracts.cts",
@@ -67,7 +78,54 @@ const EXPECTED_ROWS = [
   ["assistant.onEnd", "sb:assistant:end", ["requestId", "outcome", "proposal?"], ["unsubscribe"]],
 ] as const
 
+const EXPECTED_POLICIES = [
+  ["appState.get", "app ready", ["IO_ERROR", "UNAVAILABLE"], "none"],
+  ["appState.update", "loaded revision", ["INVALID_INPUT", "CONFLICT", "IO_ERROR"], "none"],
+  ["wiki.list", "app ready", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["wiki.get", "document exists", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["wiki.create", "selected book exists", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["wiki.update", "loaded document revision", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["wiki.remove", "loaded document and explicit delete confirmation", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["wiki.savePracticeNote", "Save-to-Wiki preview confirmed", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["workspace.pick", "no dirty-buffer/process/stream transition", ["IO_ERROR"], "dialog cancel returns null"],
+  ["workspace.tree", "canonical workspace grant", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["file.read", "canonical workspace grant", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["file.write", "dirty editor and explicit Save confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["terminal.approve", "selected workspace, no active PTY, CommandApproval confirmed", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT"], "none"],
+  ["terminal.start", "matching unexpired one-use approval", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROCESS_ERROR"], "none"],
+  ["terminal.resize", "active owned session", ["INVALID_INPUT", "NOT_FOUND", "PROCESS_ERROR"], "none"],
+  ["terminal.cancel", "owned session or already ended", ["INVALID_INPUT", "PROCESS_ERROR"], "idempotent"],
+  ["terminal.onData", "owned session ID", [], "synchronous idempotent unsubscribe; no replay"],
+  ["terminal.onExit", "owned session ID", [], "exactly once; synchronous idempotent unsubscribe"],
+  ["provider.list", "app ready", ["IO_ERROR", "UNAVAILABLE"], "none"],
+  ["provider.save", "form confirmed and session-only confirmation when needed", ["INVALID_INPUT", "CONFLICT", "IO_ERROR", "UNAVAILABLE"], "none"],
+  ["provider.test", "saved provider with usable key", ["INVALID_INPUT", "NOT_FOUND", "PROVIDER_ERROR", "UNAVAILABLE"], "15 second timeout"],
+  ["provider.cancelTest", "owned in-flight test or already ended", ["INVALID_INPUT"], "idempotent"],
+  ["provider.setDefault", "saved provider", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["provider.remove", "delete confirmation and replacement default when needed", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["provider.replaceKey", "replace-key confirmation", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR", "UNAVAILABLE"], "none"],
+  ["provider.clearKey", "clear-key confirmation", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["assistant.preview", "supported text file and latest bounded run state", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "UNAVAILABLE"], "none"],
+  ["assistant.start", "unchanged context, provider/key, context confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROVIDER_ERROR", "UNAVAILABLE"], "none"],
+  ["assistant.cancel", "owned request or already ended", ["INVALID_INPUT"], "idempotent"],
+  ["assistant.onChunk", "owned request and monotonic sequence", [], "synchronous idempotent unsubscribe; late and duplicate ignored"],
+  ["assistant.onEnd", "owned request", [], "exactly once; synchronous idempotent unsubscribe"],
+] as const
+
 describe("IPC contracts", () => {
+  it("defines executable event payload validators", () => {
+    // Given: four event channels cross from main into the isolated preload.
+    const validatorPath = fileURLToPath(
+      new URL("../../electron/ipc/event-validate.ts", import.meta.url),
+    )
+
+    // When: the event boundary artifact is inspected.
+    const exists = existsSync(validatorPath)
+
+    // Then: event payloads have an executable validation boundary.
+    expect(exists).toBe(true)
+  })
+
   it("defines exactly every public method and event", () => {
     // Given: the authoritative 31-row preload table.
     const publicRows = Contracts.IPC_CONTRACTS.map(
@@ -90,15 +148,33 @@ describe("IPC contracts", () => {
   })
 
   it("records every bound, prerequisite, failure, and cancellation contract", () => {
-    // Given: each executable row and the shared bounds.
-    const knownCodes = new Set<string>(Contracts.ERROR_CODES)
-
-    // When: row metadata is checked as boundary policy.
-    const failuresAreKnown = Contracts.IPC_CONTRACTS.every(({ failures }) =>
-      failures.every((code) => knownCodes.has(code)),
+    // Given: the exact policy tuple for every authoritative row.
+    const policies = Contracts.IPC_CONTRACTS.map(
+      ({ member, prerequisite, failures, cancellation }): PolicyTuple => [
+        member,
+        prerequisite,
+        failures,
+        cancellation,
+      ],
     )
 
-    // Then: bounds are exact and every row has explicit policy.
+    // When: executable metadata is projected to policy fields.
+    const policyCount = policies.length
+
+    // Then: every policy and shared bound is pinned exactly.
+    expect(policyCount).toBe(31)
+    expect(policies).toEqual(EXPECTED_POLICIES)
+    expect(Contracts.ERROR_CODES).toEqual([
+      "INVALID_INPUT",
+      "PERMISSION_DENIED",
+      "NOT_FOUND",
+      "CONFLICT",
+      "CANCELLED",
+      "IO_ERROR",
+      "PROCESS_ERROR",
+      "PROVIDER_ERROR",
+      "UNAVAILABLE",
+    ])
     expect(Contracts.BOUNDS).toEqual({
       id: 64,
       name: 80,
@@ -120,14 +196,53 @@ describe("IPC contracts", () => {
       eventChunkBytes: 65_536,
       proposalBytes: 2_097_152,
     })
-    expect(failuresAreKnown).toBe(true)
-    expect(Contracts.IPC_CONTRACTS.every(({ prerequisite }) => prerequisite.length > 0)).toBe(true)
-    expect(Contracts.IPC_CONTRACTS.every(({ cancellation }) => cancellation.length > 0)).toBe(true)
-    expect(Contracts.IPC_CONTRACTS.filter(({ cancellation }) => cancellation === "idempotent").map(({ member }) => member)).toEqual([
-      "terminal.cancel",
-      "provider.cancelTest",
-      "assistant.cancel",
-    ])
+  })
+
+  it("fails policy equality for a mutation or row removal", () => {
+    // Given: the exact serialized policy table.
+    const expected = JSON.stringify(EXPECTED_POLICIES)
+    const policies = Contracts.IPC_CONTRACTS.map(
+      ({ member, prerequisite, failures, cancellation }): PolicyTuple => [
+        member,
+        prerequisite,
+        failures,
+        cancellation,
+      ],
+    )
+
+    // When: every row is removed or each policy field is independently changed.
+    const mutations = policies.flatMap((row, index) => {
+      const changedPrerequisite = policies.map((candidate, candidateIndex) =>
+        candidateIndex === index
+          ? [candidate[0], `${candidate[1]} changed`, candidate[2], candidate[3]]
+          : candidate,
+      )
+      const changedFailures = policies.map((candidate, candidateIndex) =>
+        candidateIndex === index
+          ? [
+              candidate[0],
+              candidate[1],
+              candidate[2].length === 0 ? ["INVALID_INPUT"] : candidate[2].slice(1),
+              candidate[3],
+            ]
+          : candidate,
+      )
+      const changedCancellation = policies.map((candidate, candidateIndex) =>
+        candidateIndex === index
+          ? [candidate[0], candidate[1], candidate[2], `${candidate[3]} changed`]
+          : candidate,
+      )
+      return [
+        policies.filter((_, candidateIndex) => candidateIndex !== index),
+        changedPrerequisite,
+        changedFailures,
+        changedCancellation,
+      ]
+    })
+
+    // Then: all 124 mutations are observable contract failures.
+    expect(mutations).toHaveLength(31 * 4)
+    expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 
   it("accepts valid capability payloads", () => {
@@ -227,29 +342,211 @@ describe("IPC contracts", () => {
     expect(terminal.ok ? true : terminal.error.retryable).toBe(false)
   })
 
+  it("validates every fixed event payload and bound", () => {
+    // Given: one valid payload for each fixed event channel.
+    const cases = [
+      [
+        EVENT_VALIDATORS["terminal.onData"],
+        { sessionId: "session_1", chunk: "가".repeat(21_845) },
+      ],
+      [
+        EVENT_VALIDATORS["terminal.onExit"],
+        {
+          sessionId: "session_1",
+          exitCode: 0,
+          signal: null,
+          summary: "통과",
+        },
+      ],
+      [
+        EVENT_VALIDATORS["assistant.onChunk"],
+        { requestId: "request_1", sequence: 0, text: "응답" },
+      ],
+      [
+        EVENT_VALIDATORS["assistant.onEnd"],
+        {
+          requestId: "request_1",
+          outcome: "completed",
+          proposal: {
+            relativePath: "src/main.ts",
+            baseRevision: 0,
+            replacement: "text",
+          },
+        },
+      ],
+    ] as const
+
+    // When: each event crosses its fixed-channel parser.
+    const results = cases.map(([validator, input]) => validator(input))
+
+    // Then: all four payloads preserve their declared fields.
+    expect(results.every(({ ok }) => ok)).toBe(true)
+    expect(results.map((result) => result.ok ? Object.keys(result.value) : [])).toEqual([
+      ["sessionId", "chunk"],
+      ["sessionId", "exitCode", "signal", "summary"],
+      ["requestId", "sequence", "text"],
+      ["requestId", "outcome", "proposal"],
+    ])
+  })
+
+  it("rejects malformed fixed events at the preload boundary", () => {
+    // Given: unknown fields, invalid owners, bounds, enums, and proposals.
+    const invalid = [
+      EVENT_VALIDATORS["terminal.onData"]({
+        sessionId: "session_1",
+        chunk: "",
+        extra: true,
+      }),
+      EVENT_VALIDATORS["terminal.onData"]({
+        sessionId: "../session",
+        chunk: "",
+      }),
+      EVENT_VALIDATORS["terminal.onData"]({
+        sessionId: "session_1",
+        chunk: "x".repeat(64 * 1_024 + 1),
+      }),
+      EVENT_VALIDATORS["terminal.onExit"]({
+        sessionId: "session_1",
+        exitCode: "0",
+        signal: null,
+        summary: "",
+      }),
+      EVENT_VALIDATORS["terminal.onExit"]({
+        sessionId: "session_1",
+        exitCode: 0,
+        signal: null,
+        summary: "",
+        extra: true,
+      }),
+      EVENT_VALIDATORS["terminal.onExit"]({
+        sessionId: "session_1",
+        exitCode: 0,
+        signal: null,
+        summary: "x".repeat(64 * 1_024 + 1),
+      }),
+      EVENT_VALIDATORS["assistant.onChunk"]({
+        requestId: "request_1",
+        sequence: -1,
+        text: "",
+      }),
+      EVENT_VALIDATORS["assistant.onChunk"]({
+        requestId: "../request",
+        sequence: 0,
+        text: "",
+      }),
+      EVENT_VALIDATORS["assistant.onChunk"]({
+        requestId: "request_1",
+        sequence: 0,
+        text: "",
+        extra: true,
+      }),
+      EVENT_VALIDATORS["assistant.onChunk"]({
+        requestId: "request_1",
+        sequence: 0,
+        text: "x".repeat(64 * 1_024 + 1),
+      }),
+      EVENT_VALIDATORS["assistant.onEnd"]({
+        requestId: "request_1",
+        outcome: "unknown",
+      }),
+      EVENT_VALIDATORS["assistant.onEnd"]({
+        requestId: "../request",
+        outcome: "failed",
+      }),
+      EVENT_VALIDATORS["assistant.onEnd"]({
+        requestId: "request_1",
+        outcome: "failed",
+        extra: true,
+      }),
+      EVENT_VALIDATORS["assistant.onEnd"]({
+        requestId: "request_1",
+        outcome: "completed",
+        proposal: {
+          relativePath: "/tmp/secret",
+          baseRevision: 0,
+          replacement: "",
+        },
+      }),
+      EVENT_VALIDATORS["assistant.onEnd"]({
+        requestId: "request_1",
+        outcome: "completed",
+        proposal: {
+          relativePath: "src/main.ts",
+          baseRevision: -1,
+          replacement: "",
+        },
+      }),
+      EVENT_VALIDATORS["assistant.onEnd"]({
+        requestId: "request_1",
+        outcome: "completed",
+        proposal: {
+          relativePath: "src/main.ts",
+          baseRevision: 0,
+          replacement: "",
+          extra: true,
+        },
+      }),
+      EVENT_VALIDATORS["assistant.onEnd"]({
+        requestId: "request_1",
+        outcome: "completed",
+        proposal: {
+          relativePath: "src/main.ts",
+          baseRevision: 0,
+          replacement: "x".repeat(2 * 1_024 * 1_024 + 1),
+        },
+      }),
+    ]
+
+    // When: malformed event results are serialized.
+    const serialized = JSON.stringify(invalid)
+
+    // Then: every event is rejected without payload data leaking into errors.
+    expect(invalid.every((result) => !result.ok && result.error.code === "INVALID_INPUT")).toBe(true)
+    expect(serialized).not.toContain("/tmp/secret")
+    expect(EVENT_VALIDATORS["assistant.onEnd"]({
+      requestId: "request_1",
+      outcome: "completed",
+      proposal: {
+        relativePath: "../secret",
+        baseRevision: 0,
+        replacement: "",
+      },
+    })).toEqual({
+      ok: false,
+      error: {
+        code: "PERMISSION_DENIED",
+        message: "허용되지 않은 작업입니다.",
+        retryable: false,
+      },
+    })
+  })
+
   it("filters owned events, orders chunks, and unsubscribes idempotently", () => {
     // Given: one owned monotonic event subscription.
     const received: number[] = []
     let removals = 0
     const subscription = createOwnedEventSubscription(
       "request_1",
+      (event: { readonly requestId: string; readonly sequence: number }) =>
+        event.requestId,
       "monotonic",
       (event) => {
-        if (event.sequence !== undefined) received.push(event.sequence)
+        received.push(event.sequence)
       },
       () => {
         removals += 1
       },
+      (event) => event.sequence,
     )
 
     // When: foreign, duplicate, ordered, and post-unsubscribe events arrive.
-    subscription.dispatch({ ownerId: "request_2", sequence: 0 })
-    subscription.dispatch({ ownerId: "request_1", sequence: 1 })
-    subscription.dispatch({ ownerId: "request_1", sequence: 1 })
-    subscription.dispatch({ ownerId: "request_1", sequence: 2 })
+    subscription.dispatch({ requestId: "request_2", sequence: 0 })
+    subscription.dispatch({ requestId: "request_1", sequence: 1 })
+    subscription.dispatch({ requestId: "request_1", sequence: 1 })
+    subscription.dispatch({ requestId: "request_1", sequence: 2 })
     subscription.unsubscribe()
     subscription.unsubscribe()
-    subscription.dispatch({ ownerId: "request_1", sequence: 3 })
+    subscription.dispatch({ requestId: "request_1", sequence: 3 })
 
     // Then: only owned monotonic events are delivered and removal happens once.
     expect(received).toEqual([1, 2])
@@ -261,6 +558,7 @@ describe("IPC contracts", () => {
     let deliveries = 0
     const subscription = createOwnedEventSubscription(
       "session_1",
+      (event: { readonly sessionId: string }) => event.sessionId,
       "once",
       () => {
         deliveries += 1
@@ -269,8 +567,8 @@ describe("IPC contracts", () => {
     )
 
     // When: the terminal event is emitted twice.
-    subscription.dispatch({ ownerId: "session_1" })
-    subscription.dispatch({ ownerId: "session_1" })
+    subscription.dispatch({ sessionId: "session_1" })
+    subscription.dispatch({ sessionId: "session_1" })
 
     // Then: exactly one terminal event is delivered.
     expect(deliveries).toBe(1)

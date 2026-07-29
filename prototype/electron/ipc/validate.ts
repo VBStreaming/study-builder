@@ -25,46 +25,9 @@ type WikiBlock = {
   readonly type: string
   readonly content: JsonValue
 }
-type OwnedEvent = {
-  readonly ownerId: string
-  readonly sequence?: number
-}
-type OwnedEventSubscription = {
-  readonly dispatch: (event: OwnedEvent) => void
-  readonly unsubscribe: () => void
-}
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 const DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
-
-export function createOwnedEventSubscription(
-  ownerId: string,
-  mode: "all" | "monotonic" | "once",
-  listener: (event: OwnedEvent) => void,
-  remove: () => void,
-): OwnedEventSubscription {
-  let active = true
-  let delivered = false
-  let lastSequence = -1
-  return {
-    dispatch(event): void {
-      if (!active || event.ownerId !== ownerId || (mode === "once" && delivered)) {
-        return
-      }
-      if (mode === "monotonic") {
-        if (event.sequence === undefined || event.sequence <= lastSequence) return
-        lastSequence = event.sequence
-      }
-      delivered = true
-      listener(event)
-    },
-    unsubscribe(): void {
-      if (!active) return
-      active = false
-      remove()
-    },
-  }
-}
 
 function success<T>(value: T): Result<T> {
   return { ok: true, value }
