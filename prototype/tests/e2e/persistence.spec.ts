@@ -1,12 +1,82 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type {} from "../../src/electron-api.d.ts";
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const mainPath = join(projectRoot, "dist/electron/main.mjs");
 const evidenceRoot = join(projectRoot, ".omo/evidence/task-7");
+const fakeServers: Array<ReturnType<typeof createServer>> = [];
+
+async function startFakeAssistant() {
+  const server = createServer((request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk: string) => {
+      body += chunk;
+    });
+    request.on("end", () => {
+      const requestBody = JSON.parse(body) as {
+        readonly messages: readonly { readonly content: string }[];
+      };
+      const snapshot = JSON.parse(
+        requestBody.messages.at(-1)?.content ?? "{}",
+      ) as {
+        readonly selectedFile?: {
+          readonly relativePath?: string;
+          readonly revision?: number;
+          readonly content?: string;
+        };
+      };
+      const file = snapshot.selectedFile;
+      const proposal = JSON.stringify({
+        relativePath: file?.relativePath ?? "PostController.java",
+        baseRevision: file?.revision ?? 0,
+        replacement: file?.content?.replace("/post", "/posts") ?? "",
+      });
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(
+        `data: ${JSON.stringify({
+          choices: [{
+            delta: {
+              content: `수정안을 확인하세요.<study-builder-proposal>${proposal}</study-builder-proposal>`,
+            },
+          }],
+        })}\n\ndata: [DONE]\n\n`,
+      );
+    });
+  });
+  fakeServers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("fake assistant address unavailable");
+  }
+  return `http://127.0.0.1:${address.port}`;
+}
+
+test.afterEach(async () => {
+  await Promise.all(fakeServers.splice(0).map((server) => {
+    server.closeAllConnections();
+    return new Promise<void>((resolve) => server.close(() => resolve()));
+  }));
+});
+
+async function configureAssistant(
+  page: Awaited<ReturnType<Awaited<ReturnType<typeof launch>>["firstWindow"]>>,
+  baseUrl: string,
+) {
+  await page.getByRole("button", { name: "AI 제공자 설정" }).click();
+  await page.getByLabel("제공자 이름").fill("Persistence fixture");
+  await page.getByLabel("Base URL").fill(baseUrl);
+  await page.getByLabel("모델").fill("fixture-model");
+  await page.getByLabel("API 키").fill("fixture-key");
+  await page.getByRole("button", { name: "추가", exact: true }).last().click();
+  await page.getByRole("button", { name: "기본값으로 설정" }).click();
+  await page.getByRole("button", { name: "제공자 설정 닫기" }).click();
+}
 
 function launch(userData: string, failWrites = false, workspace?: string) {
   return electron.launch({
@@ -30,6 +100,10 @@ async function createTerminalWorkspace(root: string) {
     "#!/bin/sh\ncount_file=\"$PWD/.terminal-run-count\"\ncount=$(cat \"$count_file\" 2>/dev/null || printf 0)\ncount=$((count + 1))\nprintf '%s' \"$count\" > \"$count_file\"\nprintf 'PostControllerTest run %s\\n' \"$count\"\n[ \"$count\" -gt 1 ]\n",
   );
   await chmod(join(root, "gradlew"), 0o755);
+  await writeFile(
+    join(root, "PostController.java"),
+    '@PostMapping("/post")\n',
+  );
   return root;
 }
 
@@ -141,6 +215,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
   // Given
   const userData = testInfo.outputPath("user-data");
   const workspace = await createTerminalWorkspace(testInfo.outputPath("workspace"));
+  const providerUrl = await startFakeAssistant();
   let app = await launch(userData, false, workspace);
 
   try {
@@ -155,13 +230,28 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
       .click();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+    await configureAssistant(page, providerUrl);
     await page
       .getByRole("separator", { name: "실습 목록 너비 조절" })
       .press("ArrowRight");
+    await expect.poll(async () =>
+      page.evaluate(async () => {
+        const state = await window.studyBuilder?.appState.get();
+        const layout = state?.ok ? state.value.state["layout"] : null;
+        return (
+          typeof layout === "object"
+          && layout !== null
+          && !Array.isArray(layout)
+          && "navigationWidth" in layout
+          && typeof layout["navigationWidth"] === "number"
+        );
+      }),
+    ).toBe(true);
     await page.getByRole("button", { name: "테스트 실행" }).last().click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
+    await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
     await page.getByRole("button", { name: /수정안 검토/ }).click();
     await page.getByRole("button", { name: "적용", exact: true }).click();
     await page.getByRole("button", { name: "테스트 다시 실행" }).click();
@@ -241,6 +331,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
   // Given
   const userData = testInfo.outputPath("user-data");
   const workspace = await createTerminalWorkspace(testInfo.outputPath("workspace"));
+  const providerUrl = await startFakeAssistant();
   let app = await launch(userData, false, workspace);
   try {
     const page = await app.firstWindow();
@@ -249,6 +340,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     ).toBeVisible();
     await page.getByRole("button", { name: "학습 모드 열기" }).click();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await configureAssistant(page, providerUrl);
   } finally {
     await app.close();
   }
@@ -258,16 +350,19 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     const page = await app.firstWindow();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
-    await page.getByRole("button", { name: "테스트 실행" }).last().click();
+    await page.getByRole("button", { name: "테스트 실행" }).last().press("Enter");
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
+    await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
     await page.getByRole("button", { name: /수정안 검토/ }).click();
     await page.getByRole("button", { name: "적용", exact: true }).click();
     await page.getByRole("button", { name: "테스트 다시 실행" }).click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("파일 작업에 실패했습니다.");
+    await expect(page.locator(".app-operation-error")).toContainText(
+      "파일 작업에 실패했습니다.",
+    );
 
     // When: a confirmed practice note reaches the injected atomic-write failure.
     await page.getByRole("button", { name: "이번 오류를 노트로 저장" }).click();
@@ -290,16 +385,21 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     });
     expect(noteCount).toBe(0);
     await page.getByRole("button", { name: "취소", exact: true }).click();
+    page.once("dialog", (dialog) => dialog.dismiss());
     await page
       .getByRole("tablist", { name: "작업공간 모드" })
       .getByRole("tab", { name: "위키" })
       .click();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
-    await expect(page.getByRole("alert")).toContainText("파일 작업에 실패했습니다.");
+    await expect(page.locator(".app-operation-error")).toContainText(
+      "파일 작업에 실패했습니다.",
+    );
     await page.screenshot({
       path: join(evidenceRoot, "failed-persistence-preserves-ui.png"),
       fullPage: true,
     });
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(page.getByLabel("수정됨")).toHaveCount(0);
   } finally {
     await app.close();
   }

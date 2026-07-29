@@ -9,6 +9,7 @@ import {
 import { registerIpcHandlers } from "./ipc/register-handlers.js"
 import { createAppHandlers } from "./ipc/register-app-handlers.js"
 import { createProviderHandlers } from "./ipc/register-provider-handlers.js"
+import { createAssistantHandlers } from "./ipc/register-assistant-handlers.js"
 import { createWorkspaceHandlers } from "./ipc/register-workspace-handlers.js"
 import { createTerminalHandlers } from "./ipc/register-terminal-handlers.js"
 import {
@@ -24,6 +25,8 @@ import { JsonStore } from "./storage/json-store.js"
 import { WorkspaceService } from "./workspace/workspace-service.js"
 import { ApprovalStore } from "./terminal/approval-store.js"
 import { TerminalService } from "./terminal/terminal-service.js"
+import { AssistantService } from "./assistant/assistant-service.js"
+import { IpcContractError } from "./ipc/errors.js"
 import { installShutdownGuard } from "./lifecycle/shutdown-guard.js"
 import {
   providerEncryption,
@@ -85,7 +88,7 @@ function createMainWindow(): BrowserWindow {
       }
     },
   })
-  const terminalHandlers = createTerminalHandlers(new TerminalService({
+  const terminalService = new TerminalService({
     approvals: new ApprovalStore(),
     workspaceRoot: () => workspaceService.currentRoot(),
     emitData: (ownerId, event) => {
@@ -99,13 +102,40 @@ function createMainWindow(): BrowserWindow {
       }
     },
     reportCleanupFailure: reportTerminalCleanupFailure,
-  }))
+  })
+  const terminalHandlers = createTerminalHandlers(terminalService)
+  const assistantService = new AssistantService({
+    readFile: (input) => workspaceService.readFile(input),
+    terminalSummary: (ownerId) => terminalService.latestSummary(ownerId),
+    provider: async () => {
+      const selected = (await providerStore.list()).find(
+        (provider) => provider.isDefault,
+      )
+      if (selected === undefined) throw new IpcContractError("UNAVAILABLE")
+      return {
+        baseUrl: selected.baseUrl,
+        model: selected.model,
+        key: await providerStore.getKey(selected.id),
+      }
+    },
+    emitChunk: (ownerId, event) => {
+      if (ownerId === window.webContents.id && !window.webContents.isDestroyed()) {
+        window.webContents.send("sb:assistant:chunk", event)
+      }
+    },
+    emitEnd: (ownerId, event) => {
+      if (ownerId === window.webContents.id && !window.webContents.isDestroyed()) {
+        window.webContents.send("sb:assistant:end", event)
+      }
+    },
+  })
   const services = createServices(
     undefined,
     createAppHandlers(repository),
     createProviderHandlers({ store: providerStore }),
     workspaceHandlers,
     terminalHandlers,
+    createAssistantHandlers(assistantService),
   )
   const removeHandlers = registerIpcHandlers({
     ipcMain,
@@ -145,6 +175,7 @@ function createMainWindow(): BrowserWindow {
       removeHandlers()
       removeGuards()
       vault.clearSession()
+      assistantService.dispose()
     }
     return services.dispose()
   }

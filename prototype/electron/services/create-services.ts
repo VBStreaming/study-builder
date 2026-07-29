@@ -1,6 +1,7 @@
 import { failure, type IpcResult } from "../ipc/errors.js"
 import type { AppHandlers } from "../ipc/register-app-handlers.js"
 import type { createProviderHandlers } from "../ipc/register-provider-handlers.js"
+import type { AssistantHandlers } from "../ipc/register-assistant-handlers.js"
 import type { WorkspaceHandlers } from "../ipc/register-workspace-handlers.js"
 import type { TerminalHandlers } from "../ipc/register-terminal-handlers.js"
 import type { InvokeMember, ServiceHandler } from "../ipc/register-handlers.js"
@@ -21,6 +22,7 @@ export function createServices(
   providerHandlers?: ProviderHandlers,
   workspaceHandlers?: WorkspaceHandlers,
   terminalHandlers?: TerminalHandlers,
+  assistantHandlers?: AssistantHandlers,
 ): ServiceCollection {
   let active = true
   const handler: ServiceHandler = async (input, ownerId) =>
@@ -57,9 +59,9 @@ export function createServices(
       "provider.remove": providerHandlers?.["provider.remove"] ?? handler,
       "provider.replaceKey": providerHandlers?.["provider.replaceKey"] ?? handler,
       "provider.clearKey": providerHandlers?.["provider.clearKey"] ?? handler,
-      "assistant.preview": handler,
-      "assistant.start": handler,
-      "assistant.cancel": handler,
+      "assistant.preview": assistantHandlers?.["assistant.preview"] ?? handler,
+      "assistant.start": assistantHandlers?.["assistant.start"] ?? handler,
+      "assistant.cancel": assistantHandlers?.["assistant.cancel"] ?? handler,
     },
     async dispose(): Promise<boolean> {
       if (active) {

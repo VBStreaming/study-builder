@@ -63,6 +63,17 @@
   background: var(--soft);
 }
 
+.agent-error {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--type-label);
+  line-height: 1.55;
+}
+
 .agent-context > strong,
 .error-explanation > span,
 .agent-hint > span,

@@ -33,6 +33,7 @@ function success<T>(value: T): IpcResult<T> {
 export class TerminalService {
   readonly sessions = new Map<number, TerminalSession>()
   readonly endedSessionIds = new Map<number, string>()
+  readonly summaries = new Map<number, string>()
   readonly ptyFactory: PtyFactory
   readonly environment: NodeJS.ProcessEnv
   readonly setTimer: typeof setTimeout
@@ -165,6 +166,7 @@ export class TerminalService {
 
   async disposeOwner(ownerId: number): Promise<boolean> {
     this.options.approvals.clearOwner(ownerId)
+    this.summaries.delete(ownerId)
     const session = this.sessions.get(ownerId)
     if (session === undefined) return true
     session.sentSignal = 9
@@ -176,8 +178,15 @@ export class TerminalService {
     const cleaned = (await Promise.all(
       [...this.sessions.keys()].map((ownerId) => this.disposeOwner(ownerId)),
     )).every((result) => result)
-    if (cleaned) this.endedSessionIds.clear()
+    if (cleaned) {
+      this.endedSessionIds.clear()
+      this.summaries.clear()
+    }
     return cleaned
+  }
+
+  latestSummary(ownerId: number): string {
+    return this.summaries.get(ownerId) ?? ""
   }
 
   private ownedSession(ownerId: number, sessionId: string): TerminalSession | null {
@@ -232,6 +241,7 @@ export class TerminalService {
   ): void {
     if (session.closed) return
     const summary = utf8Tail(session.tail, MAX_SUMMARY_BYTES)
+    this.summaries.set(session.ownerId, summary)
     this.finish(session)
     this.options.emitExit(session.ownerId, {
       sessionId: session.sessionId,
