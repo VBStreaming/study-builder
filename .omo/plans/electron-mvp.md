@@ -214,7 +214,7 @@ Critical path: Task 1 -> Task 2 -> Task 3 -> Task 4 -> Task 5 -> Task 7 -> Task 
 
 - [ ] 2. Import the existing prototype and design evidence as a clean baseline
 
-  What to do: Add a root `.gitignore` that excludes `node_modules/`, `dist/`, `release/`, Playwright output, logs, local env/secrets, OS files, `.omo/drafts/`, and `.omo/evidence/`. Stage the existing source/reference baseline: `.figma-state/`, `audit/`, `audit-alignment/`, `design.md`, `design-qa.md`, `prototype/` excluding ignored output, and `research/`. The current `untitled.md` is a zero-byte untracked scratch file: verify `test ! -s untitled.md`, then remove that one file before staging so the baseline leaves no unexplained untracked artifact. Run the existing build/Sites tests, then create a distinct baseline commit before Electron changes.
+  What to do: Add a root `.gitignore` that excludes `node_modules/`, `dist/`, `release/`, Playwright output, logs, local env/secrets, OS files, `.omo/drafts/`, `.omo/evidence/`, and the existing root scratch path `/untitled.md`. Stage the existing source/reference baseline: `.figma-state/`, `audit/`, `audit-alignment/`, `design.md`, `design-qa.md`, `prototype/` excluding ignored output, and `research/`. Preserve the current zero-byte untracked `untitled.md` in place; it belongs to the user and must not be removed or committed. Run the existing build/Sites tests, then create a distinct baseline commit before Electron changes.
 
   Must NOT do: Do not include `prototype/node_modules/`, `prototype/dist/`, `.omo/evidence/`, future Electron changes, credentials, generated packages, or unrelated machine files. Do not rewrite the prototype to make baseline checks pass.
 
@@ -231,7 +231,7 @@ Critical path: Task 1 -> Task 2 -> Task 3 -> Task 4 -> Task 5 -> Task 7 -> Task 
   - [ ] From `prototype/`, `npm run build && npm run test:sites` exits 0 and produces `dist/client/index.html`, `dist/server/index.js`, and `dist/.openai/hosting.json`.
   - [ ] `git show --name-status --format= HEAD` for the baseline commit contains only `.gitignore` and the enumerated baseline paths.
   - [ ] `git ls-tree -r --name-only HEAD | rg '(^|/)(node_modules|dist|release|playwright-report|test-results)(/|$)|\\.env($|\\.)|\\.omo/evidence/'` returns no matches.
-  - [ ] `test ! -e untitled.md` exits 0 after the verified zero-byte scratch removal, and `git status --short --untracked-files=all` has no unexplained untracked product/reference path.
+  - [ ] `test -e untitled.md && test ! -s untitled.md && git check-ignore -q untitled.md` exits 0, proving the user scratch file remains intact but outside the baseline commit; `git status --short --untracked-files=all` has no unexplained untracked product/reference path.
 
   QA scenarios (MANDATORY - task incomplete without these):
   ```text
