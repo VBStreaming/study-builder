@@ -1,0 +1,119 @@
+type IpcResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | {
+      readonly ok: false
+      readonly error: {
+        readonly code:
+          | "INVALID_INPUT"
+          | "PERMISSION_DENIED"
+          | "NOT_FOUND"
+          | "CONFLICT"
+          | "CANCELLED"
+          | "IO_ERROR"
+          | "PROCESS_ERROR"
+          | "PROVIDER_ERROR"
+          | "UNAVAILABLE"
+        readonly message: string
+        readonly retryable: boolean
+      }
+    }
+type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue }
+type WikiBlock = {
+  readonly id: string
+  readonly type: string
+  readonly content: JsonValue
+}
+type AppStatePatch = {
+  readonly screen?: JsonValue
+  readonly book?: JsonValue
+  readonly page?: JsonValue
+  readonly mode?: JsonValue
+  readonly step?: JsonValue
+  readonly workspace?: JsonValue
+  readonly file?: JsonValue
+  readonly run?: JsonValue
+  readonly layout?: JsonValue
+}
+type WikiDocument = {
+  readonly id: string
+  readonly bookId: string
+  readonly title: string
+  readonly blocks: readonly WikiBlock[]
+}
+type RevisionedDocument = {
+  readonly revision: number
+  readonly document: WikiDocument
+}
+type ProviderMetadata = {
+  readonly id: string
+  readonly name: string
+  readonly type: "openai-compatible"
+  readonly baseUrl: string
+  readonly model: string
+  readonly hasKey: boolean
+  readonly maskedKey: string | null
+  readonly isDefault: boolean
+}
+type Unsubscribe = () => void
+
+interface StudyBuilderApi {
+  readonly appState: {
+    readonly get: () => Promise<IpcResult<{ readonly revision: number; readonly state: Readonly<Record<string, JsonValue>> }>>
+    readonly update: (input: { readonly expectedRevision: number; readonly patch: AppStatePatch }) => Promise<IpcResult<{ readonly revision: number; readonly state: Readonly<Record<string, JsonValue>> }>>
+  }
+  readonly wiki: {
+    readonly list: (input: { readonly bookId: string }) => Promise<IpcResult<readonly { readonly id: string; readonly bookId: string; readonly title: string }[]>>
+    readonly get: (input: { readonly documentId: string }) => Promise<IpcResult<RevisionedDocument>>
+    readonly create: (input: { readonly bookId: string; readonly title: string; readonly blocks: readonly WikiBlock[] }) => Promise<IpcResult<RevisionedDocument>>
+    readonly update: (input: { readonly documentId: string; readonly expectedRevision: number; readonly title: string; readonly blocks: readonly WikiBlock[] }) => Promise<IpcResult<RevisionedDocument>>
+    readonly remove: (input: { readonly documentId: string; readonly expectedRevision: number; readonly confirmed: true }) => Promise<IpcResult<{ readonly documentId: string }>>
+    readonly savePracticeNote: (input: { readonly documentId: string; readonly expectedRevision: number; readonly anchorId: string; readonly note: string; readonly runSummary: string }) => Promise<IpcResult<RevisionedDocument>>
+  }
+  readonly workspace: {
+    readonly pick: () => Promise<IpcResult<{ readonly id: string; readonly name: string; readonly rootName: string } | null>>
+    readonly tree: (input: { readonly relativePath: string; readonly maxDepth: 20 }) => Promise<IpcResult<readonly { readonly relativePath: string; readonly name: string; readonly kind: "file" | "directory" }[]>>
+  }
+  readonly file: {
+    readonly read: (input: { readonly relativePath: string }) => Promise<IpcResult<{ readonly relativePath: string; readonly content: string; readonly revision: number }>>
+    readonly write: (input: { readonly relativePath: string; readonly content: string; readonly expectedRevision: number; readonly confirmed: true }) => Promise<IpcResult<{ readonly relativePath: string; readonly revision: number }>>
+  }
+  readonly terminal: {
+    readonly approve: (input: { readonly commandId: string; readonly display: string; readonly executable: string; readonly args: readonly string[] }) => Promise<IpcResult<{ readonly approvalToken: string; readonly expiresAt: number }>>
+    readonly start: (input: { readonly approvalToken: string; readonly cols: number; readonly rows: number }) => Promise<IpcResult<{ readonly sessionId: string }>>
+    readonly resize: (input: { readonly sessionId: string; readonly cols: number; readonly rows: number }) => Promise<IpcResult<{ readonly sessionId: string }>>
+    readonly cancel: (input: { readonly sessionId: string }) => Promise<IpcResult<{ readonly sessionId: string; readonly stopped: boolean }>>
+    readonly onData: (listener: (event: { readonly sessionId: string; readonly chunk: string }) => void) => Unsubscribe
+    readonly onExit: (listener: (event: { readonly sessionId: string; readonly exitCode: number | null; readonly signal: number | null; readonly summary: string }) => void) => Unsubscribe
+  }
+  readonly provider: {
+    readonly list: () => Promise<IpcResult<readonly ProviderMetadata[]>>
+    readonly save: (input: { readonly id?: string; readonly name: string; readonly type: "openai-compatible"; readonly baseUrl: string; readonly model: string; readonly apiKey?: string; readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean }) => Promise<IpcResult<ProviderMetadata>>
+    readonly test: (input: { readonly providerId: string; readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly latencyMs: number; readonly model: string }>>
+    readonly cancelTest: (input: { readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly cancelled: boolean }>>
+    readonly setDefault: (input: { readonly providerId: string }) => Promise<IpcResult<ProviderMetadata>>
+    readonly remove: (input: { readonly providerId: string; readonly confirmed: true }) => Promise<IpcResult<{ readonly providerId: string }>>
+    readonly replaceKey: (input: { readonly providerId: string; readonly apiKey: string; readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean }) => Promise<IpcResult<ProviderMetadata>>
+    readonly clearKey: (input: { readonly providerId: string; readonly confirmed: true }) => Promise<IpcResult<ProviderMetadata>>
+  }
+  readonly assistant: {
+    readonly preview: (input: { readonly relativePath: string; readonly prompt: string }) => Promise<IpcResult<{ readonly previewToken: string; readonly expiresAt: number; readonly manifest: readonly string[]; readonly byteCount: number }>>
+    readonly start: (input: { readonly previewToken: string; readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string }>>
+    readonly cancel: (input: { readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly cancelled: boolean }>>
+    readonly onChunk: (listener: (event: { readonly requestId: string; readonly sequence: number; readonly text: string }) => void) => Unsubscribe
+    readonly onEnd: (listener: (event: { readonly requestId: string; readonly outcome: "completed" | "cancelled" | "failed"; readonly proposal?: { readonly relativePath: string; readonly baseRevision: number; readonly replacement: string } }) => void) => Unsubscribe
+  }
+}
+
+declare global {
+  interface Window {
+    readonly studyBuilder?: StudyBuilderApi
+  }
+}
+
+export {}
