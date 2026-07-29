@@ -78,6 +78,19 @@ type WorkspaceDidChangeEvent = {
     readonly revision?: number
   }[]
 }
+type AssistantContextManifest = {
+  readonly page: string
+  readonly step: string
+  readonly file: {
+    readonly relativePath: string
+    readonly byteCount: number
+    readonly revision: number
+  }
+  readonly terminal: {
+    readonly byteCount: number
+    readonly truncated: boolean
+  }
+}
 
 interface StudyBuilderApi {
   readonly appState: {
@@ -126,7 +139,7 @@ interface StudyBuilderApi {
     readonly clearKey: (input: { readonly providerId: string; readonly confirmed: true }) => Promise<IpcResult<ProviderMetadata>>
   }
   readonly assistant: {
-    readonly preview: (input: { readonly relativePath: string; readonly prompt: string }) => Promise<IpcResult<{ readonly previewToken: string; readonly expiresAt: number; readonly manifest: readonly string[]; readonly byteCount: number }>>
+    readonly preview: (input: { readonly relativePath: string; readonly prompt: string }) => Promise<IpcResult<{ readonly previewToken: string; readonly expiresAt: number; readonly manifest: AssistantContextManifest; readonly byteCount: number }>>
     readonly start: (input: { readonly previewToken: string; readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string }>>
     readonly cancel: (input: { readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly cancelled: boolean }>>
     readonly onChunk: (listener: (event: { readonly requestId: string; readonly sequence: number; readonly text: string }) => void) => Unsubscribe

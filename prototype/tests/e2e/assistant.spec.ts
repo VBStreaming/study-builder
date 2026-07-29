@@ -1,118 +1,20 @@
-import { once } from "node:events"
 import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { createServer } from "node:http"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { _electron as electron, expect, test } from "@playwright/test"
-import type { Page, TestInfo } from "@playwright/test"
+import { expect, test } from "@playwright/test"
+import {
+  closeApp,
+  launchAssistant,
+  replaceEditorText,
+} from "./assistant-fixture.js"
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
-const mainPath = join(projectRoot, "dist/electron/main.mjs")
 const evidenceRoot = process.env["EVIDENCE_DIR"]
   ?? join(projectRoot, "..", ".omo", "evidence", "task-12")
-const secret = "assistant-e2e-key"
 
 function hash(value: Buffer | string): string {
   return createHash("sha256").update(value).digest("hex")
-}
-
-async function startFakeProvider(responseText: string) {
-  const receipts: Array<{ readonly content: string; readonly byteCount: number }> = []
-  const server = createServer((request, response) => {
-    let body = ""
-    request.setEncoding("utf8")
-    request.on("data", (chunk: string) => {
-      body += chunk
-    })
-    request.on("end", () => {
-      const parsed = JSON.parse(body) as {
-        readonly messages: readonly { readonly content: string }[]
-      }
-      const content = parsed.messages.at(-1)?.content ?? ""
-      receipts.push({ content, byteCount: Buffer.byteLength(content, "utf8") })
-      const snapshot = JSON.parse(content) as {
-        readonly selectedFile?: { readonly revision?: number }
-      }
-      const renderedResponse = responseText.replace(
-        '"baseRevision":0',
-        `"baseRevision":${snapshot.selectedFile?.revision ?? 0}`,
-      )
-      response.writeHead(200, { "content-type": "text/event-stream" })
-      response.write(`data: ${JSON.stringify({
-        choices: [{ delta: { content: renderedResponse } }],
-      })}\n\n`)
-      response.end("data: [DONE]\n\n")
-    })
-  })
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-  const address = server.address()
-  if (address === null || typeof address === "string") {
-    throw new Error("fake provider address unavailable")
-  }
-  return {
-    baseUrl: `http://127.0.0.1:${address.port}`,
-    receipts,
-    close: () => {
-      server.closeAllConnections()
-      return new Promise<void>((resolve) => server.close(() => resolve()))
-    },
-  }
-}
-
-async function launchAssistant(
-  testInfo: TestInfo,
-  responseText: string,
-) {
-  const workspace = testInfo.outputPath("workspace")
-  await mkdir(join(workspace, "src"), { recursive: true })
-  await writeFile(join(workspace, "src", "main.ts"), "export const oldValue = true\n")
-  await writeFile(join(workspace, ".env"), "TOKEN=must-not-send\n")
-  const fake = await startFakeProvider(responseText)
-  const app = await electron.launch({
-    args: [mainPath, `--user-data-dir=${testInfo.outputPath("user-data")}`],
-    cwd: projectRoot,
-    env: {
-      ...process.env,
-      NODE_ENV: "test",
-      STUDY_BUILDER_TEST_WORKSPACE: workspace,
-    },
-  })
-  const page = await app.firstWindow()
-  await page.getByRole("button", { name: "학습 모드 열기" }).click()
-  await page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
-  await page.getByRole("button", { name: "AI 제공자 설정" }).click()
-  await page.getByLabel("제공자 이름").fill("Assistant fixture")
-  await page.getByLabel("Base URL").fill(fake.baseUrl)
-  await page.getByLabel("모델").fill("fixture-model")
-  await page.getByLabel("API 키").fill(secret)
-  await page.getByRole("button", { name: "추가", exact: true }).last().click()
-  await page.getByRole("button", { name: "기본값으로 설정" }).click()
-  await page.getByRole("button", { name: "제공자 설정 닫기" }).click()
-  return { app, page, workspace, fake }
-}
-
-async function closeApp(
-  app: Awaited<ReturnType<typeof electron.launch>>,
-): Promise<void> {
-  const child = app.process()
-  await app.evaluate(({ app: electronApp }) => {
-    setImmediate(() => electronApp.quit())
-  }).catch(() => undefined)
-  if (child.exitCode === null && child.signalCode === null) {
-    await Promise.race([
-      once(child, "exit"),
-      new Promise((resolve) => setTimeout(resolve, 2_000)),
-    ])
-  }
-  expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
-}
-
-async function replaceEditorText(page: Page, text: string): Promise<void> {
-  const textbox = page.getByRole("textbox", { name: /코드 편집기$/u })
-  await textbox.focus()
-  await textbox.press("Meta+A")
-  await page.keyboard.insertText(text)
 }
 
 test("applies an approved proposal to the dirty editor buffer before separate save", async ({}, testInfo) => {
@@ -131,10 +33,39 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
   await mkdir(evidenceRoot, { recursive: true })
   try {
     const before = await readFile(join(running.workspace, "src", "main.ts"))
+    const selected = await running.page.evaluate(async () => {
+      const result = await window.studyBuilder?.file.read({
+        relativePath: "src/main.ts",
+      })
+      return result?.ok ? result.value : null
+    })
+    expect(selected).not.toBeNull()
+    if (selected === null) return
+    const expectedSnapshot = {
+      question: "현재 테스트 실패 원인과 다음 수정 단계를 설명해 주세요.",
+      page: "04-2. Controller에서 요청 받기",
+      step: "POST /posts 구현",
+      selectedFile: {
+        relativePath: selected.relativePath,
+        revision: selected.revision,
+        content: selected.content,
+      },
+      terminalSummary: "",
+    }
+    const expectedSerialized = JSON.stringify(expectedSnapshot)
     const agentButton = running.page.getByRole("button", { name: "현재 오류 도움 열기" })
 
     // When: context is previewed, explicitly confirmed, reviewed, and applied.
     await agentButton.click()
+    await expect(running.page.locator(".agent-context")).toContainText(
+      expectedSnapshot.page,
+    )
+    await expect(running.page.locator(".agent-context")).toContainText(
+      expectedSnapshot.step,
+    )
+    await expect(running.page.locator(".agent-context")).toContainText(
+      expectedSnapshot.selectedFile.relativePath,
+    )
     const previewBytes = Number(
       (await running.page.getByText(/\/ 131,072 bytes$/u).textContent())
         ?.split(" ")[0]?.replaceAll(",", ""),
@@ -151,7 +82,17 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
       running.page.getByLabel("코드 작업공간").getByLabel("수정됨"),
     ).toBeVisible()
     await expect(running.page.locator(".view-lines")).toContainText("proposedValue")
-    expect(running.fake.receipts.at(-1)?.byteCount).toBe(previewBytes)
+    const receipt = running.fake.receipts.at(-1)
+    expect(receipt?.content).toBe(expectedSerialized)
+    expect(JSON.parse(receipt?.content ?? "{}")).toEqual(expectedSnapshot)
+    expect(Object.keys(JSON.parse(receipt?.content ?? "{}"))).toEqual([
+      "question",
+      "page",
+      "step",
+      "selectedFile",
+      "terminalSummary",
+    ])
+    expect(receipt?.byteCount).toBe(previewBytes)
     await running.page.screenshot({
       path: join(evidenceRoot, "task-12-assistant-buffer-apply.png"),
     })
@@ -162,7 +103,11 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
       join(evidenceRoot, "task-12-context-receipt.json"),
       `${JSON.stringify({
         previewBytes,
-        sentBytes: running.fake.receipts.at(-1)?.byteCount,
+        sentBytes: receipt?.byteCount,
+        exactSnapshotMatch: receipt?.content === expectedSerialized,
+        fieldOrder: Object.keys(expectedSnapshot),
+        expectedSnapshot,
+        sentSnapshot: JSON.parse(receipt?.content ?? "{}"),
         diskBeforeApply: hash(before),
         diskAfterApply: hash(afterApply),
         diskAfterSave: hash(replacement),
@@ -179,7 +124,7 @@ test("rejects unsafe proposals and preserves dirty buffer on save conflict", asy
   // Given: effect-looking text and a proposal targeting a different file.
   const unsafe = [
     "/Users/example/secret",
-    "rm -rf ./workspace",
+    "touch assistant-executed-marker",
     "sb:terminal:start",
     `<study-builder-proposal>${JSON.stringify({
       relativePath: ".env",
@@ -225,10 +170,22 @@ test("rejects unsafe proposals and preserves dirty buffer on save conflict", asy
     await expect(running.page.locator(".view-lines")).toContainText("dirtyBuffer")
     expect(await readFile(join(running.workspace, "src", "main.ts"), "utf8"))
       .toBe("export const externalValue = true\n")
+    await expect(readFile(join(running.workspace, "assistant-executed-marker")))
+      .rejects.toMatchObject({ code: "ENOENT" })
     await expect(running.page.locator(".terminal-running")).toHaveCount(0)
     await running.page.screenshot({
       path: join(evidenceRoot, "task-12-assistant-error.png"),
     })
+    await writeFile(
+      join(evidenceRoot, "task-12-inert-assistant-output.json"),
+      `${JSON.stringify({
+        unsafeOutput: unsafe,
+        proposalReviewCount: 0,
+        terminalRunningCount: 0,
+        processMarkerExists: false,
+        diskContent: await readFile(join(running.workspace, "src", "main.ts"), "utf8"),
+      }, null, 2)}\n`,
+    )
     running.page.once("dialog", (dialog) => void dialog.accept())
     await running.page.getByRole("button", { name: "다시 불러오기" }).click()
     await expect(running.page.getByRole("button", { name: "저장", exact: true }))

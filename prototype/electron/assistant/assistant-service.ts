@@ -102,14 +102,14 @@ export class AssistantService {
     input: { readonly previewToken: string; readonly requestId: string },
   ): Promise<IpcResult<{ readonly requestId: string }>> {
     const preview = this.previews.get(input.previewToken)
-    this.previews.delete(input.previewToken)
     if (
       preview === undefined
       || preview.ownerId !== ownerId
-      || preview.expiresAt < this.now()
     ) {
       return failure("PERMISSION_DENIED")
     }
+    this.previews.delete(input.previewToken)
+    if (preview.expiresAt <= this.now()) return failure("PERMISSION_DENIED")
     const current = await buildApprovedContext({
       readFile: this.options.readFile,
       relativePath: preview.relativePath,

@@ -72,30 +72,47 @@ describe("assistant service", () => {
   it("sends exactly the user-confirmed preview snapshot and orders request chunks", async () => {
     // Given: a local provider and a selected Task-8 file.
     const fake = await fakeProvider(["첫째", "둘째"])
+    const selectedFile = {
+      relativePath: "src/main.ts",
+      revision: 4,
+      content: "export const value = '한글'\n",
+    }
+    const contextInput = {
+      question: "fixture-question",
+      page: "fixture-page",
+      step: "fixture-step",
+      terminalSummary: "fixture-terminal",
+    }
+    const expectedSnapshot = {
+      question: contextInput.question,
+      page: contextInput.page,
+      step: contextInput.step,
+      selectedFile,
+      terminalSummary: contextInput.terminalSummary,
+    }
     const chunks: Array<{ requestId: string; sequence: number; text: string }> = []
+    const ends: AssistantEndEvent[] = []
     const ended = new Promise<AssistantEndEvent>((resolve) => {
       const service = new AssistantService({
         readFile: async ({ relativePath }) => ({
           ok: true,
           value: {
             relativePath,
-            content: "export const value = '한글'\n",
-            revision: 4,
+            content: selectedFile.content,
+            revision: selectedFile.revision,
           },
         }),
         provider: fake.provider,
         emitChunk: (_ownerId, event) => chunks.push(event),
-        emitEnd: (_ownerId, event) => resolve(event),
+        emitEnd: (_ownerId, event) => {
+          ends.push(event)
+          resolve(event)
+        },
       })
       void (async () => {
         const preview = await service.preview(9, {
-          relativePath: "src/main.ts",
-          prompt: JSON.stringify({
-            question: "원인을 알려줘",
-            page: "페이지",
-            step: "단계",
-            terminalSummary: "실패",
-          }),
+          relativePath: selectedFile.relativePath,
+          prompt: JSON.stringify(contextInput),
         })
         expect(preview.ok).toBe(true)
         if (!preview.ok) return
@@ -108,8 +125,17 @@ describe("assistant service", () => {
           value: { requestId: "request_1" },
         })
         await ended
-        expect(Buffer.byteLength(fake.receipts[0] ?? "", "utf8"))
-          .toBe(preview.value.byteCount)
+        const sent = fake.receipts[0] ?? ""
+        expect(sent).toBe(JSON.stringify(expectedSnapshot))
+        expect(JSON.parse(sent)).toEqual(expectedSnapshot)
+        expect(Object.keys(JSON.parse(sent))).toEqual([
+          "question",
+          "page",
+          "step",
+          "selectedFile",
+          "terminalSummary",
+        ])
+        expect(Buffer.byteLength(sent, "utf8")).toBe(preview.value.byteCount)
       })()
     })
 
@@ -125,6 +151,7 @@ describe("assistant service", () => {
       requestId: "request_1",
       outcome: "completed",
     })
+    expect(ends).toEqual([terminal])
   })
 
   it("accepts only a bounded proposal for the approved file revision", async () => {
