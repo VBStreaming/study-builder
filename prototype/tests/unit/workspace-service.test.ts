@@ -1,7 +1,7 @@
-import { mkdtemp, mkdir, readFile, rename, stat, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readFile, rename, stat, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { WorkspaceService } from "../../electron/workspace/workspace-service.js"
 
 const roots: string[] = []
@@ -94,6 +94,22 @@ describe("WorkspaceService", () => {
       "PERMISSION_DENIED",
     ])
     expect(await readFile(join(root, "src", "main.ts"), "utf8")).toBe("externally changed\n")
+  })
+
+  it("rejects malformed UTF-8 instead of returning replacement characters", async () => {
+    // Given: a selected supported text path containing an invalid UTF-8 byte sequence.
+    const { root, service } = await fixture()
+    await writeFile(join(root, "invalid.txt"), Buffer.from([0xFF, 0xFE, 0xFD]))
+    await service.pick()
+
+    // When: the renderer requests the malformed text file.
+    const result = await service.readFile({ relativePath: "invalid.txt" })
+
+    // Then: the file is rejected through the normalized permission envelope.
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "PERMISSION_DENIED" },
+    })
   })
 
   it("normalizes omitted create content and enforces the exact UTF-8 byte ceiling", async () => {
@@ -324,6 +340,86 @@ describe("WorkspaceService", () => {
       .toBe("export const value = 1\n")
     expect(await readFile(join(base.root, "source", "main.ts"), "utf8"))
       .toBe("different destination\n")
+  })
+
+  it("rejects directory rename when any descendant is secret or an outside symlink", async () => {
+    // Given: selected directories containing a secret file and a symlink to outside the grant.
+    const base = await fixture()
+    await mkdir(join(base.root, "secret-source"))
+    await writeFile(join(base.root, "secret-source", ".env"), "TOKEN=private")
+    await mkdir(join(base.root, "link-source"))
+    await writeFile(join(base.trash, "outside.txt"), "outside")
+    await symlink(join(base.trash, "outside.txt"), join(base.root, "link-source", "escape.txt"))
+    const trashItem = vi.fn<() => Promise<void>>()
+    const service = new WorkspaceService({
+      showOpenDialog: async () => ({ canceled: false, filePaths: [base.root] }),
+      trashItem,
+    })
+    await service.pick()
+    const tree = await service.tree({ relativePath: "", maxDepth: 20 })
+    expect(tree.ok).toBe(true)
+    if (!tree.ok) return
+    const secretSource = tree.value.find((entry) => entry.relativePath === "secret-source")
+    const linkSource = tree.value.find((entry) => entry.relativePath === "link-source")
+    expect(secretSource).toBeDefined()
+    expect(linkSource).toBeDefined()
+    if (secretSource === undefined || linkSource === undefined) return
+
+    // When: each unsafe directory is submitted to the real rename service.
+    const secretResult = await service.rename({
+      fromRelativePath: "secret-source",
+      toRelativePath: "secret-destination",
+      expectedRevision: secretSource.revision,
+    })
+    const linkResult = await service.rename({
+      fromRelativePath: "link-source",
+      toRelativePath: "link-destination",
+      expectedRevision: linkSource.revision,
+    })
+
+    // Then: neither copy nor source retirement occurs and outside bytes remain unchanged.
+    expect(secretResult).toMatchObject({ ok: false, error: { code: "PERMISSION_DENIED" } })
+    expect(linkResult).toMatchObject({ ok: false, error: { code: "PERMISSION_DENIED" } })
+    await expect(stat(join(base.root, "secret-destination")))
+      .rejects.toMatchObject({ code: "ENOENT" })
+    await expect(stat(join(base.root, "link-destination")))
+      .rejects.toMatchObject({ code: "ENOENT" })
+    expect(await readFile(join(base.trash, "outside.txt"), "utf8")).toBe("outside")
+    expect(trashItem).not.toHaveBeenCalled()
+  })
+
+  it("preserves both directories when the source changes after copy", async () => {
+    // Given: a selected directory with a mutation injected immediately after copy.
+    const base = await fixture()
+    const trashItem = vi.fn<() => Promise<void>>()
+    const service = new WorkspaceService({
+      showOpenDialog: async () => ({ canceled: false, filePaths: [base.root] }),
+      trashItem,
+      afterCopy: async (kind, source) => {
+        if (kind === "directory") await writeFile(join(source, "late.ts"), "late")
+      },
+    })
+    await service.pick()
+    const tree = await service.tree({ relativePath: "", maxDepth: 20 })
+    const source = tree.ok
+      ? tree.value.find((entry) => entry.relativePath === "src")
+      : undefined
+    expect(source).toBeDefined()
+    if (source === undefined) return
+
+    // When: post-copy source revision verification observes the injected mutation.
+    const result = await service.rename({
+      fromRelativePath: "src",
+      toRelativePath: "source",
+      expectedRevision: source.revision,
+    })
+
+    // Then: the operation conflicts, preserves both directories, and never trashes the source.
+    expect(result).toMatchObject({ ok: false, error: { code: "CONFLICT" } })
+    expect(await readFile(join(base.root, "src", "late.ts"), "utf8")).toBe("late")
+    expect(await readFile(join(base.root, "source", "main.ts"), "utf8"))
+      .toBe("export const value = 1\n")
+    expect(trashItem).not.toHaveBeenCalled()
   })
 
   it("uses only the trash adapter and preserves source bytes when user trash fails", async () => {

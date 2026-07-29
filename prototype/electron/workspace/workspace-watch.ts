@@ -1,10 +1,11 @@
 import { watch } from "node:fs"
 import { lstat } from "node:fs/promises"
-import path from "node:path"
 import type { FSWatcher } from "node:fs"
 import {
   isIgnoredWorkspacePath,
   normalizeWorkspaceRelativePath,
+  resolveWorkspaceEventPath,
+  type WorkspaceGrant,
 } from "./workspace-policy.js"
 import { entryRevision } from "./workspace-revision.js"
 
@@ -33,7 +34,7 @@ export type WorkspaceWatchFactory = (
 ) => Pick<FSWatcher, "close">
 
 type WorkspaceWatcherOptions = {
-  readonly canonicalRoot: string
+  readonly grant: WorkspaceGrant
   readonly watchId: string
   readonly emit: (event: WorkspaceDidChangeEvent) => void
   readonly watchFactory?: WorkspaceWatchFactory
@@ -73,7 +74,7 @@ export class WorkspaceWatcher {
   async start(): Promise<void> {
     if (this.closed || this.native !== null) return
     this.native = this.watchFactory(
-      this.options.canonicalRoot,
+      this.options.grant.canonicalRoot,
       { recursive: true, encoding: "utf8" },
       (eventType, filename) => {
         if (this.closed || filename === null) return
@@ -96,18 +97,33 @@ export class WorkspaceWatcher {
     this.pending.clear()
     const changes: WorkspaceChange[] = []
     for (const [relativePath, eventType] of raw) {
-      const absolutePath = path.join(this.options.canonicalRoot, relativePath)
+      const allowed = await resolveWorkspaceEventPath(
+        this.options.grant,
+        relativePath,
+      )
+      if (!allowed.ok) continue
       try {
-        const stats = await lstat(absolutePath)
+        const stats = await lstat(allowed.value.absolutePath)
         if (stats.isSymbolicLink()) continue
+        const revalidated = await resolveWorkspaceEventPath(
+          this.options.grant,
+          relativePath,
+        )
+        if (!revalidated.ok || !revalidated.value.exists) continue
         changes.push({
           kind: eventType === "change" ? "changed" : "created",
           relativePath,
-          revision: await entryRevision(absolutePath),
+          revision: await entryRevision(revalidated.value.absolutePath),
         })
       } catch (error) {
         if (isMissing(error)) {
-          changes.push({ kind: "removed", relativePath })
+          const removed = await resolveWorkspaceEventPath(
+            this.options.grant,
+            relativePath,
+          )
+          if (removed.ok && !removed.value.exists) {
+            changes.push({ kind: "removed", relativePath })
+          }
           continue
         }
         if (error instanceof Error) {

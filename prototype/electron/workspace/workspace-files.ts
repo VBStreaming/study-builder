@@ -8,6 +8,7 @@ import {
   rm,
 } from "node:fs/promises"
 import path from "node:path"
+import { TextDecoder } from "node:util"
 import type { IpcResult } from "../ipc/errors.js"
 import { IpcContractError, failure } from "../ipc/errors.js"
 import {
@@ -119,11 +120,18 @@ export async function readWorkspaceFile(
     }
     const bytes = await import("node:fs/promises").then(({ readFile }) => readFile(resolved.value))
     if (bytes.includes(0)) return failure("PERMISSION_DENIED")
+    let content: string
+    try {
+      content = new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    } catch (error) {
+      if (error instanceof TypeError) return failure("PERMISSION_DENIED")
+      throw error
+    }
     return {
       ok: true,
       value: {
         relativePath,
-        content: bytes.toString("utf8"),
+        content,
         revision: await fileRevision(resolved.value),
       },
     }

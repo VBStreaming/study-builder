@@ -152,7 +152,7 @@ export class WorkspaceService {
     if (this.activeWatch !== null) return failure("CONFLICT")
     const watchId = randomUUID()
     const watcher = new WorkspaceWatcher({
-      canonicalRoot: this.grant.canonicalRoot,
+      grant: this.grant,
       watchId,
       emit,
       ...(this.options.watchFactory === undefined

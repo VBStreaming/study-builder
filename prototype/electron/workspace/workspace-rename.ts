@@ -7,6 +7,7 @@ import {
   lstat,
   unlink,
 } from "node:fs/promises"
+import path from "node:path"
 import type { IpcResult } from "../ipc/errors.js"
 import { IpcContractError, failure } from "../ipc/errors.js"
 import {
@@ -15,9 +16,9 @@ import {
   type WorkspaceGrant,
 } from "./workspace-policy.js"
 import {
-  directoryManifest,
+  copyManifestsMatch,
   entryRevision,
-  manifestsMatch,
+  strictWorkspaceDirectoryManifest,
 } from "./workspace-revision.js"
 
 export type WorkspaceRenameInput = {
@@ -121,12 +122,28 @@ export async function renameWorkspaceEntry(
       if (!finalSource.ok) return finalSource
       await (dependencies.retireFile ?? unlink)(finalSource.value)
     } else if (sourceStats.isDirectory()) {
+      const initialManifest = await strictWorkspaceDirectoryManifest(
+        grant,
+        input.fromRelativePath,
+      )
       const copy = dependencies.copyDirectoryExclusive
         ?? ((from, to) => cp(from, to, {
           recursive: true,
           force: false,
           errorOnExist: true,
           preserveTimestamps: true,
+          filter: async (candidate) => {
+            const suffix = path.relative(from, candidate)
+            const candidateRelativePath = suffix === ""
+              ? input.fromRelativePath
+              : path.join(input.fromRelativePath, suffix)
+            const allowed = await resolveWorkspacePath(
+              grant,
+              candidateRelativePath,
+            )
+            if (!allowed.ok) throw new IpcContractError(allowed.error.code)
+            return true
+          },
         }))
       await copy(source.value, destination.value)
       await dependencies.afterCopy?.("directory", source.value, destination.value)
@@ -137,10 +154,13 @@ export async function renameWorkspaceEntry(
       )
       if (!verified.ok) return verified
       const [sourceManifest, destinationManifest] = await Promise.all([
-        directoryManifest(verified.value),
-        directoryManifest(destination.value),
+        strictWorkspaceDirectoryManifest(grant, input.fromRelativePath),
+        strictWorkspaceDirectoryManifest(grant, input.toRelativePath),
       ])
-      if (!manifestsMatch(sourceManifest, destinationManifest)) {
+      if (
+        !copyManifestsMatch(initialManifest, sourceManifest)
+        || !copyManifestsMatch(initialManifest, destinationManifest)
+      ) {
         return failure("CONFLICT")
       }
       const finalSource = await sourceAtRevision(

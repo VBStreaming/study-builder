@@ -181,6 +181,45 @@ export async function resolveWorkspacePath(
   }
 }
 
+export async function resolveWorkspaceEventPath(
+  grant: WorkspaceGrant,
+  relativePath: unknown,
+): Promise<WorkspaceResult<{
+  readonly absolutePath: string;
+  readonly exists: boolean;
+}>> {
+  const normalized = normalizeWorkspaceRelativePath(relativePath, "file");
+  if (!normalized.ok) return normalized;
+  if (isIgnoredWorkspacePath(normalized.value)) {
+    return failure("PERMISSION_DENIED");
+  }
+
+  const existing = await resolveWorkspacePath(grant, normalized.value);
+  if (existing.ok) {
+    return {
+      ok: true,
+      value: { absolutePath: existing.value, exists: true },
+    };
+  }
+  if (existing.error.code !== "NOT_FOUND") return existing;
+
+  const parentRelativePath = path.dirname(normalized.value);
+  const parent = await resolveWorkspacePath(
+    grant,
+    parentRelativePath === "." ? "" : parentRelativePath,
+    "tree",
+  );
+  if (!parent.ok) return parent;
+  const canonicalRoot = await realpath(grant.canonicalRoot);
+  const candidate = path.join(parent.value, path.basename(normalized.value));
+  return isContained(canonicalRoot, candidate)
+    ? {
+        ok: true,
+        value: { absolutePath: candidate, exists: false },
+      }
+    : failure("PERMISSION_DENIED");
+}
+
 export function validateWorkspaceBasename(
   value: string,
 ): WorkspaceResult<string> {

@@ -6,6 +6,8 @@ import { IpcContractError } from "../ipc/errors.js"
 import {
   WORKSPACE_LIMITS,
   isIgnoredWorkspacePath,
+  resolveWorkspacePath,
+  type WorkspaceGrant,
 } from "./workspace-policy.js"
 
 export type WorkspaceManifestEntry = {
@@ -13,6 +15,13 @@ export type WorkspaceManifestEntry = {
   readonly kind: "file" | "directory"
   readonly size: number
   readonly mtimeMs: number
+  readonly contentHash?: string
+}
+
+export type WorkspaceCopyManifestEntry = {
+  readonly relativePath: string
+  readonly kind: "file" | "directory"
+  readonly size?: number
   readonly contentHash?: string
 }
 
@@ -102,6 +111,67 @@ export async function directoryRevision(directoryPath: string): Promise<number> 
   return revisionFrom([directoryPath, await directoryManifest(directoryPath)])
 }
 
+export async function strictWorkspaceDirectoryManifest(
+  grant: WorkspaceGrant,
+  workspaceRelativePath: string,
+): Promise<readonly WorkspaceCopyManifestEntry[]> {
+  const root = await resolveWorkspacePath(grant, workspaceRelativePath)
+  if (!root.ok) throw new IpcContractError(root.error.code)
+  const entries: WorkspaceCopyManifestEntry[] = []
+
+  async function visit(
+    currentWorkspacePath: string,
+    manifestPath: string,
+    depth: number,
+  ): Promise<void> {
+    if (depth > WORKSPACE_LIMITS.maxTreeDepth) {
+      throw new IpcContractError("PERMISSION_DENIED")
+    }
+    if (isIgnoredWorkspacePath(currentWorkspacePath)) {
+      throw new IpcContractError("PERMISSION_DENIED")
+    }
+    const resolved = await resolveWorkspacePath(grant, currentWorkspacePath)
+    if (!resolved.ok) throw new IpcContractError(resolved.error.code)
+    const stats = await lstat(resolved.value)
+    if (stats.isSymbolicLink()) {
+      throw new IpcContractError("PERMISSION_DENIED")
+    }
+    if (stats.isDirectory()) {
+      entries.push({ relativePath: manifestPath, kind: "directory" })
+      const children = await readdir(resolved.value, { withFileTypes: true })
+      children.sort((left, right) => left.name.localeCompare(right.name))
+      for (const child of children) {
+        if (child.isSymbolicLink()) {
+          throw new IpcContractError("PERMISSION_DENIED")
+        }
+        const childWorkspacePath = path.join(currentWorkspacePath, child.name)
+        if (isIgnoredWorkspacePath(childWorkspacePath)) {
+          throw new IpcContractError("PERMISSION_DENIED")
+        }
+        const childManifestPath = manifestPath === "."
+          ? child.name
+          : path.join(manifestPath, child.name)
+        await visit(childWorkspacePath, childManifestPath, depth + 1)
+      }
+    } else if (stats.isFile()) {
+      entries.push({
+        relativePath: manifestPath,
+        kind: "file",
+        size: stats.size,
+        contentHash: await hashFile(resolved.value),
+      })
+    } else {
+      throw new IpcContractError("PERMISSION_DENIED")
+    }
+    if (entries.length > WORKSPACE_LIMITS.maxTreeEntries) {
+      throw new IpcContractError("PERMISSION_DENIED")
+    }
+  }
+
+  await visit(workspaceRelativePath, ".", 0)
+  return entries
+}
+
 export async function entryRevision(entryPath: string): Promise<number> {
   const stats = await lstat(entryPath)
   if (stats.isSymbolicLink()) {
@@ -111,17 +181,9 @@ export async function entryRevision(entryPath: string): Promise<number> {
   return fileRevision(entryPath)
 }
 
-export function manifestsMatch(
-  left: readonly WorkspaceManifestEntry[],
-  right: readonly WorkspaceManifestEntry[],
+export function copyManifestsMatch(
+  left: readonly WorkspaceCopyManifestEntry[],
+  right: readonly WorkspaceCopyManifestEntry[],
 ): boolean {
-  if (left.length !== right.length) return false
-  return left.every((entry, index) => {
-    const candidate = right[index]
-    return candidate !== undefined
-      && entry.relativePath === candidate.relativePath
-      && entry.kind === candidate.kind
-      && entry.size === candidate.size
-      && entry.contentHash === candidate.contentHash
-  })
+  return JSON.stringify(left) === JSON.stringify(right)
 }

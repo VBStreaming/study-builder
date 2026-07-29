@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -24,7 +24,7 @@ describe("WorkspaceWatcher", () => {
     const native = new NativeWatcher()
     const batches: unknown[] = []
     const watcher = new WorkspaceWatcher({
-      canonicalRoot: root,
+      grant: { canonicalRoot: root, displayName: "workspace" },
       watchId: "watch_1",
       watchFactory: (_path, _options, listener) => {
         native.on("change", listener)
@@ -53,5 +53,45 @@ describe("WorkspaceWatcher", () => {
       changes: [{ kind: "changed", relativePath: "one.ts" }],
     })
     expect(native.close).toHaveBeenCalledTimes(1)
+  })
+
+  it("suppresses symlink-parent and missing-parent native event paths", async () => {
+    // Given: a Workspace symlink to an outside directory and a controllable native watcher.
+    const root = await mkdtemp(join(tmpdir(), "study-builder-watch-"))
+    const outside = await mkdtemp(join(tmpdir(), "study-builder-watch-outside-"))
+    roots.push(root, outside)
+    await writeFile(join(outside, "secret.txt"), "outside")
+    await symlink(outside, join(root, "link"))
+    await mkdir(join(root, "safe"))
+    class NativeWatcher extends EventEmitter {
+      readonly close = vi.fn()
+    }
+    const native = new NativeWatcher()
+    const batches: Array<{
+      readonly changes: readonly { readonly relativePath: string }[]
+    }> = []
+    const watcher = new WorkspaceWatcher({
+      grant: { canonicalRoot: root, displayName: "workspace" },
+      watchId: "watch_secure",
+      watchFactory: (_path, _options, listener) => {
+        native.on("change", listener)
+        return native
+      },
+      emit: (event) => batches.push(event),
+    })
+    await watcher.start()
+
+    // When: native events claim a file below a symlink, a missing parent, and a safe removed leaf.
+    native.emit("change", "change", "link/secret.txt")
+    native.emit("change", "rename", "missing/secret.txt")
+    native.emit("change", "rename", "safe/removed.ts")
+    await watcher.flush()
+    watcher.close()
+
+    // Then: only the missing leaf below a canonical in-grant parent is emitted.
+    expect(batches).toHaveLength(1)
+    expect(batches[0]?.changes).toEqual([
+      { kind: "removed", relativePath: join("safe", "removed.ts") },
+    ])
   })
 })

@@ -1,4 +1,5 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises"
+import { once } from "node:events"
+import { mkdir, readFile, stat, symlink, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { _electron as electron, expect, test } from "@playwright/test"
@@ -50,7 +51,25 @@ async function replaceEditorText(page: Page, text: string) {
 async function closeWorkspaceApp(
   app: Awaited<ReturnType<typeof electron.launch>>,
 ) {
-  app.process().kill("SIGKILL")
+  const child = app.process()
+  const waitForExit = async (timeoutMs: number) => {
+    if (child.exitCode !== null || child.signalCode !== null) return true
+    return Promise.race([
+      once(child, "exit").then(() => true),
+      new Promise<false>((resolve) =>
+        setTimeout(() => resolve(false), timeoutMs)),
+    ])
+  }
+  await app.evaluate(({ app: electronApp }) => {
+    setImmediate(() => electronApp.quit())
+  }).catch(() => undefined)
+  const graceful = await waitForExit(2_000)
+  if (!graceful) {
+    child.kill("SIGTERM")
+    if (!(await waitForExit(1_000))) child.kill("SIGKILL")
+  }
+  expect(graceful).toBe(true)
+  expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
 }
 
 test("creates renames edits saves and moves entries to OS trash", async ({}, testInfo) => {
@@ -142,6 +161,69 @@ test("rejects overwrite escape and renderer-dirty operations while detecting ext
     expect(boundary.oversized).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } })
     expect(boundary.overwrite).toMatchObject({ ok: false, error: { code: "CONFLICT" } })
 
+    await page.evaluate(() => {
+      const api = window.studyBuilder
+      if (api === undefined) throw new Error("Study Builder bridge unavailable")
+      const state = globalThis as typeof globalThis & {
+        workspaceEventPaths?: string[]
+        stopWorkspaceEventCapture?: () => void
+      }
+      state.workspaceEventPaths = []
+      state.stopWorkspaceEventCapture = api.workspace.onDidChange((event) => {
+        state.workspaceEventPaths?.push(
+          ...event.changes.map((change) => change.relativePath),
+        )
+      })
+    })
+    const outside = testInfo.outputPath("outside")
+    await mkdir(outside)
+    await writeFile(join(outside, "secret.txt"), "outside")
+    await symlink(outside, join(workspace, "link"))
+    await writeFile(join(outside, "secret.txt"), "outside changed")
+    await writeFile(join(workspace, "invalid.txt"), Buffer.from([0xFF, 0xFE, 0xFD]))
+    await mkdir(join(workspace, "unsafe"))
+    await writeFile(join(workspace, "unsafe", ".env"), "TOKEN=private")
+    await writeFile(join(workspace, "removed.ts"), "remove me")
+    await expect(tree.getByRole("button", { name: "removed.ts" })).toBeVisible()
+    await unlink(join(workspace, "removed.ts"))
+    await expect(tree.getByRole("button", { name: "removed.ts" })).toHaveCount(0)
+    await expect(tree.getByRole("button", { name: "unsafe" })).toBeVisible()
+    const adversarial = await page.evaluate(async () => {
+      const api = window.studyBuilder
+      if (api === undefined) throw new Error("Study Builder bridge unavailable")
+      return {
+        symlinkRead: await api.file.read({ relativePath: "link/secret.txt" }),
+        malformedUtf8: await api.file.read({ relativePath: "invalid.txt" }),
+      }
+    })
+    expect(adversarial.symlinkRead).toMatchObject({
+      ok: false,
+      error: { code: "PERMISSION_DENIED" },
+    })
+    expect(adversarial.malformedUtf8).toMatchObject({
+      ok: false,
+      error: { code: "PERMISSION_DENIED" },
+    })
+    await tree.getByRole("button", { name: "unsafe" }).click()
+    await page.getByRole("button", { name: "이름 변경" }).click()
+    await page.getByLabel("상대 경로").fill("unsafe-copy")
+    await page.getByRole("dialog").getByRole("button", { name: "이름 변경", exact: true }).click()
+    await expect(page.getByRole("alert").filter({ hasText: "허용되지 않은 작업" })).toBeVisible()
+    await page.screenshot({
+      path: join(evidenceRoot, "task-9-workspace-adversarial-error.png"),
+    })
+    await page.getByRole("button", { name: "취소" }).click()
+    await expect(stat(join(workspace, "unsafe-copy")))
+      .rejects.toMatchObject({ code: "ENOENT" })
+    const symlinkEvents = await page.evaluate(() => {
+      const state = globalThis as typeof globalThis & {
+        workspaceEventPaths?: string[]
+      }
+      return state.workspaceEventPaths ?? []
+    })
+    expect(symlinkEvents.some((relativePath) =>
+      relativePath === "link" || relativePath.startsWith("link/"))).toBe(false)
+
     await writeFile(join(workspace, "src", "main.ts"), "export const cleanExternal = true\n")
     await expect(page.locator(".view-lines")).toContainText("cleanExternal")
     await expect(page.getByRole("status").filter({ hasText: "외부 변경을 불러왔습니다." }))
@@ -167,6 +249,12 @@ test("rejects overwrite escape and renderer-dirty operations while detecting ext
     page.once("dialog", (dialog) => void dialog.accept())
     await page.getByRole("button", { name: "다시 불러오기" }).click()
     await expect(page.getByRole("button", { name: "저장", exact: true })).toBeDisabled()
+    await page.evaluate(() => {
+      const state = globalThis as typeof globalThis & {
+        stopWorkspaceEventCapture?: () => void
+      }
+      state.stopWorkspaceEventCapture?.()
+    })
   } finally {
     await closeWorkspaceApp(app)
   }
