@@ -1,0 +1,316 @@
+.agent-rail {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--space-4);
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.agent-rail .sb-icon-action {
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+.agent-panel {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 62px minmax(0, 1fr);
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.agent-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-panel > header > div {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.agent-panel > header span {
+  color: var(--ink);
+  font-size: var(--type-label);
+  font-weight: 650;
+}
+
+.agent-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.agent-context,
+.error-explanation,
+.agent-hint,
+.agent-diff,
+.agent-applied {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--soft);
+}
+
+.agent-context > strong,
+.error-explanation > span,
+.agent-hint > span,
+.agent-diff-heading > span {
+  color: var(--accent);
+  font-size: var(--type-caption);
+  font-weight: 650;
+}
+
+.agent-context dl {
+  margin: var(--space-3) 0 0;
+}
+
+.agent-context dl > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--type-caption);
+  line-height: 1.45;
+}
+
+.agent-context dt {
+  color: var(--tertiary);
+}
+
+.agent-context dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.error-explanation {
+  margin-top: var(--space-4);
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.error-explanation p,
+.agent-hint p,
+.agent-diff p,
+.agent-applied p {
+  margin: var(--space-3) 0 0;
+  color: var(--ink);
+  font-size: var(--type-label);
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.agent-hint {
+  margin-top: var(--space-4);
+  border-color: var(--warning-line);
+  background: var(--warning-soft);
+}
+
+.agent-hint > span,
+.agent-applied strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.agent-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.agent-actions > span {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.agent-actions .sb-action {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.agent-actions .sb-action-primary {
+  justify-content: center;
+}
+
+.agent-diff {
+  margin-top: var(--space-4);
+  background: var(--paper);
+}
+
+.agent-diff-heading span,
+.agent-diff-heading strong {
+  display: block;
+}
+
+.agent-diff-heading strong {
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+}
+
+.agent-diff pre {
+  margin: var(--space-4) 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+}
+
+.agent-diff pre span {
+  display: block;
+  padding: var(--space-2);
+}
+
+.agent-diff .removed {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.agent-diff .added {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.agent-diff-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.agent-applied {
+  margin-top: var(--space-4);
+  border-color: var(--success-line);
+  background: var(--success-soft);
+}
+
+.agent-applied strong {
+  color: var(--success);
+  font-size: var(--type-label);
+}
+
+.agent-applied .sb-action {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.agent-policy {
+  margin: var(--space-6) 0 0;
+  color: var(--tertiary);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.wiki-preview {
+  width: min(560px, calc(100% - 48px));
+  max-height: min(760px, calc(100dvh - 48px));
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
+}
+
+.wiki-preview::backdrop {
+  background: var(--dialog-backdrop);
+}
+
+.wiki-preview > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.wiki-preview header span {
+  color: var(--accent);
+  font-size: var(--type-caption);
+}
+
+.wiki-preview h2 {
+  margin: var(--space-1) 0 0;
+  font-size: var(--type-section);
+}
+
+.wiki-preview-location {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--space-3);
+  margin: var(--space-5);
+  padding: var(--space-4);
+  background: var(--soft);
+}
+
+.wiki-preview-location svg {
+  color: var(--accent);
+}
+
+.wiki-preview-location span,
+.wiki-preview-location strong,
+.wiki-preview-location small {
+  display: block;
+}
+
+.wiki-preview-location span,
+.wiki-preview-location small {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.wiki-preview-location strong {
+  margin: var(--space-1) 0;
+  font-size: var(--type-label);
+}
+
+.wiki-note-preview {
+  margin: 0 var(--space-5);
+  padding: var(--space-5);
+  border-left: 3px solid var(--accent);
+  background: var(--accent-faint);
+}
+
+.wiki-note-preview > span {
+  color: var(--accent-dark);
+  font-size: var(--type-caption);
+  font-weight: 650;
+}
+
+.wiki-note-preview p {
+  margin: var(--space-3) 0;
+  font-size: var(--type-ui);
+  line-height: 1.7;
+}
+
+.wiki-note-preview small {
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.5;
+}
+
+.wiki-preview > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wiki-preview {
+    animation: none;
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "runId": "study-builder-nav-v1",
+  "fileKey": "HdxjSbLGMouLWHXKd5K50G",
+  "screensPageId": "57:16",
+  "components": {
+    "appHeaderSet": "99:215",
+    "appHeaderRead1440": "99:55",
+    "appHeaderEdit1440": "99:108",
+    "appHeaderRead1280": "99:161",
+    "appHeaderEdit1280": "99:214",
+    "bookTocSet": "99:370",
+    "bookTocExpanded": "99:368",
+    "bookTocCollapsed": "99:369",
+    "pageOutline": "99:372"
+  },
+  "screenInstances": {
+    "01": {
+      "appHeader": "104:532",
+      "bookToc": "104:584"
+    },
+    "02": {
+      "appHeader": "104:716",
+      "bookToc": "104:768"
+    },
+    "03": {
+      "appHeader": "104:900",
+      "bookToc": "104:952"
+    },
+    "04": {
+      "appHeader": "104:1084",
+      "bookToc": "104:1136"
+    },
+    "05": {
+      "appHeader": "104:1268",
+      "bookToc": "104:1320"
+    },
+    "06": {
+      "appHeader": "104:1452",
+      "bookToc": "104:1504",
+      "pageOutline": "104:2845"
+    },
+    "07": {
+      "appHeader": "104:1636",
+      "bookToc": "104:1688"
+    },
+    "08": {
+      "appHeader": "104:1820",
+      "bookToc": "104:1872"
+    }
+  },
+  "status": "screens-synced"
+}

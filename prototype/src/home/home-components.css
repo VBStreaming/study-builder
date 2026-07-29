@@ -1,0 +1,245 @@
+.book-cover {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-3);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+}
+
+.book-cover::before {
+  content: "";
+  position: absolute;
+  inset: -1px auto -1px -1px;
+  width: 5px;
+  background: var(--book-edge);
+}
+
+.book-cover strong {
+  font-size: var(--type-label);
+  font-weight: 650;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.book-cover span,
+.book-cover small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.book-cover-green {
+  --book-edge: var(--success);
+}
+
+.book-cover-blue {
+  --book-edge: var(--book-blue);
+}
+
+.book-cover-brown {
+  --book-edge: var(--book-brown);
+}
+
+.book-cover-navy {
+  --book-edge: var(--book-navy);
+}
+
+.library-item {
+  position: relative;
+  min-width: 0;
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid var(--line);
+  transition:
+    background-color var(--motion-micro) ease-out,
+    border-color var(--motion-micro) ease-out;
+}
+
+.library-item:hover {
+  border-top-color: var(--line);
+  background: var(--soft);
+}
+
+.library-main {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 126px minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: 0 var(--space-5) var(--space-5) 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.library-main > .book-cover {
+  min-height: 128px;
+}
+
+.book-details {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.book-details > span {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: var(--space-2);
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.book-details small {
+  color: var(--tertiary);
+  font-size: 11px;
+}
+
+.book-details .book-progress {
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  height: auto;
+  margin-top: var(--space-1);
+  overflow: visible;
+  background: transparent;
+}
+
+.book-progress::before {
+  content: "";
+  height: 3px;
+  background: var(--line);
+}
+
+.book-progress i {
+  height: 3px;
+}
+
+.library-menu {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+}
+
+.library-item:hover .library-menu,
+.library-menu:focus-visible {
+  opacity: 1;
+}
+
+.all-books-button {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) auto 0;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--type-label);
+  cursor: pointer;
+}
+
+.all-books-button:hover {
+  color: var(--accent);
+}
+
+.recent-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.recent-heading button {
+  padding: var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: var(--type-caption);
+  cursor: pointer;
+}
+
+.recent-list {
+  margin-top: var(--space-4);
+}
+
+.recent-list > button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-5) 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-list > button:hover {
+  color: var(--accent);
+}
+
+.recent-list strong,
+.recent-list small,
+.recent-list time {
+  display: block;
+}
+
+.recent-list strong {
+  margin-bottom: var(--space-2);
+  color: var(--ink);
+  font-size: var(--type-label);
+  font-weight: 620;
+  line-height: 1.45;
+}
+
+.recent-list small,
+.recent-list time {
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.55;
+}
+
+.recent-list time {
+  margin-top: var(--space-1);
+  color: var(--tertiary);
+}
+
+@media (max-width: 1280px) {
+  .library-main {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+
+  .book-details > span {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1080px) {
+  .home-header-actions > .sb-action,
+  .home-header-actions > .sb-icon-action {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-item {
+    transition: none;
+  }
+}

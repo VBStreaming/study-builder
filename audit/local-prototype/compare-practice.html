@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Practice visual comparison</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 24px; background: #202321; color: #fff; font: 14px system-ui, sans-serif; }
+      main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      figure { margin: 0; }
+      figcaption { margin-bottom: 8px; font-weight: 700; }
+      img { display: block; width: 100%; height: auto; border: 1px solid #555; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <figure>
+        <figcaption>Reference</figcaption>
+        <img src="../learning-mode/desktop-default.png" alt="Practice reference" />
+      </figure>
+      <figure>
+        <figcaption>Implementation</figcaption>
+        <img src="./practice-default-1440.png" alt="Practice implementation" />
+      </figure>
+    </main>
+  </body>
+</html>
