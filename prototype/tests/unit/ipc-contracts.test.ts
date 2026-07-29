@@ -321,6 +321,34 @@ describe("IPC contracts", () => {
     expect(serialized).not.toContain(hostPath)
   })
 
+  it("rejects provider URLs with a query or fragment", () => {
+    // Given: otherwise valid provider inputs with URL query and fragment data.
+    const base = {
+      name: "Provider",
+      type: "openai-compatible",
+      model: "model",
+      persistKey: false,
+      sessionOnlyConfirmed: true,
+    } as const
+
+    // When: both URLs cross the provider boundary.
+    const results = [
+      validateProviderSave({
+        ...base,
+        baseUrl: "https://api.example.com/v1?key=value",
+      }),
+      validateProviderSave({
+        ...base,
+        baseUrl: "https://api.example.com/v1#models",
+      }),
+    ]
+
+    // Then: query and fragment URLs are invalid input.
+    expect(results.every((result) =>
+      !result.ok && result.error.code === "INVALID_INPUT"
+    )).toBe(true)
+  })
+
   it("maps traversal and provider retryability exactly", () => {
     // Given: a syntactically relative traversal and provider failure classes.
     const traversal = INPUT_VALIDATORS["file.read"]({ relativePath: "../secret" })

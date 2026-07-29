@@ -213,6 +213,8 @@ function providerUrl(value: unknown): Result<string> {
     if (
       parsed.username !== "" ||
       parsed.password !== "" ||
+      parsed.search !== "" ||
+      parsed.hash !== "" ||
       (parsed.protocol !== "https:" &&
         !(parsed.protocol === "http:" && loopback))
     ) {
