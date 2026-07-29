@@ -23,10 +23,11 @@ export function PracticeScreen({
   savedNote,
   position,
   onPositionChange,
-  onDirtyChange,
+  learningState,
+  onLearningEvent,
+  registerCleanup,
+  onBeforeWorkspaceChange,
 }) {
-  const [bottomState, setBottomState] = useState("closed");
-  const [testState, setTestState] = useState("idle");
   const [terminalBuffer, setTerminalBuffer] = useState({
     output: "",
     truncated: false,
@@ -35,12 +36,44 @@ export function PracticeScreen({
   const [terminalSessionId, setTerminalSessionId] = useState(null);
   const [terminalError, setTerminalError] = useState(null);
   const positionChangeRef = useRef(onPositionChange);
+  const learningStateRef = useRef(learningState);
+  const terminalSessionRef = useRef(terminalSessionId);
+  const terminalBufferRef = useRef(terminalBuffer);
   positionChangeRef.current = onPositionChange;
+  learningStateRef.current = learningState;
+  terminalSessionRef.current = terminalSessionId;
+  terminalBufferRef.current = terminalBuffer;
+  const testState = learningState.run;
+  const bottomState =
+    testState === "idle"
+      ? "closed"
+      : testState === "awaitingApproval"
+        ? "approval"
+        : "terminal";
   const workspace = useWorkspaceEditor({
     initialPath: position.file,
-    onDirtyChange,
+    onDirtyChange: (dirty) =>
+      onLearningEvent({ type: dirty ? "EDIT_BUFFER" : "SAVE_EDITOR" }),
     onSelectPath: (file) => {
       void positionChangeRef.current({ file });
+    },
+    onWorkspaceChange: (selected) => {
+      return positionChangeRef.current({
+        workspace: {
+          name: selected.name,
+          canonicalPath: selected.id,
+        },
+      });
+    },
+    onEnvironmentChange: (state) => {
+      const events = {
+        empty: "RESET_ENVIRONMENT",
+        detected: "DETECT_ENVIRONMENT",
+        preparing: "PREPARE_ENVIRONMENT",
+        ready: "ENVIRONMENT_READY",
+        error: "ENVIRONMENT_ERROR",
+      };
+      onLearningEvent({ type: events[state] });
     },
   });
   const agent = useAssistantSession({
@@ -68,32 +101,51 @@ export function PracticeScreen({
     const stopExit = terminalService.onExit((event) => {
       setTerminalSessionId(null);
       setTerminalSummary(event.summary);
-      setTestState(event.exitCode === 0 && event.signal === null ? "passed" : "failed");
+      if (learningStateRef.current.run !== "running") return;
+      const status =
+        event.exitCode === 0 && event.signal === null ? "passed" : "failed";
+      onLearningEvent({
+        type: status === "passed" ? "RUN_PASSED" : "RUN_FAILED",
+      });
+      void positionChangeRef.current({
+        run: {
+          commandLabel: "PostControllerTest",
+          status,
+          finishedAt: new Date().toISOString(),
+          summary: event.summary,
+          truncated: terminalBufferRef.current.truncated,
+        },
+      });
     });
     return () => {
       stopData();
       stopExit();
     };
-  }, []);
+  }, [onLearningEvent]);
 
   useEffect(() => {
-    if (testState !== "passed" && testState !== "failed") return;
-    void positionChangeRef.current({
-      run: {
-        commandLabel: "PostControllerTest",
-        status: testState,
-        finishedAt: new Date().toISOString(),
-        summary: terminalSummary,
-        truncated: terminalBuffer.truncated,
-      },
-    });
-  }, [terminalBuffer.truncated, terminalSummary, testState]);
+    if (
+      agent.stage === "complete" &&
+      learningState.agent === "summary" &&
+      learningState.assistant === "streaming"
+    ) {
+      onLearningEvent({ type: "SHOW_AGENT_HINT" });
+    }
+  }, [
+    agent.stage,
+    learningState.agent,
+    learningState.assistant,
+    onLearningEvent,
+  ]);
 
   const requestRun = () => {
-    setBottomState("approval");
+    onLearningEvent({ type: "REQUEST_RUN" });
   };
 
   const approveRun = async () => {
+    const transition = onLearningEvent({ type: "APPROVE_RUN" });
+    if (!transition.ok) return;
+    learningStateRef.current = transition.state;
     setTerminalError(null);
     setTerminalBuffer({ output: "", truncated: false });
     setTerminalSummary("");
@@ -101,37 +153,118 @@ export function PracticeScreen({
       const approval = await terminalService.approve(command);
       const session = await terminalService.start(approval.approvalToken);
       setTerminalSessionId(session.sessionId);
-      setBottomState("terminal");
-      setTestState("running");
-      if (agent.stage === "applied") agent.close();
     } catch (error) {
       setTerminalError(error instanceof Error ? error.message : "터미널을 시작하지 못했습니다.");
-      setBottomState("terminal");
-      setTestState("failed");
+      onLearningEvent({ type: "RUN_FAILED" });
     }
   };
 
   const cancelRun = async () => {
-    if (terminalSessionId === null) return;
+    const sessionId = terminalSessionRef.current;
+    const transition = onLearningEvent({ type: "CANCEL_RUN" });
+    if (transition.ok) learningStateRef.current = transition.state;
+    if (sessionId === null) return;
     try {
-      await terminalService.cancel(terminalSessionId);
+      await terminalService.cancel(sessionId);
     } catch (error) {
       setTerminalError(error instanceof Error ? error.message : "터미널을 중지하지 못했습니다.");
     }
   };
 
+  useEffect(
+    () =>
+      registerCleanup(async (cleanup) => {
+        if (cleanup.includes("terminal")) await cancelRun();
+        if (cleanup.includes("assistant")) {
+          agent.cancel();
+          agent.close();
+          onLearningEvent({ type: "CLOSE_AGENT" });
+        }
+        if (cleanup.includes("editor") && !(await workspace.discard())) {
+          return false;
+        }
+        return true;
+      }),
+    [agent, onLearningEvent, registerCleanup, workspace],
+  );
+
+  const findCause = async () => {
+    const result = onLearningEvent({ type: "OPEN_AGENT_SUMMARY" });
+    if (result.ok) await agent.findCause();
+  };
+
+  const confirmContext = async () => {
+    const result = onLearningEvent({ type: "START_ASSISTANT" });
+    if (result.ok) await agent.start();
+  };
+
+  const reviewDiff = () => {
+    const result = onLearningEvent({ type: "REVIEW_DIFF" });
+    if (result.ok) agent.review();
+  };
+
+  const applyDiff = () => {
+    if (agent.apply()) onLearningEvent({ type: "APPLY_DIFF" });
+  };
+
+  const closeAgent = () => {
+    agent.close();
+    onLearningEvent({ type: "CLOSE_AGENT" });
+  };
+
+  const cancelAssistant = () => {
+    agent.cancel();
+    onLearningEvent({ type: "CANCEL_ASSISTANT" });
+  };
+
+  const saveEditor = async () => {
+    if (await workspace.save()) onLearningEvent({ type: "SAVE_EDITOR" });
+  };
+
+  const showSavePreview = () => {
+    const result = onLearningEvent({ type: "OPEN_NOTE_PREVIEW" });
+    if (result.ok) savePreview.show();
+  };
+
+  const saveNote = async () => {
+    if (!(await savePreview.save())) return;
+    onLearningEvent({ type: "SAVE_NOTE" });
+    onLearningEvent({ type: "OPEN_WORKSPACE", mode: "wiki" });
+  };
+
+  const cancelSavePreview = () => {
+    savePreview.cancel();
+    onLearningEvent({ type: "CANCEL_NOTE" });
+  };
+
   return (
     <div
-      className={`practice-shell ${agent.open ? "agent-open" : ""}`}
+      className={`practice-shell focus-${learningState.focus} ${agent.open ? "agent-open" : ""}`}
       data-testid="practice-screen"
       style={layout.style}
     >
       <PracticeHeader
         testState={testState}
+        focusMode={learningState.focus}
+        onFocusModeChange={(focus) =>
+          onLearningEvent({ type: `FOCUS_${focus.toUpperCase()}` })
+        }
         onHome={onHome}
         onOpenWiki={onOpenWiki}
         onResetLayout={layout.reset}
       />
+      <div
+        className="learning-state-strip"
+        data-testid="learning-state-strip"
+        data-environment-state={learningState.environment}
+        data-run-state={learningState.run}
+        data-agent-state={learningState.agent}
+      >
+        <span>environment · {learningState.environment}</span>
+        <span>run · {learningState.run}</span>
+        <span>agent · {learningState.agent}</span>
+        <span>focus · {learningState.focus}</span>
+      </div>
       <div className="practice-body">
         <PracticeNavigation />
         <ResizeHandle
@@ -168,7 +301,13 @@ export function PracticeScreen({
             selectedPath={workspace.selectedPath}
             dirtyPath={workspace.dirty ? workspace.file?.relativePath : null}
             pending={workspace.pending}
-            onConnect={() => void workspace.connect()}
+            onConnect={() => {
+              void (async () => {
+                if (await onBeforeWorkspaceChange()) {
+                  await workspace.connect(true);
+                }
+              })();
+            }}
             onSelect={(entry) => void workspace.selectEntry(entry)}
             onCreateFile={workspaceActions.createFile}
             onCreateDirectory={workspaceActions.createDirectory}
@@ -188,18 +327,18 @@ export function PracticeScreen({
             conflict={workspace.conflict}
             pending={workspace.pending}
             onFileChange={workspace.setContent}
-            onSaveFile={() => void workspace.save()}
+            onSaveFile={() => void saveEditor()}
             onReloadFile={() => void workspace.reload()}
             bottomState={bottomState}
             testState={testState}
             terminalOutput={terminalBuffer.output}
             terminalError={terminalError}
             onApproveRun={() => void approveRun()}
-            onCancelRun={() => setBottomState("closed")}
+            onCancelRun={() => onLearningEvent({ type: "CANCEL_RUN" })}
             onCancelTerminal={() => void cancelRun()}
-            onFindCause={() => void agent.findCause()}
+            onFindCause={() => void findCause()}
             onRunTest={requestRun}
-            onSaveNote={savePreview.show}
+            onSaveNote={showSavePreview}
             terminalHeight={layout.values.terminal}
             onTerminalHeightChange={layout.setTerminalHeight}
           />
@@ -220,22 +359,25 @@ export function PracticeScreen({
           error={agent.error}
           proposal={agent.proposal}
           file={workspace.file}
-          onOpen={() => void agent.findCause()}
-          onClose={agent.close}
-          onConfirmContext={() => void agent.start()}
-          onReviewDiff={agent.review}
-          onApply={agent.apply}
-          onCancelDiff={agent.cancelReview}
-          onCancelRequest={agent.cancel}
+          onOpen={() => void findCause()}
+          onClose={closeAgent}
+          onConfirmContext={() => void confirmContext()}
+          onReviewDiff={reviewDiff}
+          onApply={applyDiff}
+          onCancelDiff={() => {
+            agent.cancelReview();
+            onLearningEvent({ type: "RETURN_TO_HINT" });
+          }}
+          onCancelRequest={cancelAssistant}
           onRerun={requestRun}
         />
       </div>
       {savePreview.open ? (
         <SaveToWikiPreview
-          onCancel={savePreview.cancel}
+          onCancel={cancelSavePreview}
           pending={savePreview.pending}
           error={savePreview.error}
-          onSave={() => void savePreview.save()}
+          onSave={() => void saveNote()}
         />
       ) : null}
       {savedNote ? (

@@ -109,8 +109,11 @@ test("blocks mismatched approval and cancels active PTY", async ({}, testInfo) =
     await expect(page.getByLabel("터미널 출력")).toContainText("PTY_ACTIVE")
     await page.getByRole("button", { name: "중지" }).click()
 
-    // Then: the fixture terminates and no active session accepts the old session.
-    await expect(page.getByText("테스트 결과 · 실패")).toBeVisible({ timeout: 8_000 })
+    // Then: cancellation returns to idle and no active session accepts the old session.
+    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+      "data-run-state",
+      "idle",
+    )
     await expect.poll(async () => access(receipt).then(() => true, () => false)).toBe(true)
     await page.screenshot({ path: join(evidenceRoot, "task-10-terminal-error.png") })
   } finally {

@@ -6,16 +6,17 @@ export function useSavePreview(onSavedToWiki) {
   const [error, setError] = useState(null);
 
   const save = async () => {
-    if (pending) return;
+    if (pending) return false;
     setPending(true);
     setError(null);
     const saved = await onSavedToWiki();
     if (saved) {
       setOpen(false);
-      return;
+      return true;
     }
     setPending(false);
     setError("저장하지 못했습니다. 미리보기 내용은 그대로 남아 있습니다.");
+    return false;
   };
 
   return {

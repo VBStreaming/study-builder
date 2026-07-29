@@ -22,6 +22,8 @@ export function PracticeHeader({
   onHome,
   onOpenWiki,
   onResetLayout,
+  focusMode,
+  onFocusModeChange,
 }) {
   const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
   const statusTone =
@@ -60,6 +62,16 @@ export function PracticeHeader({
         label="책에서 검색"
         placeholder="책에서 검색"
         shortcut="⌘ K"
+      />
+      <SegmentedControl
+        value={focusMode}
+        onChange={onFocusModeChange}
+        label="집중 모드"
+        options={[
+          { value: "balanced", label: "균형" },
+          { value: "code", label: "코드" },
+          { value: "guide", label: "가이드" },
+        ]}
       />
       <nav className="practice-header-actions" aria-label="학습서 도구">
         <IconAction label="출처"><Link2 size={17} /></IconAction>

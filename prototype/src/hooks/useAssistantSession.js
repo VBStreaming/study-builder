@@ -115,10 +115,11 @@ export function useAssistantSession({
     ) {
       setError("현재 파일 또는 리비전이 달라 수정안을 적용하지 않았습니다.");
       setStage("error");
-      return;
+      return false;
     }
     setContent(proposal.replacement);
     setStage("applied");
+    return true;
   };
 
   return {

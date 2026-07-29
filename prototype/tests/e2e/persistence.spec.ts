@@ -254,6 +254,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
     await page.getByRole("button", { name: /수정안 검토/ }).click();
     await page.getByRole("button", { name: "적용", exact: true }).click();
+    await page.getByRole("button", { name: "저장", exact: true }).click();
     await page.getByRole("button", { name: "테스트 다시 실행" }).click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
@@ -357,6 +358,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
     await page.getByRole("button", { name: /수정안 검토/ }).click();
     await page.getByRole("button", { name: "적용", exact: true }).click();
+    await page.getByRole("button", { name: "저장", exact: true }).click();
     await page.getByRole("button", { name: "테스트 다시 실행" }).click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
@@ -398,7 +400,6 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
       path: join(evidenceRoot, "failed-persistence-preserves-ui.png"),
       fullPage: true,
     });
-    await page.getByRole("button", { name: "저장", exact: true }).click();
     await expect(page.getByLabel("수정됨")).toHaveCount(0);
   } finally {
     await app.close();

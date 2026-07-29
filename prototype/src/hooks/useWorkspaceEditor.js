@@ -11,7 +11,13 @@ function touchesPath(change, relativePath) {
     )
 }
 
-export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath }) {
+export function useWorkspaceEditor({
+  initialPath,
+  onDirtyChange,
+  onSelectPath,
+  onEnvironmentChange,
+  onWorkspaceChange,
+}) {
   const [grant, setGrant] = useState(null)
   const [entries, setEntries] = useState([])
   const [selectedPath, setSelectedPath] = useState(null)
@@ -25,10 +31,14 @@ export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath })
   const dirtyRef = useRef(dirty)
   const dirtyChangeRef = useRef(onDirtyChange)
   const selectPathRef = useRef(onSelectPath)
+  const environmentChangeRef = useRef(onEnvironmentChange)
+  const workspaceChangeRef = useRef(onWorkspaceChange)
   fileRef.current = file
   dirtyRef.current = dirty
   dirtyChangeRef.current = onDirtyChange
   selectPathRef.current = onSelectPath
+  environmentChangeRef.current = onEnvironmentChange
+  workspaceChangeRef.current = onWorkspaceChange
 
   useEffect(() => {
     dirtyChangeRef.current?.(dirty)
@@ -65,9 +75,10 @@ export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath })
     return loaded
   }, [])
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (confirmed = false) => {
     if (
       dirtyRef.current
+      && !confirmed
       && !window.confirm("저장하지 않은 변경사항이 있습니다. 작업공간을 변경할까요?")
     ) {
       return null
@@ -81,6 +92,10 @@ export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath })
         return null
       }
       setGrant(selected)
+      await workspaceChangeRef.current?.(selected)
+      environmentChangeRef.current?.("detected")
+      await new Promise((resolve) => window.requestAnimationFrame(resolve))
+      environmentChangeRef.current?.("preparing")
       setFile(null)
       setConflict(false)
       const nextEntries = await refreshTree()
@@ -95,8 +110,10 @@ export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath })
       )
       if (preferred !== undefined) await loadFile(preferred.relativePath)
       setMessage(`${selected.name} 폴더를 연결했습니다.`)
+      environmentChangeRef.current?.("ready")
       return selected
     } catch (caught) {
+      environmentChangeRef.current?.("error")
       setError(caught instanceof Error ? caught.message : "작업공간을 열지 못했습니다.")
       return null
     } finally {
@@ -233,6 +250,19 @@ export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath })
     return true
   }, [loadFile])
 
+  const discard = useCallback(async () => {
+    const current = fileRef.current
+    if (current === null || !dirtyRef.current) return true
+    try {
+      await loadFile(current.relativePath)
+      setMessage("저장하지 않은 편집 내용을 정리했습니다.")
+      return true
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "편집 내용을 정리하지 못했습니다.")
+      return false
+    }
+  }, [loadFile])
+
   const create = useCallback(async (kind, relativePath) => {
     setPending(true)
     setError(null)
@@ -359,6 +389,7 @@ export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath })
       current === null ? current : { ...current, content }),
     save,
     reload,
+    discard,
     create,
     rename,
     trash,

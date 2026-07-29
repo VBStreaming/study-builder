@@ -314,12 +314,15 @@ export function SpringWikiScreen({
   onRemoveDocument,
   onHome,
   onOpenPractice,
+  documentMode,
+  onDocumentModeChange,
+  registerCleanup,
 }) {
-  const [editMode, setEditMode] = useState(false);
   const [title, setTitle] = useState(document?.title ?? "");
   const [blocks, setBlocks] = useState(document?.blocks ?? []);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState("idle");
+  const editMode = documentMode === "edit";
 
   useEffect(() => {
     setTitle(document?.title ?? "");
@@ -332,6 +335,16 @@ export function SpringWikiScreen({
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
 
+  useEffect(
+    () =>
+      registerCleanup(() => {
+        setTitle(document?.title ?? "");
+        setBlocks(document?.blocks ?? []);
+        setDirty(false);
+      }),
+    [document, registerCleanup],
+  );
+
   const confirmDiscard = () =>
     !dirty ||
     window.confirm("저장하지 않은 변경사항이 있습니다. 변경 내용을 버릴까요?");
@@ -339,13 +352,13 @@ export function SpringWikiScreen({
   const select = async (documentId) => {
     if (documentId === document?.id || !confirmDiscard()) return;
     const selected = await onSelectDocument(documentId);
-    if (selected) setEditMode(false);
+    if (selected) onDocumentModeChange("read");
   };
 
   const create = async () => {
     if (!confirmDiscard()) return;
     const created = await onCreateDocument();
-    if (created) setEditMode(true);
+    if (created) onDocumentModeChange("edit");
   };
 
   const save = async () => {
@@ -368,7 +381,7 @@ export function SpringWikiScreen({
       return;
     }
     const removed = await onRemoveDocument();
-    if (removed) setEditMode(false);
+    if (removed) onDocumentModeChange("read");
   };
 
   const changeEditMode = (next) => {
@@ -378,7 +391,7 @@ export function SpringWikiScreen({
       setBlocks(document?.blocks ?? []);
       setDirty(false);
     }
-    setEditMode(next);
+    onDocumentModeChange(next ? "edit" : "read");
   };
 
   const changeTitle = (value) => {

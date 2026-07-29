@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { App as LegacyWiki } from "./App.jsx";
 import { HomeScreen } from "./home/HomeScreen.jsx";
@@ -7,11 +7,56 @@ import { SpringWikiScreen } from "./wiki/SpringWikiScreen.jsx";
 import { ComponentShowcase } from "./ui/ComponentShowcase.jsx";
 import { IconAction } from "./ui/UiPrimitives.jsx";
 import { useStudyBuilderState } from "./hooks/useStudyBuilderState.js";
+import {
+  createLearningState,
+  transitionLearningState,
+} from "./state/learning-state.js";
 
 export function StudyBuilderApp() {
   const builder = useStudyBuilderState();
-  const [wikiDirty, setWikiDirty] = useState(false);
-  const [practiceDirty, setPracticeDirty] = useState(false);
+  const [learning, setLearning] = useState(createLearningState);
+  const learningRef = useRef(learning);
+  const wikiCleanupRef = useRef(null);
+  const practiceCleanupRef = useRef(null);
+  const restoredRef = useRef(false);
+  learningRef.current = learning;
+
+  const send = useCallback((event) => {
+    const result = transitionLearningState(learningRef.current, event);
+    if (result.ok) {
+      learningRef.current = result.state;
+      setLearning(result.state);
+    }
+    return result;
+  }, []);
+
+  const registerWikiCleanup = useCallback((cleanup) => {
+    wikiCleanupRef.current = cleanup;
+    return () => {
+      if (wikiCleanupRef.current === cleanup) wikiCleanupRef.current = null;
+    };
+  }, []);
+
+  const registerPracticeCleanup = useCallback((cleanup) => {
+    practiceCleanupRef.current = cleanup;
+    return () => {
+      if (practiceCleanupRef.current === cleanup) {
+        practiceCleanupRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (builder.status !== "ready" || !builder.state || restoredRef.current) {
+      return;
+    }
+    restoredRef.current = true;
+    send({
+      type: "RESTORE_DURABLE_STATE",
+      workspace: builder.state.screen === "practice" ? "learning" : "wiki",
+      run: builder.state.run?.status ?? "idle",
+    });
+  }, [builder.state, builder.status, send]);
 
   if (window.location.hash === "#showcase") {
     return <ComponentShowcase />;
@@ -35,20 +80,36 @@ export function StudyBuilderApp() {
     );
   }
 
-  const confirmLeave = () =>
-    (!wikiDirty && !practiceDirty) ||
-    window.confirm("저장하지 않은 변경사항이 있습니다. 이 화면을 떠날까요?");
+  const prepareNavigation = async (target, activeScreen) => {
+    const event = { type: "OPEN_WORKSPACE", mode: target, navigation: true };
+    const result = transitionLearningState(learningRef.current, event);
+    if (result.ok) return event;
+    if (
+      result.reason !== "confirmation-required" ||
+      !window.confirm(
+        "저장하지 않은 편집, 실행 중인 명령 또는 AI 응답이 있습니다. 정리하고 이동할까요?",
+      )
+    ) {
+      return null;
+    }
+    const cleanup =
+      activeScreen === "practice"
+        ? practiceCleanupRef.current
+        : wikiCleanupRef.current;
+    if (cleanup && (await cleanup(result.cleanup)) === false) return null;
+    return { ...event, confirmed: true };
+  };
 
   const open = async (screen, book, page) => {
-    if (!confirmLeave()) return;
+    const target = screen === "practice" ? "learning" : "wiki";
+    const event = await prepareNavigation(target, builder.state.screen);
+    if (event === null) return;
     const result = await builder.open(screen, book, page);
-    if (result) {
-      setWikiDirty(false);
-      setPracticeDirty(false);
-    }
+    if (result) send(event);
   };
 
   const screen = builder.state.screen;
+  const springOpen = screen === "spring-wiki" || screen === "practice";
 
   return (
     <div className="study-builder-root">
@@ -77,33 +138,52 @@ export function StudyBuilderApp() {
           </IconAction>
         </div>
       ) : null}
-      {screen === "spring-wiki" ? (
-        <SpringWikiScreen
-          document={builder.document}
-          documents={builder.documents}
-          operation={builder.operation}
-          error={builder.error}
-          onDirtyChange={setWikiDirty}
-          onSelectDocument={builder.selectDocument}
-          onCreateDocument={builder.createDocument}
-          onSaveDocument={builder.saveDocument}
-          onRemoveDocument={builder.removeDocument}
-          onHome={() => void open("home")}
-          onOpenPractice={() => void open("practice")}
-        />
-      ) : null}
-      {screen === "practice" ? (
-        <PracticeScreen
-          savedNote={builder.document?.blocks.some((block) =>
-            block.id.startsWith("practice-note-"),
-          )}
-          position={builder.state}
-          onPositionChange={builder.updatePosition}
-          onDirtyChange={setPracticeDirty}
-          onHome={() => void open("home")}
-          onOpenWiki={() => void open("spring-wiki")}
-          onSavedToWiki={builder.savePracticeNote}
-        />
+      {springOpen ? (
+        <>
+          <div hidden={screen !== "spring-wiki"}>
+            <SpringWikiScreen
+              document={builder.document}
+              documents={builder.documents}
+              operation={builder.operation}
+              error={builder.error}
+              documentMode={learning.document}
+              onDocumentModeChange={(mode) =>
+                send({ type: mode === "edit" ? "EDIT_DOCUMENT" : "READ_DOCUMENT" })
+              }
+              onDirtyChange={(dirty) =>
+                send({ type: dirty ? "EDIT_WIKI_BUFFER" : "SAVE_WIKI_DOCUMENT" })
+              }
+              registerCleanup={registerWikiCleanup}
+              onSelectDocument={builder.selectDocument}
+              onCreateDocument={builder.createDocument}
+              onSaveDocument={builder.saveDocument}
+              onRemoveDocument={builder.removeDocument}
+              onHome={() => void open("home")}
+              onOpenPractice={() => void open("practice")}
+            />
+          </div>
+          <div hidden={screen !== "practice"}>
+            <PracticeScreen
+              learningState={learning}
+              onLearningEvent={send}
+              registerCleanup={registerPracticeCleanup}
+              onBeforeWorkspaceChange={async () => {
+                const event = await prepareNavigation("learning", "practice");
+                if (event === null) return false;
+                send(event);
+                return true;
+              }}
+              savedNote={builder.document?.blocks.some((block) =>
+                block.id.startsWith("practice-note-"),
+              )}
+              position={builder.state}
+              onPositionChange={builder.updatePosition}
+              onHome={() => void open("home")}
+              onOpenWiki={() => void open("spring-wiki")}
+              onSavedToWiki={builder.savePracticeNote}
+            />
+          </div>
+        </>
       ) : null}
       {builder.status === "ready" && builder.error ? (
         <div className="app-operation-error" role="alert">{builder.error}</div>

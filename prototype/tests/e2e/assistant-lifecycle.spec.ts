@@ -53,11 +53,12 @@ test("cancels an active response on mode change", async ({}, testInfo) => {
     await startStreaming(running.page)
     await expect.poll(() => running.fake.receipts.length).toBe(1)
 
-    // When: the Practice surface is replaced by Wiki mode.
+    // When: the user confirms the guarded switch from Practice to Wiki mode.
+    running.page.once("dialog", (dialog) => dialog.accept())
     await running.page.getByRole("tablist", { name: "작업공간 모드" })
       .getByRole("tab", { name: "위키" }).click()
 
-    // Then: unmount aborts the provider connection exactly once.
+    // Then: capability-specific cleanup aborts the provider connection exactly once.
     await expect.poll(() => running.fake.cancelledResponses()).toBe(1)
     await recordCancellation(
       "mode-change",
@@ -77,6 +78,14 @@ test("cancels an active response when the selected workspace file changes", asyn
   await writeFile(join(running.workspace, "src", "other.ts"), "export const other = true\n")
   try {
     await running.page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
+    await expect(
+      running.page.getByRole("button", { name: "other.ts", exact: true }),
+    ).toBeVisible()
+    await expect(
+      running.page
+        .getByRole("region", { name: "코드 작업공간" })
+        .getByRole("button", { name: "main.ts" }),
+    ).toBeVisible()
     await startStreaming(running.page)
     await expect.poll(() => running.fake.receipts.length).toBe(1)
 
