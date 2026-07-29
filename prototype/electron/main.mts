@@ -26,6 +26,21 @@ const packagedUrl = new URL("../client/index.html", import.meta.url).href
 let mainWindow: BrowserWindow | null = null
 let disposeWindow: (() => void) | null = null
 
+class InjectedStorageFailure extends Error {}
+
+function storageFailureInjection(): {
+  readonly beforeRename?: () => Promise<void>
+} {
+  return process.env["NODE_ENV"] === "test" &&
+    process.env["STUDY_BUILDER_TEST_FAIL_WRITES"] === "1"
+    ? {
+        beforeRename: async () => {
+          throw new InjectedStorageFailure()
+        },
+      }
+    : {}
+}
+
 function providerEncryption(): Encryption {
   if (
     process.env["NODE_ENV"] === "test" &&
@@ -58,6 +73,7 @@ function createMainWindow(): BrowserWindow {
     new JsonStore({
       userDataRoot: app.getPath("userData"),
       clock: () => new Date(),
+      ...storageFailureInjection(),
     }),
     () => new Date(),
   )

@@ -7,10 +7,15 @@ const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const mainPath = join(projectRoot, "dist/electron/main.mjs");
 const evidenceRoot = join(projectRoot, ".omo/evidence/task-7");
 
-function launch(userData: string) {
+function launch(userData: string, failWrites = false) {
   return electron.launch({
     args: [mainPath, `--user-data-dir=${userData}`],
     cwd: projectRoot,
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      STUDY_BUILDER_TEST_FAIL_WRITES: failWrites ? "1" : "0",
+    },
   });
 }
 
@@ -101,6 +106,18 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
       path: join(evidenceRoot, "wiki-crud-restart.png"),
       fullPage: true,
     });
+  } finally {
+    await app.close();
+  }
+
+  app = await launch(userData);
+  try {
+    const page = await app.firstWindow();
+
+    // Then: the rejected stale write did not alter disk or restored UI.
+    await expect(
+      page.getByRole("heading", { name: "Controller CRUD 검증" }),
+    ).toBeVisible();
   } finally {
     await app.close();
   }
@@ -199,6 +216,97 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
         summary: "PostControllerTest passed",
       },
     });
+  } finally {
+    await app.close();
+  }
+});
+
+test("failed note and app-state writes preserve UI and disk across restart", async ({}, testInfo) => {
+  // Given
+  const userData = testInfo.outputPath("user-data");
+  let app = await launch(userData);
+  try {
+    const page = await app.firstWindow();
+    await expect(
+      page.getByRole("heading", { name: "오늘 이어서 배울까요?" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "학습 모드 열기" }).click();
+    await expect(page.getByTestId("practice-screen")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+
+  app = await launch(userData, true);
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await page.getByRole("button", { name: "테스트 실행" }).last().click();
+    await page.getByRole("button", { name: "실행", exact: true }).click();
+    await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
+    await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
+    await page.getByRole("button", { name: /수정안 검토/ }).click();
+    await page.getByRole("button", { name: "적용", exact: true }).click();
+    await page.getByRole("button", { name: "테스트 다시 실행" }).click();
+    await page.getByRole("button", { name: "실행", exact: true }).click();
+    await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("파일 작업에 실패했습니다.");
+
+    // When: a confirmed practice note reaches the injected atomic-write failure.
+    await page.getByRole("button", { name: "이번 오류를 노트로 저장" }).click();
+    await page.getByRole("button", { name: "위키에 적용" }).click();
+
+    // Then: the preview and user state remain, and a mode write also fails closed.
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+      "미리보기 내용은 그대로 남아 있습니다.",
+    );
+    const noteCount = await page.evaluate(async () => {
+      const result = await window.studyBuilder?.wiki.get({
+        documentId: "spring-controller",
+      });
+      return result?.ok
+        ? result.value.document.blocks.filter((block) =>
+            block.id.startsWith("practice-note-"),
+          ).length
+        : -1;
+    });
+    expect(noteCount).toBe(0);
+    await page.getByRole("button", { name: "취소", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "작업공간 모드" })
+      .getByRole("tab", { name: "위키" })
+      .click();
+    await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("파일 작업에 실패했습니다.");
+    await page.screenshot({
+      path: join(evidenceRoot, "failed-persistence-preserves-ui.png"),
+      fullPage: true,
+    });
+  } finally {
+    await app.close();
+  }
+
+  app = await launch(userData);
+  try {
+    const page = await app.firstWindow();
+
+    // Then: restart restores the last successful state without the failed note or run.
+    await expect(page.getByTestId("practice-screen")).toBeVisible();
+    const persisted = await page.evaluate(async () => {
+      const state = await window.studyBuilder?.appState.get();
+      const wiki = await window.studyBuilder?.wiki.get({
+        documentId: "spring-controller",
+      });
+      return {
+        run: state?.ok ? state.value.state["run"] : "unavailable",
+        notes: wiki?.ok
+          ? wiki.value.document.blocks.filter((block) =>
+              block.id.startsWith("practice-note-"),
+            ).length
+          : -1,
+      };
+    });
+    expect(persisted).toEqual({ run: null, notes: 0 });
   } finally {
     await app.close();
   }
