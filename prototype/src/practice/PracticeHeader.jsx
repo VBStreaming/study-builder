@@ -5,7 +5,10 @@ import {
   Link2,
   MoreHorizontal,
   PanelTop,
+  Settings,
 } from "lucide-react";
+import { useState } from "react";
+import { ProviderSettingsDialog } from "../settings/ProviderSettingsDialog.jsx";
 import {
   BookIdentity,
   IconAction,
@@ -20,6 +23,7 @@ export function PracticeHeader({
   onOpenWiki,
   onResetLayout,
 }) {
+  const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
   const statusTone =
     testState === "failed"
       ? "error"
@@ -65,8 +69,17 @@ export function PracticeHeader({
           <PanelTop size={17} />
         </IconAction>
         <IconAction label="수정 기록"><History size={17} /></IconAction>
+        <IconAction
+          label="AI 제공자 설정"
+          onClick={() => setProviderSettingsOpen(true)}
+        >
+          <Settings size={17} />
+        </IconAction>
         <IconAction label="더보기"><MoreHorizontal size={18} /></IconAction>
       </nav>
+      {providerSettingsOpen ? (
+        <ProviderSettingsDialog onClose={() => setProviderSettingsOpen(false)} />
+      ) : null}
     </header>
   );
 }

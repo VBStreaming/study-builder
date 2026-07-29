@@ -1,18 +1,23 @@
 import { fileURLToPath } from "node:url"
+import { join } from "node:path"
 import {
   app,
   BrowserWindow,
   ipcMain,
+  safeStorage,
   type OnHeadersReceivedListenerDetails,
 } from "electron"
 import { registerIpcHandlers } from "./ipc/register-handlers.js"
 import { createAppHandlers } from "./ipc/register-app-handlers.js"
+import { createProviderHandlers } from "./ipc/register-provider-handlers.js"
 import {
   createRendererTarget,
   hardenWebPreferences,
   installWebContentsGuards,
 } from "./ipc/security.js"
 import { createServices } from "./services/create-services.js"
+import { ProviderConfigStore } from "./provider/provider-config.js"
+import { SecretVault, type Encryption } from "./provider/secret-vault.js"
 import { AppRepository } from "./storage/app-repository.js"
 import { JsonStore } from "./storage/json-store.js"
 
@@ -20,6 +25,20 @@ const preloadPath = fileURLToPath(new URL("./preload.cjs", import.meta.url))
 const packagedUrl = new URL("../client/index.html", import.meta.url).href
 let mainWindow: BrowserWindow | null = null
 let disposeWindow: (() => void) | null = null
+
+function providerEncryption(): Encryption {
+  if (
+    process.env["NODE_ENV"] === "test" &&
+    process.env["STUDY_BUILDER_TEST_DISABLE_ENCRYPTION"] === "1"
+  ) {
+    return {
+      isEncryptionAvailable: () => false,
+      encryptString: (value) => Buffer.from(value),
+      decryptString: (value) => value.toString("utf8"),
+    }
+  }
+  return safeStorage
+}
 
 function createMainWindow(): BrowserWindow {
   const target = createRendererTarget(
@@ -42,7 +61,20 @@ function createMainWindow(): BrowserWindow {
     }),
     () => new Date(),
   )
-  const services = createServices(undefined, createAppHandlers(repository))
+  const providerDirectory = join(app.getPath("userData"), "study-builder", "providers")
+  const vault = new SecretVault({
+    directory: providerDirectory,
+    encryption: providerEncryption(),
+  })
+  const providerStore = new ProviderConfigStore({
+    directory: providerDirectory,
+    vault,
+  })
+  const services = createServices(
+    undefined,
+    createAppHandlers(repository),
+    createProviderHandlers({ store: providerStore }),
+  )
   const removeHandlers = registerIpcHandlers({
     ipcMain,
     ownerId: window.webContents.id,
@@ -80,6 +112,7 @@ function createMainWindow(): BrowserWindow {
     active = false
     removeHandlers()
     removeGuards()
+    vault.clearSession()
     services.dispose()
   }
 
