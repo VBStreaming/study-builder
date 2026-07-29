@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url"
 import { basename, isAbsolute, join } from "node:path"
-import { mkdir, rename } from "node:fs/promises"
+import { mkdir, rename, writeFile } from "node:fs/promises"
 import {
   app,
   BrowserWindow,
@@ -33,6 +33,7 @@ let mainWindow: BrowserWindow | null = null
 let disposeWindow: (() => void) | null = null
 
 class InjectedStorageFailure extends Error {}
+class InjectedWorkspaceRenameFailure extends Error {}
 
 function storageFailureInjection(): {
   readonly beforeRename?: () => Promise<void>
@@ -76,6 +77,14 @@ function workspacePicker(window: BrowserWindow): NativeDirectoryPicker {
 }
 
 function workspaceTrashItem(): (target: string) => Promise<void> {
+  if (
+    process.env["NODE_ENV"] === "test"
+    && process.env["STUDY_BUILDER_TEST_RENAME_FAILURE"] === "directory-trash"
+  ) {
+    return async () => {
+      throw new InjectedWorkspaceRenameFailure()
+    }
+  }
   const injectedTrashRoot = process.env["STUDY_BUILDER_TEST_TRASH_DIR"]
   if (
     process.env["NODE_ENV"] === "test"
@@ -88,6 +97,63 @@ function workspaceTrashItem(): (target: string) => Promise<void> {
     }
   }
   return (target) => shell.trashItem(target)
+}
+
+function workspaceRenameFailureInjection(): {
+  readonly copyFileExclusive?: (source: string, destination: string) => Promise<void>
+  readonly copyDirectoryExclusive?: (source: string, destination: string) => Promise<void>
+  readonly retireFile?: (source: string) => Promise<void>
+  readonly afterCopy?: (
+    kind: "file" | "directory",
+    source: string,
+    destination: string,
+  ) => Promise<void>
+} {
+  if (process.env["NODE_ENV"] !== "test") return {}
+  switch (process.env["STUDY_BUILDER_TEST_RENAME_FAILURE"]) {
+    case "file-copy":
+      return {
+        copyFileExclusive: async () => {
+          throw new InjectedWorkspaceRenameFailure()
+        },
+      }
+    case "file-recheck":
+      return {
+        afterCopy: async (kind, source) => {
+          if (kind === "file") await writeFile(source, "changed during rename\n")
+        },
+      }
+    case "file-unlink":
+      return {
+        retireFile: async () => {
+          throw new InjectedWorkspaceRenameFailure()
+        },
+      }
+    case "directory-copy":
+      return {
+        copyDirectoryExclusive: async () => {
+          throw new InjectedWorkspaceRenameFailure()
+        },
+      }
+    case "directory-source-recheck":
+      return {
+        afterCopy: async (kind, source) => {
+          if (kind === "directory") {
+            await writeFile(join(source, "late.ts"), "late source mutation\n")
+          }
+        },
+      }
+    case "destination-manifest":
+      return {
+        afterCopy: async (kind, _source, destination) => {
+          if (kind === "directory") {
+            await writeFile(join(destination, "main.ts"), "tampered destination\n")
+          }
+        },
+      }
+    default:
+      return {}
+  }
 }
 
 function createMainWindow(): BrowserWindow {
@@ -125,6 +191,7 @@ function createMainWindow(): BrowserWindow {
     service: new WorkspaceService({
       showOpenDialog: workspacePicker(window),
       trashItem: workspaceTrashItem(),
+      ...workspaceRenameFailureInjection(),
     }),
     emit: (ownerId, event) => {
       if (ownerId === window.webContents.id && !window.webContents.isDestroyed()) {
