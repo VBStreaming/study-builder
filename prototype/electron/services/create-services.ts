@@ -2,6 +2,7 @@ import { failure, type IpcResult } from "../ipc/errors.js"
 import type { AppHandlers } from "../ipc/register-app-handlers.js"
 import type { createProviderHandlers } from "../ipc/register-provider-handlers.js"
 import type { WorkspaceHandlers } from "../ipc/register-workspace-handlers.js"
+import type { TerminalHandlers } from "../ipc/register-terminal-handlers.js"
 import type { InvokeMember, ServiceHandler } from "../ipc/register-handlers.js"
 
 type ProviderHandlers = ReturnType<typeof createProviderHandlers>
@@ -19,6 +20,7 @@ export function createServices(
   appHandlers?: AppHandlers,
   providerHandlers?: ProviderHandlers,
   workspaceHandlers?: WorkspaceHandlers,
+  terminalHandlers?: TerminalHandlers,
 ): ServiceCollection {
   let active = true
   const handler: ServiceHandler = async (input, ownerId) =>
@@ -43,10 +45,10 @@ export function createServices(
       "workspace.trash": workspaceHandlers?.handlers["workspace.trash"] ?? handler,
       "workspace.watch": workspaceHandlers?.handlers["workspace.watch"] ?? handler,
       "workspace.unwatch": workspaceHandlers?.handlers["workspace.unwatch"] ?? handler,
-      "terminal.approve": handler,
-      "terminal.start": handler,
-      "terminal.resize": handler,
-      "terminal.cancel": handler,
+      "terminal.approve": terminalHandlers?.handlers["terminal.approve"] ?? handler,
+      "terminal.start": terminalHandlers?.handlers["terminal.start"] ?? handler,
+      "terminal.resize": terminalHandlers?.handlers["terminal.resize"] ?? handler,
+      "terminal.cancel": terminalHandlers?.handlers["terminal.cancel"] ?? handler,
       "provider.list": providerHandlers?.["provider.list"] ?? handler,
       "provider.save": providerHandlers?.["provider.save"] ?? handler,
       "provider.test": providerHandlers?.["provider.test"] ?? handler,
@@ -62,6 +64,7 @@ export function createServices(
     dispose(): void {
       active = false
       workspaceHandlers?.dispose()
+      terminalHandlers?.dispose()
     },
   }
 }

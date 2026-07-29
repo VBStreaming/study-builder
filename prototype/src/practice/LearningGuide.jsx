@@ -40,7 +40,7 @@ export function LearningGuide({ onOpenFile, onRunTest }) {
         </div>
         <div className="guide-command">
           <span>실행 명령</span>
-          <code>{command}</code>
+          <code>{command.display}</code>
         </div>
       </div>
       <footer className="guide-footer">

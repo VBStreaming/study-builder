@@ -54,6 +54,10 @@ export class WorkspaceService {
     this.options = options
   }
 
+  currentRoot(): string | null {
+    return this.grant?.canonicalRoot ?? null
+  }
+
   async pick(): Promise<IpcResult<{
     readonly id: string
     readonly name: string

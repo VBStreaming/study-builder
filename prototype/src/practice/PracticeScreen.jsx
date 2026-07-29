@@ -9,7 +9,12 @@ import { ResizeHandle } from "./ResizeHandle.jsx";
 import { SaveToWikiPreview } from "./SaveToWikiPreview.jsx";
 import { WorkspaceActionDialog } from "./WorkspaceActionDialog.jsx";
 import { useWorkspaceEditor } from "../hooks/useWorkspaceEditor.js";
-import { codeAfter } from "./practiceData.js";
+import { codeAfter, command } from "./practiceData.js";
+import { scheduleLayoutSave } from "./practice-layout.js";
+import {
+  appendTerminalTail,
+  terminalService,
+} from "../services/terminal-service.js";
 
 export function PracticeScreen({
   onHome,
@@ -22,6 +27,13 @@ export function PracticeScreen({
 }) {
   const [bottomState, setBottomState] = useState("closed");
   const [testState, setTestState] = useState("idle");
+  const [terminalBuffer, setTerminalBuffer] = useState({
+    output: "",
+    truncated: false,
+  });
+  const [terminalSummary, setTerminalSummary] = useState("");
+  const [terminalSessionId, setTerminalSessionId] = useState(null);
+  const [terminalError, setTerminalError] = useState(null);
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentStage, setAgentStage] = useState("summary");
   const [applied, setApplied] = useState(false);
@@ -60,19 +72,32 @@ export function PracticeScreen({
   };
 
   useEffect(() => {
-    if (testState !== "running") return undefined;
-    const timer = window.setTimeout(() => {
-      setTestState(applied ? "passed" : "failed");
-    }, 720);
-    return () => window.clearTimeout(timer);
-  }, [applied, testState]);
+    const stopData = terminalService.onData((event) => {
+      setTerminalBuffer((current) => {
+        const next = appendTerminalTail(current.output, event.chunk);
+        return {
+          output: next.output,
+          truncated: current.truncated || next.truncated,
+        };
+      });
+    });
+    const stopExit = terminalService.onExit((event) => {
+      setTerminalSessionId(null);
+      setTerminalSummary(event.summary);
+      setTestState(event.exitCode === 0 && event.signal === null ? "passed" : "failed");
+    });
+    return () => {
+      stopData();
+      stopExit();
+    };
+  }, []);
 
   useEffect(() => {
     if (skipInitialLayoutSave.current) {
       skipInitialLayoutSave.current = false;
       return undefined;
     }
-    const timer = window.setTimeout(() => {
+    return scheduleLayoutSave(() => {
       void positionChangeRef.current({
         layout: {
           navigationWidth: navWidth,
@@ -81,8 +106,7 @@ export function PracticeScreen({
           terminalHeight,
         },
       });
-    }, 300);
-    return () => window.clearTimeout(timer);
+    });
   }, [fileWidth, guideWidth, navWidth, terminalHeight]);
 
   useEffect(() => {
@@ -92,19 +116,41 @@ export function PracticeScreen({
         commandLabel: "PostControllerTest",
         status: testState,
         finishedAt: new Date().toISOString(),
-        summary: testState === "passed" ? "1 test passed" : "1 test failed",
+        summary: terminalSummary,
+        truncated: terminalBuffer.truncated,
       },
     });
-  }, [testState]);
+  }, [terminalBuffer.truncated, terminalSummary, testState]);
 
   const requestRun = () => {
     setBottomState("approval");
   };
 
-  const approveRun = () => {
-    setBottomState("terminal");
-    setTestState("running");
-    if (applied) setAgentOpen(false);
+  const approveRun = async () => {
+    setTerminalError(null);
+    setTerminalBuffer({ output: "", truncated: false });
+    setTerminalSummary("");
+    try {
+      const approval = await terminalService.approve(command);
+      const session = await terminalService.start(approval.approvalToken);
+      setTerminalSessionId(session.sessionId);
+      setBottomState("terminal");
+      setTestState("running");
+      if (applied) setAgentOpen(false);
+    } catch (error) {
+      setTerminalError(error instanceof Error ? error.message : "터미널을 시작하지 못했습니다.");
+      setBottomState("terminal");
+      setTestState("failed");
+    }
+  };
+
+  const cancelRun = async () => {
+    if (terminalSessionId === null) return;
+    try {
+      await terminalService.cancel(terminalSessionId);
+    } catch (error) {
+      setTerminalError(error instanceof Error ? error.message : "터미널을 중지하지 못했습니다.");
+    }
   };
 
   const findCause = () => {
@@ -237,8 +283,11 @@ export function PracticeScreen({
             onReloadFile={() => void workspace.reload()}
             bottomState={bottomState}
             testState={testState}
-            onApproveRun={approveRun}
+            terminalOutput={terminalBuffer.output}
+            terminalError={terminalError}
+            onApproveRun={() => void approveRun()}
             onCancelRun={() => setBottomState("closed")}
+            onCancelTerminal={() => void cancelRun()}
             onFindCause={findCause}
             onRunTest={requestRun}
             onSaveNote={() => setShowSavePreview(true)}

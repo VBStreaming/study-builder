@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type {} from "../../src/electron-api.d.ts";
 
@@ -7,7 +8,7 @@ const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const mainPath = join(projectRoot, "dist/electron/main.mjs");
 const evidenceRoot = join(projectRoot, ".omo/evidence/task-7");
 
-function launch(userData: string, failWrites = false) {
+function launch(userData: string, failWrites = false, workspace?: string) {
   return electron.launch({
     args: [mainPath, `--user-data-dir=${userData}`],
     cwd: projectRoot,
@@ -15,8 +16,21 @@ function launch(userData: string, failWrites = false) {
       ...process.env,
       NODE_ENV: "test",
       STUDY_BUILDER_TEST_FAIL_WRITES: failWrites ? "1" : "0",
+      ...(workspace === undefined
+        ? {}
+        : { STUDY_BUILDER_TEST_WORKSPACE: workspace }),
     },
   });
+}
+
+async function createTerminalWorkspace(root: string) {
+  await mkdir(root, { recursive: true });
+  await writeFile(
+    join(root, "gradlew"),
+    "#!/bin/sh\ncount_file=\"$PWD/.terminal-run-count\"\ncount=$(cat \"$count_file\" 2>/dev/null || printf 0)\ncount=$((count + 1))\nprintf '%s' \"$count\" > \"$count_file\"\nprintf 'PostControllerTest run %s\\n' \"$count\"\n[ \"$count\" -gt 1 ]\n",
+  );
+  await chmod(join(root, "gradlew"), 0o755);
+  return root;
 }
 
 test("persists wiki CRUD and protects unsaved edits across restart", async ({}, testInfo) => {
@@ -126,7 +140,8 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
 test("cancel saves nothing and confirm persists one practice note", async ({}, testInfo) => {
   // Given
   const userData = testInfo.outputPath("user-data");
-  let app = await launch(userData);
+  const workspace = await createTerminalWorkspace(testInfo.outputPath("workspace"));
+  let app = await launch(userData, false, workspace);
 
   try {
     const page = await app.firstWindow();
@@ -139,6 +154,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
       .getByRole("tab", { name: "학습" })
       .click();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
     await page
       .getByRole("separator", { name: "실습 목록 너비 조절" })
       .press("ArrowRight");
@@ -193,7 +209,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     await app.close();
   }
 
-  app = await launch(userData);
+  app = await launch(userData, false, workspace);
   try {
     const page = await app.firstWindow();
 
@@ -224,7 +240,8 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
 test("failed note and app-state writes preserve UI and disk across restart", async ({}, testInfo) => {
   // Given
   const userData = testInfo.outputPath("user-data");
-  let app = await launch(userData);
+  const workspace = await createTerminalWorkspace(testInfo.outputPath("workspace"));
+  let app = await launch(userData, false, workspace);
   try {
     const page = await app.firstWindow();
     await expect(
@@ -236,10 +253,11 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     await app.close();
   }
 
-  app = await launch(userData, true);
+  app = await launch(userData, true, workspace);
   try {
     const page = await app.firstWindow();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
     await page.getByRole("button", { name: "테스트 실행" }).last().click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();

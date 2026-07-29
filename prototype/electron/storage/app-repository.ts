@@ -123,14 +123,15 @@ function isRunSummary(value: unknown): boolean {
   return (
     value === null ||
     (isRecord(value) &&
-      Object.keys(value).length === 4 &&
+      Object.keys(value).length === 5 &&
       typeof value["commandLabel"] === "string" &&
       (value["status"] === "passed" ||
         value["status"] === "failed" ||
         value["status"] === "cancelled") &&
       typeof value["finishedAt"] === "string" &&
       typeof value["summary"] === "string" &&
-      value["summary"].length <= 2_000)
+      value["summary"].length <= 64 * 1_024 &&
+      typeof value["truncated"] === "boolean")
   );
 }
 
@@ -365,6 +366,7 @@ export class AppRepository {
           status: "passed",
           finishedAt: this.clock().toISOString(),
           summary: input.runSummary,
+          truncated: current.latestRunSummary?.truncated ?? false,
         },
       };
     }).then(({ revision, data }) => ({

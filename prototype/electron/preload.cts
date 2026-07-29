@@ -17,6 +17,7 @@ type WorkspaceDidChange = {
 }
 
 let ownedWatchId: string | null = null
+let ownedTerminalSessionId: string | null = null
 
 function invoke(channel: string, input?: unknown): Promise<unknown> {
   return input === undefined
@@ -178,6 +179,68 @@ async function unwatchWorkspace(input: unknown): Promise<unknown> {
   return result
 }
 
+async function startTerminal(input: unknown): Promise<unknown> {
+  const result = await invoke("sb:terminal:start", input)
+  if (isRecord(result) && result["ok"] === true && isRecord(result["value"])) {
+    const sessionId = result["value"]["sessionId"]
+    if (validIdentifier(sessionId)) ownedTerminalSessionId = sessionId
+  }
+  return result
+}
+
+function subscribeTerminalData(
+  listener: Listener<{ readonly sessionId: string; readonly chunk: string }>,
+): Unsubscribe {
+  return subscribe<unknown>("sb:terminal:data", (payload) => {
+    if (
+      !isRecord(payload)
+      || Object.keys(payload).length !== 2
+      || !validIdentifier(payload["sessionId"])
+      || payload["sessionId"] !== ownedTerminalSessionId
+      || typeof payload["chunk"] !== "string"
+      || new TextEncoder().encode(payload["chunk"]).byteLength > 64 * 1_024
+    ) {
+      return
+    }
+    listener({ sessionId: payload["sessionId"], chunk: payload["chunk"] })
+  })
+}
+
+function subscribeTerminalExit(
+  listener: Listener<{
+    readonly sessionId: string
+    readonly exitCode: number | null
+    readonly signal: number | null
+    readonly summary: string
+  }>,
+): Unsubscribe {
+  return subscribe<unknown>("sb:terminal:exit", (payload) => {
+    if (
+      !isRecord(payload)
+      || Object.keys(payload).length !== 4
+      || !validIdentifier(payload["sessionId"])
+      || payload["sessionId"] !== ownedTerminalSessionId
+      || (payload["exitCode"] !== null
+        && (typeof payload["exitCode"] !== "number"
+          || !Number.isSafeInteger(payload["exitCode"])))
+      || (payload["signal"] !== null
+        && (typeof payload["signal"] !== "number"
+          || !Number.isSafeInteger(payload["signal"])))
+      || typeof payload["summary"] !== "string"
+      || new TextEncoder().encode(payload["summary"]).byteLength > 64 * 1_024
+    ) {
+      return
+    }
+    ownedTerminalSessionId = null
+    listener({
+      sessionId: payload["sessionId"],
+      exitCode: payload["exitCode"],
+      signal: payload["signal"],
+      summary: payload["summary"],
+    })
+  })
+}
+
 const studyBuilder = {
   appState: {
     get: () => invoke("sb:app-state:get"),
@@ -211,13 +274,11 @@ const studyBuilder = {
   },
   terminal: {
     approve: (input: unknown) => invoke("sb:terminal:approve", input),
-    start: (input: unknown) => invoke("sb:terminal:start", input),
+    start: startTerminal,
     resize: (input: unknown) => invoke("sb:terminal:resize", input),
     cancel: (input: unknown) => invoke("sb:terminal:cancel", input),
-    onData: <T,>(listener: Listener<T>) =>
-      subscribe("sb:terminal:data", listener),
-    onExit: <T,>(listener: Listener<T>) =>
-      subscribe("sb:terminal:exit", listener),
+    onData: subscribeTerminalData,
+    onExit: subscribeTerminalExit,
   },
   provider: {
     list: () => invoke("sb:provider:list"),

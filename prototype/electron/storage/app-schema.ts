@@ -53,6 +53,7 @@ export type RunSummary = {
   readonly status: "passed" | "failed" | "cancelled";
   readonly finishedAt: string;
   readonly summary: string;
+  readonly truncated: boolean;
 };
 
 export type PanelLayout = {
@@ -123,7 +124,7 @@ const NOTE_KEYS = ["id", "documentId", "practiceStep", "content", "createdAt"] a
 const RECENT_KEYS = ["id", "bookId", "title", "occurredAt"] as const;
 const NAVIGATION_KEYS = ["currentBookId", "currentPageId", "mode", "practiceStep"] as const;
 const WORKSPACE_KEYS = ["name", "canonicalPath"] as const;
-const RUN_KEYS = ["commandLabel", "status", "finishedAt", "summary"] as const;
+const RUN_KEYS = ["commandLabel", "status", "finishedAt", "summary", "truncated"] as const;
 const PANEL_KEYS = ["navigationWidth", "guideWidth", "fileTreeWidth", "terminalHeight"] as const;
 const APP_KEYS = ["schemaVersion", "books", "wikiDocuments", "notes", "recentLearning", "navigation", "workspace", "selectedFile", "latestRunSummary", "panelLayout"] as const;
 
@@ -231,7 +232,8 @@ function isRunSummary(value: unknown): value is RunSummary | null {
         value["status"] === "failed" ||
         value["status"] === "cancelled") &&
       isText(value["finishedAt"], 100) &&
-      isText(value["summary"], 2_000))
+      isText(value["summary"], 64 * 1_024) &&
+      typeof value["truncated"] === "boolean")
   );
 }
 

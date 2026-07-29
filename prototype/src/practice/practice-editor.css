@@ -308,6 +308,27 @@
   font-size: var(--type-caption);
 }
 
+.command-tuple {
+  display: flex;
+  gap: var(--space-4);
+  margin: var(--space-2) 0 0;
+}
+
+.command-tuple div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.command-tuple dt {
+  color: var(--terminal-muted);
+  font-size: var(--type-caption);
+}
+
+.command-tuple dd {
+  margin: 0;
+}
+
 .command-approval > div:last-child,
 .terminal-result > div:last-child {
   display: flex;
@@ -316,6 +337,36 @@
 
 .terminal-running {
   justify-content: flex-start;
+}
+
+.terminal-live,
+.terminal-result {
+  min-height: 0;
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.terminal-live-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.terminal-live-header .button {
+  margin-left: auto;
+}
+
+.terminal-xterm {
+  min-height: 96px;
+  flex: 1;
+  overflow: hidden;
+  border: 1px solid var(--terminal-border);
+  background: #fffdf8;
+}
+
+.terminal-xterm .xterm {
+  height: 100%;
+  padding: var(--space-2);
 }
 
 .terminal-loader {

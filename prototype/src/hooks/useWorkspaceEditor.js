@@ -90,7 +90,9 @@ export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath })
           entry.relativePath === initialPath
           || entry.name === "PostController.java"
         )
-      ) ?? nextEntries.find((entry) => entry.kind === "file")
+      ) ?? nextEntries.find((entry) =>
+        entry.kind === "file" && entry.name !== "gradlew"
+      )
       if (preferred !== undefined) await loadFile(preferred.relativePath)
       setMessage(`${selected.name} 폴더를 연결했습니다.`)
       return selected

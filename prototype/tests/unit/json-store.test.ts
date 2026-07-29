@@ -254,6 +254,7 @@ describe("JsonStore", () => {
         status: "passed",
         finishedAt: clock().toISOString(),
         summary: "1 test passed",
+        truncated: false,
       },
     } as const;
     const candidates: readonly unknown[] = [

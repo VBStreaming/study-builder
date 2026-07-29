@@ -14,6 +14,7 @@ import { registerIpcHandlers } from "./ipc/register-handlers.js"
 import { createAppHandlers } from "./ipc/register-app-handlers.js"
 import { createProviderHandlers } from "./ipc/register-provider-handlers.js"
 import { createWorkspaceHandlers } from "./ipc/register-workspace-handlers.js"
+import { createTerminalHandlers } from "./ipc/register-terminal-handlers.js"
 import {
   createRendererTarget,
   hardenWebPreferences,
@@ -26,6 +27,8 @@ import { AppRepository } from "./storage/app-repository.js"
 import { JsonStore } from "./storage/json-store.js"
 import { WorkspaceService } from "./workspace/workspace-service.js"
 import type { NativeDirectoryPicker } from "./workspace/workspace-picker.js"
+import { ApprovalStore } from "./terminal/approval-store.js"
+import { TerminalService } from "./terminal/terminal-service.js"
 
 const preloadPath = fileURLToPath(new URL("./preload.cjs", import.meta.url))
 const packagedUrl = new URL("../client/index.html", import.meta.url).href
@@ -187,23 +190,39 @@ function createMainWindow(): BrowserWindow {
     directory: providerDirectory,
     vault,
   })
+  const workspaceService = new WorkspaceService({
+    showOpenDialog: workspacePicker(window),
+    trashItem: workspaceTrashItem(),
+    ...workspaceRenameFailureInjection(),
+  })
   const workspaceHandlers = createWorkspaceHandlers({
-    service: new WorkspaceService({
-      showOpenDialog: workspacePicker(window),
-      trashItem: workspaceTrashItem(),
-      ...workspaceRenameFailureInjection(),
-    }),
+    service: workspaceService,
     emit: (ownerId, event) => {
       if (ownerId === window.webContents.id && !window.webContents.isDestroyed()) {
         window.webContents.send("sb:workspace:did-change", event)
       }
     },
   })
+  const terminalHandlers = createTerminalHandlers(new TerminalService({
+    approvals: new ApprovalStore(),
+    workspaceRoot: () => workspaceService.currentRoot(),
+    emitData: (ownerId, event) => {
+      if (ownerId === window.webContents.id && !window.webContents.isDestroyed()) {
+        window.webContents.send("sb:terminal:data", event)
+      }
+    },
+    emitExit: (ownerId, event) => {
+      if (ownerId === window.webContents.id && !window.webContents.isDestroyed()) {
+        window.webContents.send("sb:terminal:exit", event)
+      }
+    },
+  }))
   const services = createServices(
     undefined,
     createAppHandlers(repository),
     createProviderHandlers({ store: providerStore }),
     workspaceHandlers,
+    terminalHandlers,
   )
   const removeHandlers = registerIpcHandlers({
     ipcMain,

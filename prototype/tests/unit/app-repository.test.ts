@@ -50,6 +50,7 @@ describe("AppRepository", () => {
         status: "passed",
         finishedAt: clock().toISOString(),
         summary: "1 test passed",
+        truncated: false,
       },
     });
     const restored = await new AppRepository(

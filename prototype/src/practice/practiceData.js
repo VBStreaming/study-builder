@@ -40,7 +40,12 @@ export const codeAfter = codeBefore.map((line) =>
     : line,
 );
 
-export const command = "./gradlew test --tests PostControllerTest";
+export const command = {
+  commandId: "post-controller-test",
+  display: "./gradlew test --tests PostControllerTest",
+  executable: "./gradlew",
+  args: ["test", "--tests", "PostControllerTest"],
+};
 
 export const savedNoteText =
   "Spring은 HTTP Method와 요청 경로를 함께 사용해 Controller 메서드를 찾는다. 테스트는 POST /posts로 요청했지만 Controller가 /post로 선언되어 있어 매핑되지 않았고 404가 발생했다. 경로를 /posts로 맞춘 뒤 테스트가 통과했다.";

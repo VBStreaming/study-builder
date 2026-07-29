@@ -12,7 +12,9 @@ import {
   TestTube2,
   X,
 } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { Terminal } from "@xterm/xterm";
+import "@xterm/xterm/css/xterm.css";
 import { Editor, loader } from "@monaco-editor/react";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
@@ -159,7 +161,11 @@ function CommandApproval({ onConfirm, onCancel }) {
     <div className="command-approval">
       <div>
         <span>실행하려는 명령</span>
-        <code>{command}</code>
+        <code>{command.display}</code>
+        <dl className="command-tuple">
+          <div><dt>실행 파일</dt><dd><code>{command.executable}</code></dd></div>
+          <div><dt>인자</dt><dd><code>{JSON.stringify(command.args)}</code></dd></div>
+        </dl>
         <p>프로젝트 테스트를 실행하며 파일을 직접 수정하지 않습니다.</p>
       </div>
       <div>
@@ -172,15 +178,60 @@ function CommandApproval({ onConfirm, onCancel }) {
   );
 }
 
-function TerminalContent({ testState, onFindCause, onRerun, onSaveNote }) {
+function TerminalOutput({ output }) {
+  const host = useRef(null)
+  const terminal = useRef(null)
+  const written = useRef(0)
+
+  useEffect(() => {
+    if (host.current === null) return undefined
+    const instance = new Terminal({
+      cols: 120,
+      rows: 30,
+      convertEol: true,
+      disableStdin: true,
+      fontFamily: "var(--font-mono)",
+      fontSize: 12,
+      theme: { background: "#fffdf8", foreground: "#3f342d" },
+    })
+    instance.open(host.current)
+    terminal.current = instance
+    return () => {
+      instance.dispose()
+      terminal.current = null
+      written.current = 0
+    }
+  }, [])
+
+  useEffect(() => {
+    const next = output.slice(written.current)
+    if (next.length === 0 || terminal.current === null) return
+    terminal.current.write(next)
+    written.current = output.length
+  }, [output])
+
+  return <div className="terminal-xterm" ref={host} aria-label="터미널 출력" />
+}
+
+function TerminalContent({
+  testState,
+  output,
+  error,
+  onCancel,
+  onFindCause,
+  onRerun,
+  onSaveNote,
+}) {
   if (testState === "running") {
     return (
-      <div className="terminal-running" role="status">
-        <span className="terminal-loader" />
-        <div>
+      <div className="terminal-running terminal-live" role="status">
+        <div className="terminal-live-header">
+          <span className="terminal-loader" />
           <strong>PostControllerTest 실행 중</strong>
-          <code>{command}</code>
+          <code>{command.display}</code>
+          <ActionButton onClick={onCancel}>중지</ActionButton>
         </div>
+        <TerminalOutput output={output} />
       </div>
     );
   }
@@ -190,7 +241,8 @@ function TerminalContent({ testState, onFindCause, onRerun, onSaveNote }) {
       <div className="terminal-result failed" role="status">
         <div>
           <strong><CircleX size={15} /> 테스트 결과 · 실패</strong>
-          <pre>{`Expected status: 201\nActual status: 404\nPOST /posts\n\nPostControllerTest  FAILED`}</pre>
+          {error ? <p role="alert">{error}</p> : null}
+          <TerminalOutput output={output} />
         </div>
         <ActionButton tone="primary" icon={Bot} onClick={onFindCause}>
           AI와 원인 찾기
@@ -203,7 +255,7 @@ function TerminalContent({ testState, onFindCause, onRerun, onSaveNote }) {
     <div className="terminal-result passed" role="status">
       <div>
         <strong><CheckCircle2 size={15} /> 테스트 결과 · 통과</strong>
-        <pre>{`PostControllerTest  PASSED\n1 test completed\nBUILD SUCCESSFUL`}</pre>
+        <TerminalOutput output={output} />
       </div>
       <div>
         <ActionButton icon={Play} onClick={onRerun}>다시 실행</ActionButton>
@@ -225,8 +277,11 @@ export function CodeWorkspace({
   onReloadFile,
   bottomState,
   testState,
+  terminalOutput,
+  terminalError,
   onApproveRun,
   onCancelRun,
+  onCancelTerminal,
   onFindCause,
   onRunTest,
   onSaveNote,
@@ -289,6 +344,9 @@ export function CodeWorkspace({
         {bottomState === "terminal" ? (
           <TerminalContent
             testState={testState}
+            output={terminalOutput}
+            error={terminalError}
+            onCancel={onCancelTerminal}
             onFindCause={onFindCause}
             onRerun={onRunTest}
             onSaveNote={onSaveNote}
