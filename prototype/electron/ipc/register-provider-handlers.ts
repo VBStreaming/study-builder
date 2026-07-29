@@ -1,4 +1,8 @@
-import { IpcContractError, type IpcResult } from "./errors.js"
+import {
+  IpcContractError,
+  providerFailure,
+  type IpcResult,
+} from "./errors.js"
 import type { ServiceHandler } from "./register-handlers.js"
 import {
   validateProviderCancelTest,
@@ -74,11 +78,13 @@ export function createProviderHandlers(
       } finally {
         requests.delete(requestKey)
       }
-      if (terminal.event?.kind !== "done") {
-        throw new IpcContractError(
-          terminal.event?.kind === "cancelled" ? "CANCELLED" : "PROVIDER_ERROR",
-        )
+      if (terminal.event?.kind === "cancelled") {
+        throw new IpcContractError("CANCELLED")
       }
+      if (terminal.event?.kind === "error") {
+        return providerFailure(terminal.event.failureKind)
+      }
+      if (terminal.event?.kind !== "done") return providerFailure("protocol")
       return success({
         requestId: parsed.value.requestId,
         latencyMs: Math.max(0, now() - startedAt),

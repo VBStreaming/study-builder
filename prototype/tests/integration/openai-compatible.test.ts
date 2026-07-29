@@ -1,9 +1,15 @@
 import { createServer, type RequestListener } from "node:http"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
+import { createProviderHandlers } from "../../electron/ipc/register-provider-handlers.js"
 import {
   streamOpenAiCompatible,
   type ProviderStreamEvent,
 } from "../../electron/provider/openai-compatible.js"
+import { ProviderConfigStore } from "../../electron/provider/provider-config.js"
+import { SecretVault } from "../../electron/provider/secret-vault.js"
 
 const SECRET = "integration-secret-42"
 const servers: ReturnType<typeof createServer>[] = []
@@ -72,7 +78,11 @@ describe("streamOpenAiCompatible", () => {
     })
   })
 
-  it.each([401, 429, 500])("maps HTTP %s to one safe error event", async (status) => {
+  it.each([
+    [401, "auth"],
+    [429, "rate-limit"],
+    [500, "server"],
+  ] as const)("maps HTTP %s to one safe error event", async (status, failureKind) => {
     // Given a local provider error containing sensitive raw text
     const baseUrl = await serverFor((_request, response) => {
       response.writeHead(status, { "content-type": "application/json" })
@@ -92,15 +102,15 @@ describe("streamOpenAiCompatible", () => {
     })
 
     // Then one redacted terminal error is emitted
-    expect(events).toEqual([{ kind: "error", code: "PROVIDER_ERROR" }])
+    expect(events).toEqual([{ kind: "error", failureKind }])
     expect(JSON.stringify(events)).not.toContain(SECRET)
   })
 
-  it("rejects malformed and oversized SSE with one terminal event", async () => {
-    // Given a stream with malformed JSON followed by excess content
+  it("rejects malformed SSE with one terminal event", async () => {
+    // Given a stream containing malformed JSON
     const baseUrl = await serverFor((_request, response) => {
       response.writeHead(200, { "content-type": "text/event-stream" })
-      response.end(`data: {malformed}\n\ndata: ${"x".repeat(2_000)}\n\n`)
+      response.end("data: {malformed}\n\n")
     })
     const events: ProviderStreamEvent[] = []
 
@@ -111,12 +121,37 @@ describe("streamOpenAiCompatible", () => {
       key: SECRET,
       messages: [{ role: "user", content: "ping" }],
       timeoutMs: 2_000,
-      maxBytes: 1_024,
+      maxBytes: 4_096,
       onEvent: (event) => events.push(event),
     })
 
     // Then processing terminates once with a safe error
-    expect(events).toEqual([{ kind: "error", code: "PROVIDER_ERROR" }])
+    expect(events).toEqual([{ kind: "error", failureKind: "protocol" }])
+  })
+
+  it("rejects an oversized SSE chunk before parsing it", async () => {
+    // Given a valid event larger than the configured byte limit
+    const baseUrl = await serverFor((_request, response) => {
+      response.writeHead(200, { "content-type": "text/event-stream" })
+      response.end(
+        `data: {"choices":[{"delta":{"content":"${"x".repeat(2_000)}"}}]}\n\n`,
+      )
+    })
+    const events: ProviderStreamEvent[] = []
+
+    // When the bounded adapter receives the chunk
+    await streamOpenAiCompatible({
+      baseUrl,
+      model: "fixture-model",
+      key: SECRET,
+      messages: [{ role: "user", content: "ping" }],
+      timeoutMs: 2_000,
+      maxBytes: 1_024,
+      onEvent: (event) => events.push(event),
+    })
+
+    // Then the byte bound produces one protocol failure
+    expect(events).toEqual([{ kind: "error", failureKind: "protocol" }])
   })
 
   it("supports timeout and user cancellation without duplicate terminal events", async () => {
@@ -165,6 +200,57 @@ describe("streamOpenAiCompatible", () => {
     })
 
     // Then timeout is one redacted terminal failure
-    expect(events).toEqual([{ kind: "error", code: "PROVIDER_ERROR" }])
+    expect(events).toEqual([{ kind: "error", failureKind: "timeout" }])
+  })
+})
+
+describe("provider test handler", () => {
+  it.each([
+    [401, false],
+    [429, true],
+    [500, true],
+  ])("preserves HTTP %s retryability at the public boundary", async (status, retryable) => {
+    // Given a saved provider whose local endpoint returns a classified failure
+    const root = await mkdtemp(join(tmpdir(), "study-builder-provider-handler-"))
+    const store = new ProviderConfigStore({
+      directory: root,
+      vault: new SecretVault({
+        directory: root,
+        encryption: {
+          isEncryptionAvailable: () => true,
+          encryptString: (value) => Buffer.from(value),
+          decryptString: (value) => value.toString("utf8"),
+        },
+      }),
+    })
+    const baseUrl = await serverFor((_request, response) => {
+      response.writeHead(status)
+      response.end()
+    })
+    const provider = await store.save({
+      name: "handler",
+      type: "openai-compatible",
+      baseUrl,
+      model: "fixture-model",
+      apiKey: SECRET,
+      persistKey: true,
+      sessionOnlyConfirmed: false,
+    })
+
+    // When the real provider handler performs its connection test
+    const result = await createProviderHandlers({ store })["provider.test"](
+      { providerId: provider.id, requestId: `request-${status}` },
+      7,
+    )
+
+    // Then the public safe error retains only the intended retryability
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "PROVIDER_ERROR",
+        message: "제공자 요청에 실패했습니다.",
+        retryable,
+      },
+    })
   })
 })

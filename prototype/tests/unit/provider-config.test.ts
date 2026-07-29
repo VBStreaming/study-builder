@@ -2,6 +2,7 @@ import { mkdtemp, readFile, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
+import { providerFailure } from "../../electron/ipc/errors.js"
 import {
   normalizeProviderBaseUrl,
   ProviderConfigStore,
@@ -53,6 +54,31 @@ describe("normalizeProviderBaseUrl", () => {
     // When it is normalized
     // Then the trust boundary rejects it
     expect(() => normalizeProviderBaseUrl(input)).toThrow()
+  })
+})
+
+describe("providerFailure", () => {
+  it.each([
+    ["timeout", true],
+    ["rate-limit", true],
+    ["server", true],
+    ["network", true],
+    ["auth", false],
+    ["protocol", false],
+  ] as const)("maps %s retryability for the public IPC error", (kind, retryable) => {
+    // Given a classified provider failure
+    // When it crosses the public IPC boundary
+    const result = providerFailure(kind)
+
+    // Then retryability matches the safe fixed policy
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "PROVIDER_ERROR",
+        message: "제공자 요청에 실패했습니다.",
+        retryable,
+      },
+    })
   })
 })
 
@@ -123,6 +149,40 @@ describe("ProviderConfigStore", () => {
     expect(metadata).not.toContain(SECRET)
     expect(metadata).not.toContain("sealed:")
     expect(await readFile(join(root, `provider-${saved.id}.key`), "utf8")).not.toBe(SECRET)
+  })
+
+  it("promotes the first remaining profile when deleting the default", async () => {
+    // Given two profiles where the first profile is the default
+    const { root, store } = await fixture()
+    const first = await store.save({
+      name: "첫 번째",
+      type: "openai-compatible",
+      baseUrl: "https://first.example.test",
+      model: "first-model",
+      persistKey: true,
+      sessionOnlyConfirmed: false,
+    })
+    const second = await store.save({
+      name: "두 번째",
+      type: "openai-compatible",
+      baseUrl: "https://second.example.test",
+      model: "second-model",
+      persistKey: true,
+      sessionOnlyConfirmed: false,
+    })
+    await store.setDefault(first.id)
+
+    // When the current default is deleted
+    await store.remove(first.id)
+
+    // Then the first remaining profile stays default after restart
+    const restarted = new ProviderConfigStore({
+      directory: root,
+      vault: new SecretVault({ directory: root, encryption: fakeEncryption() }),
+    })
+    expect(await restarted.list()).toEqual([
+      expect.objectContaining({ id: second.id, isDefault: true }),
+    ])
   })
 
   it("requires confirmation and never writes a key when encryption is unavailable", async () => {

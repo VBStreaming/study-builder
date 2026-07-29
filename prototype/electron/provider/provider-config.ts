@@ -170,11 +170,12 @@ export class ProviderConfigStore {
         throw new IpcContractError("NOT_FOUND")
       }
       await this.options.vault.clear(providerId)
+      const profiles = data.profiles.filter((profile) => profile.id !== providerId)
       await this.write({
         ...data,
         defaultProviderId: data.defaultProviderId === providerId
-          ? null : data.defaultProviderId,
-        profiles: data.profiles.filter((profile) => profile.id !== providerId),
+          ? profiles[0]?.id ?? null : data.defaultProviderId,
+        profiles,
       })
     })
   }

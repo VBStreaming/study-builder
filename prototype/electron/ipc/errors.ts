@@ -68,7 +68,10 @@ export function toPublicFailure(error: unknown): IpcResult<never> {
 }
 
 export function providerFailure(
-  failureKind: "timeout" | "rate-limit" | "server" | "network" | "protocol",
+  failureKind: "timeout" | "rate-limit" | "server" | "network" | "auth" | "protocol",
 ): IpcResult<never> {
-  return failure("PROVIDER_ERROR", failureKind !== "protocol")
+  return failure(
+    "PROVIDER_ERROR",
+    failureKind !== "protocol" && failureKind !== "auth",
+  )
 }

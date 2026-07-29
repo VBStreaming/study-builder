@@ -10,7 +10,15 @@ export type ProviderStreamEvent =
   | { readonly kind: "chunk"; readonly text: string }
   | { readonly kind: "done" }
   | { readonly kind: "cancelled" }
-  | { readonly kind: "error"; readonly code: "PROVIDER_ERROR" }
+  | { readonly kind: "error"; readonly failureKind: ProviderFailureKind }
+
+export type ProviderFailureKind =
+  | "timeout"
+  | "rate-limit"
+  | "server"
+  | "network"
+  | "auth"
+  | "protocol"
 
 type StreamOptions = {
   readonly baseUrl: string
@@ -49,6 +57,12 @@ function parseEvent(data: string): ProviderStreamEvent | null {
   }
 }
 
+function responseFailure(status: number): ProviderFailureKind {
+  if (status === 401 || status === 403) return "auth"
+  if (status === 429) return "rate-limit"
+  return status >= 500 ? "server" : "protocol"
+}
+
 export async function streamOpenAiCompatible(
   options: StreamOptions,
 ): Promise<void> {
@@ -85,8 +99,12 @@ export async function streamOpenAiCompatible(
       }),
       signal: controller.signal,
     })
-    if (!response.ok || response.body === null) {
-      emitTerminal({ kind: "error", code: "PROVIDER_ERROR" })
+    if (!response.ok) {
+      emitTerminal({ kind: "error", failureKind: responseFailure(response.status) })
+      return
+    }
+    if (response.body === null) {
+      emitTerminal({ kind: "error", failureKind: "protocol" })
       return
     }
     const parser = new SseParser(options.maxBytes)
@@ -106,18 +124,22 @@ export async function streamOpenAiCompatible(
       }
       if (result.done) break
     }
-    if (!terminal) emitTerminal({ kind: "error", code: "PROVIDER_ERROR" })
+    if (!terminal) emitTerminal({ kind: "error", failureKind: "protocol" })
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
       emitTerminal(
-        timedOut || options.signal?.aborted !== true
-          ? { kind: "error", code: "PROVIDER_ERROR" }
+        timedOut
+          ? { kind: "error", failureKind: "timeout" }
           : { kind: "cancelled" },
       )
       return
     }
-    if (error instanceof IpcContractError || error instanceof TypeError) {
-      emitTerminal({ kind: "error", code: "PROVIDER_ERROR" })
+    if (error instanceof IpcContractError) {
+      emitTerminal({ kind: "error", failureKind: "protocol" })
+      return
+    }
+    if (error instanceof TypeError) {
+      emitTerminal({ kind: "error", failureKind: "network" })
       return
     }
     throw error

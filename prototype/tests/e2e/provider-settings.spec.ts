@@ -178,3 +178,51 @@ test("rejects unsafe settings and requires session-only confirmation", async () 
     await rm(userData, { recursive: true, force: true })
   }
 })
+
+test("promotes the first remaining provider after deleting the default", async () => {
+  test.setTimeout(60_000)
+  // Given two saved profiles with the first selected as default
+  const userData = await mkdtemp(join(tmpdir(), "study-builder-provider-default-"))
+  const evidence = process.env["EVIDENCE_DIR"] ?? join(".omo", "evidence", "task-11")
+  await mkdir(evidence, { recursive: true })
+  let running = await launch(userData)
+
+  try {
+    await openSettings(running.window)
+    for (const { name, baseUrl, model } of [
+      { name: "첫 번째", baseUrl: "https://first.example.test", model: "first-model" },
+      { name: "두 번째", baseUrl: "https://second.example.test", model: "second-model" },
+    ] as const) {
+      await running.window.getByRole("button", { name: "추가", exact: true }).first().click()
+      await running.window.getByLabel("제공자 이름").fill(name)
+      await running.window.getByLabel("Base URL").fill(baseUrl)
+      await running.window.getByLabel("모델").fill(model)
+      await running.window.getByRole("button", { name: "추가", exact: true }).last().click()
+      await expect(running.window.getByText("제공자를 추가했습니다.")).toBeVisible()
+    }
+    await running.window.getByRole("button", { name: /첫 번째/ }).click()
+    await running.window.getByRole("button", { name: "기본값으로 설정" }).click()
+
+    // When the current default is deleted and the app restarts
+    running.window.once("dialog", (dialog) => dialog.accept())
+    await running.window.getByRole("button", { name: "삭제" }).click()
+    await expect(running.window.getByRole("button", { name: /두 번째/ })).toContainText(
+      "기본값",
+    )
+    await running.application.close()
+    running = await launch(userData)
+    await openSettings(running.window)
+
+    // Then the first remaining profile is still the sole default
+    await expect(running.window.getByRole("button", { name: /두 번째/ })).toContainText(
+      "기본값",
+    )
+    await expect(running.window.getByRole("button", { name: /첫 번째/ })).toHaveCount(0)
+    await running.window.screenshot({
+      path: join(evidence, "task-11-provider-default-replacement.png"),
+    })
+  } finally {
+    await running.application.close()
+    await rm(userData, { recursive: true, force: true })
+  }
+})
