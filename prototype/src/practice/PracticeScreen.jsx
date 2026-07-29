@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AgentPanel } from "./AgentPanel.jsx";
 import { CodeWorkspace } from "./CodeWorkspace.jsx";
 import { LearningGuide } from "./LearningGuide.jsx";
@@ -13,18 +13,25 @@ export function PracticeScreen({
   onOpenWiki,
   onSavedToWiki,
   savedNote,
+  position,
+  onPositionChange,
 }) {
-  const [selectedFile, setSelectedFile] = useState("controller");
+  const [selectedFile, setSelectedFile] = useState(position.file ?? "controller");
   const [bottomState, setBottomState] = useState("closed");
   const [testState, setTestState] = useState("idle");
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentStage, setAgentStage] = useState("summary");
   const [applied, setApplied] = useState(false);
   const [showSavePreview, setShowSavePreview] = useState(false);
-  const [navWidth, setNavWidth] = useState(null);
-  const [guideWidth, setGuideWidth] = useState(null);
-  const [fileWidth, setFileWidth] = useState(null);
-  const [terminalHeight, setTerminalHeight] = useState(null);
+  const [savePending, setSavePending] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [navWidth, setNavWidth] = useState(position.layout.navigationWidth);
+  const [guideWidth, setGuideWidth] = useState(position.layout.guideWidth);
+  const [fileWidth, setFileWidth] = useState(position.layout.fileTreeWidth);
+  const [terminalHeight, setTerminalHeight] = useState(position.layout.terminalHeight);
+  const skipInitialLayoutSave = useRef(true);
+  const positionChangeRef = useRef(onPositionChange);
+  positionChangeRef.current = onPositionChange;
 
   const compact = window.innerWidth <= 1080;
   const medium = window.innerWidth <= 1280;
@@ -48,6 +55,36 @@ export function PracticeScreen({
     }, 720);
     return () => window.clearTimeout(timer);
   }, [applied, testState]);
+
+  useEffect(() => {
+    if (skipInitialLayoutSave.current) {
+      skipInitialLayoutSave.current = false;
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      void positionChangeRef.current({
+        layout: {
+          navigationWidth: navWidth,
+          guideWidth,
+          fileTreeWidth: fileWidth,
+          terminalHeight,
+        },
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [fileWidth, guideWidth, navWidth, terminalHeight]);
+
+  useEffect(() => {
+    if (testState !== "passed" && testState !== "failed") return;
+    void positionChangeRef.current({
+      run: {
+        commandLabel: "PostControllerTest",
+        status: testState,
+        finishedAt: new Date().toISOString(),
+        summary: testState === "passed" ? "1 test passed" : "1 test failed",
+      },
+    });
+  }, [testState]);
 
   const requestRun = () => {
     setBottomState("approval");
@@ -113,7 +150,10 @@ export function PracticeScreen({
         <div className="workspace-region">
           <ProjectFileTree
             selectedFile={selectedFile}
-            onSelectFile={setSelectedFile}
+            onSelectFile={(file) => {
+              setSelectedFile(file);
+              void onPositionChange({ file });
+            }}
             modified={applied}
           />
           <ResizeHandle
@@ -152,9 +192,19 @@ export function PracticeScreen({
       {showSavePreview ? (
         <SaveToWikiPreview
           onCancel={() => setShowSavePreview(false)}
-          onSave={() => {
-            setShowSavePreview(false);
-            onSavedToWiki();
+          pending={savePending}
+          error={saveError}
+          onSave={async () => {
+            if (savePending) return;
+            setSavePending(true);
+            setSaveError(null);
+            const saved = await onSavedToWiki();
+            if (saved) {
+              setShowSavePreview(false);
+            } else {
+              setSavePending(false);
+              setSaveError("저장하지 못했습니다. 미리보기 내용은 그대로 남아 있습니다.");
+            }
           }}
         />
       ) : null}

@@ -90,7 +90,10 @@
 }
 
 .spring-toc-label {
-  padding: 0 var(--space-4) var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-3) var(--space-2) var(--space-4);
   font-weight: 650;
 }
 
@@ -142,6 +145,31 @@
   background: var(--accent-soft);
   color: var(--accent-dark);
   font-weight: 650;
+}
+
+.spring-document-list {
+  display: grid;
+  gap: 2px;
+}
+
+.spring-document-list button {
+  min-height: 36px;
+  padding: 7px var(--space-2);
+  border-radius: var(--radius-small);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.spring-document-list button.current {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-weight: 650;
+}
+
+.spring-document-list p {
+  margin: var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
 }
 
 .spring-wiki-canvas {
@@ -292,6 +320,117 @@
   color: var(--accent);
   font-size: var(--type-label);
   cursor: pointer;
+}
+
+.wiki-title-input {
+  width: 100%;
+  margin-top: var(--space-2);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-page-title);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+
+.wiki-block-editor {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-8) 0 var(--space-4);
+}
+
+.wiki-edit-block {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: stretch;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.wiki-edit-block:focus-within {
+  border-color: var(--line-strong);
+}
+
+.wiki-edit-block > button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.wiki-edit-block textarea {
+  min-height: 92px;
+  resize: vertical;
+  padding: var(--space-3);
+  border: 0;
+  outline: none;
+  background: var(--surface-inset);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.65;
+}
+
+.wiki-edit-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-8);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.wiki-edit-actions > span {
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.wiki-empty-state,
+.app-state-message {
+  min-height: 100%;
+  display: grid;
+  place-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  text-align: center;
+  background: var(--paper);
+}
+
+.wiki-empty-state h1,
+.wiki-empty-state p,
+.app-state-message h1,
+.app-state-message p {
+  margin: 0;
+}
+
+.app-state-message {
+  min-height: 100dvh;
+}
+
+.app-state-message button {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-elevated);
+  cursor: pointer;
+}
+
+.app-operation-error {
+  position: fixed;
+  z-index: 120;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  max-width: 420px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger-line);
+  border-radius: var(--radius-control);
+  background: var(--danger-soft);
+  box-shadow: var(--shadow-float);
+  color: var(--danger);
+  font-size: var(--type-label);
 }
 
 @media (max-width: 1080px) {

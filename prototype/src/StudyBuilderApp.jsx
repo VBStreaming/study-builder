@@ -6,22 +6,59 @@ import { PracticeScreen } from "./practice/PracticeScreen.jsx";
 import { SpringWikiScreen } from "./wiki/SpringWikiScreen.jsx";
 import { ComponentShowcase } from "./ui/ComponentShowcase.jsx";
 import { IconAction } from "./ui/UiPrimitives.jsx";
+import { useStudyBuilderState } from "./hooks/useStudyBuilderState.js";
 
 export function StudyBuilderApp() {
-  const [screen, setScreen] = useState("home");
-  const [savedNote, setSavedNote] = useState(false);
+  const builder = useStudyBuilderState();
+  const [wikiDirty, setWikiDirty] = useState(false);
 
   if (window.location.hash === "#showcase") {
     return <ComponentShowcase />;
   }
 
+  if (builder.status === "loading") {
+    return (
+      <main className="app-state-message" aria-busy="true">
+        <p>학습 기록을 불러오는 중입니다…</p>
+      </main>
+    );
+  }
+
+  if (builder.status === "error" || !builder.state) {
+    return (
+      <main className="app-state-message" role="alert">
+        <h1>학습 기록을 불러오지 못했습니다.</h1>
+        <p>{builder.error}</p>
+        <button type="button" onClick={builder.load}>다시 시도</button>
+      </main>
+    );
+  }
+
+  const confirmLeave = () =>
+    !wikiDirty ||
+    window.confirm("저장하지 않은 변경사항이 있습니다. 이 화면을 떠날까요?");
+
+  const open = async (screen, book, page) => {
+    if (!confirmLeave()) return;
+    const result = await builder.open(screen, book, page);
+    if (result) setWikiDirty(false);
+  };
+
+  const screen = builder.state.screen;
+
   return (
     <div className="study-builder-root">
       {screen === "home" ? (
         <HomeScreen
-          onOpenLegacyWiki={() => setScreen("legacy")}
-          onOpenSpringWiki={() => setScreen("spring-wiki")}
-          onOpenPractice={() => setScreen("practice")}
+          onOpenLegacyWiki={() =>
+            void open("legacy", "economics", "economics-inflation")
+          }
+          onOpenSpringWiki={() =>
+            void open("spring-wiki", "spring", "spring-controller")
+          }
+          onOpenPractice={() =>
+            void open("practice", "spring", "spring-controller")
+          }
         />
       ) : null}
       {screen === "legacy" ? (
@@ -30,7 +67,7 @@ export function StudyBuilderApp() {
           <IconAction
             className="legacy-home-overlay"
             label="홈으로"
-            onClick={() => setScreen("home")}
+            onClick={() => void open("home")}
           >
             <ArrowLeft size={18} />
           </IconAction>
@@ -38,21 +75,33 @@ export function StudyBuilderApp() {
       ) : null}
       {screen === "spring-wiki" ? (
         <SpringWikiScreen
-          savedNote={savedNote}
-          onHome={() => setScreen("home")}
-          onOpenPractice={() => setScreen("practice")}
+          document={builder.document}
+          documents={builder.documents}
+          operation={builder.operation}
+          error={builder.error}
+          onDirtyChange={setWikiDirty}
+          onSelectDocument={builder.selectDocument}
+          onCreateDocument={builder.createDocument}
+          onSaveDocument={builder.saveDocument}
+          onRemoveDocument={builder.removeDocument}
+          onHome={() => void open("home")}
+          onOpenPractice={() => void open("practice")}
         />
       ) : null}
       {screen === "practice" ? (
         <PracticeScreen
-          savedNote={savedNote}
-          onHome={() => setScreen("home")}
-          onOpenWiki={() => setScreen("spring-wiki")}
-          onSavedToWiki={() => {
-            setSavedNote(true);
-            setScreen("spring-wiki");
-          }}
+          savedNote={builder.document?.blocks.some((block) =>
+            block.id.startsWith("practice-note-"),
+          )}
+          position={builder.state}
+          onPositionChange={builder.updatePosition}
+          onHome={() => void open("home")}
+          onOpenWiki={() => void open("spring-wiki")}
+          onSavedToWiki={builder.savePracticeNote}
         />
+      ) : null}
+      {builder.status === "ready" && builder.error ? (
+        <div className="app-operation-error" role="alert">{builder.error}</div>
       ) : null}
     </div>
   );

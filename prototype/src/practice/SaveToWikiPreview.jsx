@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { savedNoteText } from "./practiceData.js";
 import { ActionButton, IconAction } from "../ui/UiPrimitives.jsx";
 
-export function SaveToWikiPreview({ onCancel, onSave }) {
+export function SaveToWikiPreview({ onCancel, onSave, pending, error }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -19,8 +19,11 @@ export function SaveToWikiPreview({ onCancel, onSave }) {
       ref={dialogRef}
       className="wiki-preview"
       aria-labelledby="wiki-preview-title"
-      onCancel={onCancel}
-      onClose={onCancel}
+      onCancel={(event) => {
+        if (pending) event.preventDefault();
+        else onCancel();
+      }}
+      onClose={() => !pending && onCancel()}
     >
         <header>
           <div>
@@ -47,10 +50,16 @@ export function SaveToWikiPreview({ onCancel, onSave }) {
             남습니다.
           </small>
         </div>
+        {error ? <p className="wiki-preview-error" role="alert">{error}</p> : null}
         <footer>
-          <ActionButton onClick={onCancel}>취소</ActionButton>
-          <ActionButton tone="primary" icon={Check} onClick={onSave}>
-            위키에 적용
+          <ActionButton disabled={pending} onClick={onCancel}>취소</ActionButton>
+          <ActionButton
+            tone="primary"
+            icon={Check}
+            disabled={pending}
+            onClick={onSave}
+          >
+            {pending ? "저장 중…" : "위키에 적용"}
           </ActionButton>
         </footer>
     </dialog>

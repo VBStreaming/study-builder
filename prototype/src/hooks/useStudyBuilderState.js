@@ -1,0 +1,227 @@
+import { useCallback, useEffect, useState } from "react";
+import { appService } from "../services/app-service.js";
+
+export function useStudyBuilderState() {
+  const [model, setModel] = useState({
+    status: "loading",
+    error: null,
+    operation: "idle",
+    revision: 0,
+    state: null,
+    documents: [],
+    document: null,
+  });
+
+  const load = useCallback(async () => {
+    setModel((current) => ({ ...current, status: "loading", error: null }));
+    try {
+      const current = await appService.getState();
+      const documents = await appService.listDocuments(current.state.book);
+      const selected =
+        documents.find((item) => item.id === current.state.page) ?? documents[0];
+      const document = selected
+        ? (await appService.getDocument(selected.id)).document
+        : null;
+      setModel({
+        status: "ready",
+        error: null,
+        operation: "idle",
+        revision: current.revision,
+        state: current.state,
+        documents,
+        document,
+      });
+    } catch (error) {
+      setModel((current) => ({
+        ...current,
+        status: "error",
+        error: error instanceof Error ? error.message : "저장 데이터를 불러오지 못했습니다.",
+      }));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fail = useCallback((error) => {
+    setModel((current) => ({
+      ...current,
+      operation: "failure",
+      error: error instanceof Error ? error.message : "변경 내용을 저장하지 못했습니다.",
+    }));
+    return null;
+  }, []);
+
+  const updatePosition = useCallback(
+    async (patch) => {
+      setModel((current) => ({ ...current, operation: "pending", error: null }));
+      try {
+        const result = await appService.updateState(model.revision, patch);
+        setModel((current) => ({
+          ...current,
+          operation: "success",
+          revision: result.revision,
+          state: result.state,
+        }));
+        return result;
+      } catch (error) {
+        return fail(error);
+      }
+    },
+    [fail, model.revision],
+  );
+
+  const open = useCallback(
+    async (screen, book = model.state?.book, page = model.state?.page) => {
+      if (!book || !page) return null;
+      const mode =
+        screen === "practice" ? "practice" : screen === "home" ? "home" : "wiki";
+      return updatePosition({ screen, book, page, mode });
+    },
+    [model.state, updatePosition],
+  );
+
+  const selectDocument = useCallback(
+    async (documentId) => {
+      setModel((current) => ({ ...current, operation: "pending", error: null }));
+      try {
+        const selected = await appService.getDocument(documentId);
+        const position = await appService.updateState(selected.revision, {
+          page: documentId,
+        });
+        setModel((current) => ({
+          ...current,
+          operation: "success",
+          revision: position.revision,
+          state: position.state,
+          document: selected.document,
+        }));
+        return selected.document;
+      } catch (error) {
+        return fail(error);
+      }
+    },
+    [fail],
+  );
+
+  const createDocument = useCallback(async () => {
+    setModel((current) => ({ ...current, operation: "pending", error: null }));
+    try {
+      const created = await appService.createDocument(
+        model.state.book,
+        "새 문서",
+        [{ id: crypto.randomUUID(), type: "paragraph", content: "" }],
+      );
+      const position = await appService.updateState(created.revision, {
+        page: created.document.id,
+      });
+      setModel((current) => ({
+        ...current,
+        operation: "success",
+        revision: position.revision,
+        state: position.state,
+        documents: [
+          ...current.documents,
+          {
+            id: created.document.id,
+            bookId: created.document.bookId,
+            title: created.document.title,
+          },
+        ],
+        document: created.document,
+      }));
+      return created.document;
+    } catch (error) {
+      return fail(error);
+    }
+  }, [fail, model.state]);
+
+  const saveDocument = useCallback(
+    async (title, blocks) => {
+      setModel((current) => ({ ...current, operation: "pending", error: null }));
+      try {
+        const saved = await appService.updateDocument(
+          model.document.id,
+          model.revision,
+          title,
+          blocks,
+        );
+        setModel((current) => ({
+          ...current,
+          operation: "success",
+          revision: saved.revision,
+          document: saved.document,
+          documents: current.documents.map((item) =>
+            item.id === saved.document.id ? { ...item, title } : item,
+          ),
+        }));
+        return saved.document;
+      } catch (error) {
+        return fail(error);
+      }
+    },
+    [fail, model.document, model.revision],
+  );
+
+  const removeDocument = useCallback(async () => {
+    setModel((current) => ({ ...current, operation: "pending", error: null }));
+    try {
+      await appService.removeDocument(model.document.id, model.revision);
+      const current = await appService.getState();
+      const documents = await appService.listDocuments(model.state.book);
+      const selected = documents[0];
+      const document = selected
+        ? (await appService.getDocument(selected.id)).document
+        : null;
+      setModel((previous) => ({
+        ...previous,
+        operation: "success",
+        revision: current.revision,
+        documents,
+        document,
+      }));
+      return true;
+    } catch (error) {
+      return fail(error);
+    }
+  }, [fail, model.document, model.revision, model.state]);
+
+  const savePracticeNote = useCallback(async () => {
+    setModel((current) => ({ ...current, operation: "pending", error: null }));
+    try {
+      const saved = await appService.savePracticeNote(
+        model.document.id,
+        model.revision,
+        "spring-controller-mapping",
+        "PostControllerTest passed",
+      );
+      const position = await appService.updateState(saved.revision, {
+        screen: "spring-wiki",
+        mode: "wiki",
+      });
+      setModel((current) => ({
+        ...current,
+        operation: "success",
+        revision: position.revision,
+        state: position.state,
+        document: saved.document,
+      }));
+      return saved.document;
+    } catch (error) {
+      return fail(error);
+    }
+  }, [fail, model.document, model.revision]);
+
+  return {
+    ...model,
+    load,
+    open,
+    updatePosition,
+    selectDocument,
+    createDocument,
+    saveDocument,
+    removeDocument,
+    savePracticeNote,
+  };
+}

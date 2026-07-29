@@ -6,12 +6,15 @@ import {
   type OnHeadersReceivedListenerDetails,
 } from "electron"
 import { registerIpcHandlers } from "./ipc/register-handlers.js"
+import { createAppHandlers } from "./ipc/register-app-handlers.js"
 import {
   createRendererTarget,
   hardenWebPreferences,
   installWebContentsGuards,
 } from "./ipc/security.js"
 import { createServices } from "./services/create-services.js"
+import { AppRepository } from "./storage/app-repository.js"
+import { JsonStore } from "./storage/json-store.js"
 
 const preloadPath = fileURLToPath(new URL("./preload.cjs", import.meta.url))
 const packagedUrl = new URL("../client/index.html", import.meta.url).href
@@ -32,7 +35,14 @@ function createMainWindow(): BrowserWindow {
     autoHideMenuBar: true,
     webPreferences: hardenWebPreferences(preloadPath),
   })
-  const services = createServices()
+  const repository = new AppRepository(
+    new JsonStore({
+      userDataRoot: app.getPath("userData"),
+      clock: () => new Date(),
+    }),
+    () => new Date(),
+  )
+  const services = createServices(undefined, createAppHandlers(repository))
   const removeHandlers = registerIpcHandlers({
     ipcMain,
     ownerId: window.webContents.id,

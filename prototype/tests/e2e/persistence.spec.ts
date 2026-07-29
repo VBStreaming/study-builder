@@ -1,0 +1,205 @@
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron, expect, test } from "@playwright/test";
+import type {} from "../../src/electron-api.d.ts";
+
+const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
+const mainPath = join(projectRoot, "dist/electron/main.mjs");
+const evidenceRoot = join(projectRoot, ".omo/evidence/task-7");
+
+function launch(userData: string) {
+  return electron.launch({
+    args: [mainPath, `--user-data-dir=${userData}`],
+    cwd: projectRoot,
+  });
+}
+
+test("persists wiki CRUD and protects unsaved edits across restart", async ({}, testInfo) => {
+  // Given
+  const userData = testInfo.outputPath("user-data");
+  let app = await launch(userData);
+
+  try {
+    const page = await app.firstWindow();
+    await expect(
+      page.getByRole("heading", { name: "오늘 이어서 배울까요?" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "위키로 이어보기" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Controller에서 요청 받기" }),
+    ).toBeVisible();
+
+    // When: an existing document is edited and a dirty mode change is cancelled.
+    await page
+      .getByRole("tablist", { name: "문서 상태" })
+      .getByRole("tab", { name: "편집" })
+      .click();
+    await page.getByLabel("문서 제목").fill("Controller CRUD 검증");
+    await page.getByLabel("블록 내용").first().fill("재시작 뒤에도 남는 본문");
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("저장되었습니다.");
+    await page.getByLabel("문서 제목").fill("저장되지 않은 제목");
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await page
+      .getByRole("tablist", { name: "작업공간 모드" })
+      .getByRole("tab", { name: "학습" })
+      .click();
+
+    // Then: the draft remains visible instead of being silently discarded.
+    await expect(page.getByLabel("문서 제목")).toHaveValue("저장되지 않은 제목");
+    await page.getByLabel("문서 제목").fill("Controller CRUD 검증");
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("저장되었습니다.");
+  } finally {
+    await app.close();
+  }
+
+  app = await launch(userData);
+  try {
+    const page = await app.firstWindow();
+
+    // When: the real Electron process starts again with the same userData.
+    await expect(
+      page.getByRole("heading", { name: "Controller CRUD 검증" }),
+    ).toBeVisible();
+    await page.getByLabel("새 위키 문서").click();
+    await page.getByLabel("문서 제목").fill("삭제할 문서");
+    await page.getByLabel("블록 내용").fill("CRUD 삭제 검증");
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("저장되었습니다.");
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByLabel("문서 삭제").click();
+
+    // Then: create/update/delete are observable, and a stale write changes nothing.
+    await expect(
+      page.getByRole("button", { name: "삭제할 문서", exact: true }),
+    ).toHaveCount(0);
+    const stale = await page.evaluate(async () => {
+      const current = await window.studyBuilder?.wiki.get({
+        documentId: "spring-controller",
+      });
+      if (!current?.ok) return current;
+      const failed = await window.studyBuilder?.wiki.update({
+        documentId: current.value.document.id,
+        expectedRevision: current.value.revision + 10,
+        title: "덮어쓰면 안 되는 제목",
+        blocks: current.value.document.blocks,
+      });
+      const after = await window.studyBuilder?.wiki.get({
+        documentId: "spring-controller",
+      });
+      return {
+        failure: failed?.ok ? null : failed?.error.code,
+        title: after?.ok ? after.value.document.title : null,
+      };
+    });
+    expect(stale).toEqual({
+      failure: "CONFLICT",
+      title: "Controller CRUD 검증",
+    });
+    await page.screenshot({
+      path: join(evidenceRoot, "wiki-crud-restart.png"),
+      fullPage: true,
+    });
+  } finally {
+    await app.close();
+  }
+});
+
+test("cancel saves nothing and confirm persists one practice note", async ({}, testInfo) => {
+  // Given
+  const userData = testInfo.outputPath("user-data");
+  let app = await launch(userData);
+
+  try {
+    const page = await app.firstWindow();
+    await expect(
+      page.getByRole("heading", { name: "오늘 이어서 배울까요?" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "위키로 이어보기" }).click();
+    await page
+      .getByRole("tablist", { name: "작업공간 모드" })
+      .getByRole("tab", { name: "학습" })
+      .click();
+    await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await page
+      .getByRole("separator", { name: "실습 목록 너비 조절" })
+      .press("ArrowRight");
+    await page.getByRole("button", { name: "테스트 실행" }).last().click();
+    await page.getByRole("button", { name: "실행", exact: true }).click();
+    await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
+    await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
+    await page.getByRole("button", { name: /수정안 검토/ }).click();
+    await page.getByRole("button", { name: "적용", exact: true }).click();
+    await page.getByRole("button", { name: "테스트 다시 실행" }).click();
+    await page.getByRole("button", { name: "실행", exact: true }).click();
+    await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
+    await expect.poll(async () =>
+      page.evaluate(async () => {
+        const state = await window.studyBuilder?.appState.get();
+        return state?.ok ? state.value.state["run"] : null;
+      }),
+    ).not.toBeNull();
+    const countNotes = () =>
+      page.evaluate(async () => {
+        const result = await window.studyBuilder?.wiki.get({
+          documentId: "spring-controller",
+        });
+        return result?.ok
+          ? result.value.document.blocks.filter((block) =>
+              block.id.startsWith("practice-note-"),
+            ).length
+          : -1;
+      });
+    const before = await countNotes();
+
+    // When: the Save-to-Wiki preview is cancelled.
+    await page
+      .getByRole("button", { name: "이번 오류를 노트로 저장" })
+      .click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: "취소", exact: true }).click();
+
+    // Then: cancellation mutates nothing; one confirmation creates one note.
+    expect(await countNotes()).toBe(before);
+    await page
+      .getByRole("button", { name: "이번 오류를 노트로 저장" })
+      .click();
+    await page.getByRole("button", { name: "위키에 적용" }).click();
+    await expect(page.getByText("실습에서 확인한 내용")).toBeVisible();
+    expect(await countNotes()).toBe(before + 1);
+    await page.screenshot({
+      path: join(evidenceRoot, "practice-note-confirmed.png"),
+      fullPage: true,
+    });
+  } finally {
+    await app.close();
+  }
+
+  app = await launch(userData);
+  try {
+    const page = await app.firstWindow();
+
+    // Then: note, position, layout, and bounded run summary survive restart.
+    await expect(page.getByText("실습에서 확인한 내용")).toBeVisible();
+    const restored = await page.evaluate(async () => {
+      const result = await window.studyBuilder?.appState.get();
+      return result?.ok ? result.value.state : null;
+    });
+    expect(restored).toMatchObject({
+      screen: "spring-wiki",
+      book: "spring",
+      page: "spring-controller",
+      mode: "wiki",
+      step: 3,
+      layout: { navigationWidth: expect.any(Number) },
+      run: {
+        commandLabel: "PostControllerTest",
+        status: "passed",
+        summary: "PostControllerTest passed",
+      },
+    });
+  } finally {
+    await app.close();
+  }
+});

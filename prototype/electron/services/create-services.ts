@@ -1,4 +1,5 @@
 import { failure, type IpcResult } from "../ipc/errors.js"
+import type { AppHandlers } from "../ipc/register-app-handlers.js"
 import type { InvokeMember, ServiceHandler } from "../ipc/register-handlers.js"
 
 export type ServiceCollection = {
@@ -11,20 +12,21 @@ const unavailable: ServiceHandler = async (): Promise<IpcResult<never>> =>
 
 export function createServices(
   placeholder: ServiceHandler = unavailable,
+  appHandlers?: AppHandlers,
 ): ServiceCollection {
   let active = true
   const handler: ServiceHandler = async (input, ownerId) =>
     active ? placeholder(input, ownerId) : failure("UNAVAILABLE")
   return {
     handlers: {
-      "appState.get": handler,
-      "appState.update": handler,
-      "wiki.list": handler,
-      "wiki.get": handler,
-      "wiki.create": handler,
-      "wiki.update": handler,
-      "wiki.remove": handler,
-      "wiki.savePracticeNote": handler,
+      "appState.get": appHandlers?.["appState.get"] ?? handler,
+      "appState.update": appHandlers?.["appState.update"] ?? handler,
+      "wiki.list": appHandlers?.["wiki.list"] ?? handler,
+      "wiki.get": appHandlers?.["wiki.get"] ?? handler,
+      "wiki.create": appHandlers?.["wiki.create"] ?? handler,
+      "wiki.update": appHandlers?.["wiki.update"] ?? handler,
+      "wiki.remove": appHandlers?.["wiki.remove"] ?? handler,
+      "wiki.savePracticeNote": appHandlers?.["wiki.savePracticeNote"] ?? handler,
       "workspace.pick": handler,
       "workspace.tree": handler,
       "file.read": handler,
