@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { workspaceService } from "../services/workspace-service.js"
+import { afterNextPaint } from "../utils/after-paint.js"
 
 function touchesPath(change, relativePath) {
   return change.relativePath === relativePath
@@ -33,6 +34,7 @@ export function useWorkspaceEditor({
   const selectPathRef = useRef(onSelectPath)
   const environmentChangeRef = useRef(onEnvironmentChange)
   const workspaceChangeRef = useRef(onWorkspaceChange)
+  const connectionAbortRef = useRef(null)
   fileRef.current = file
   dirtyRef.current = dirty
   dirtyChangeRef.current = onDirtyChange
@@ -43,6 +45,8 @@ export function useWorkspaceEditor({
   useEffect(() => {
     dirtyChangeRef.current?.(dirty)
   }, [dirty])
+
+  useEffect(() => () => connectionAbortRef.current?.abort(), [])
 
   useEffect(() => {
     const preventClose = (event) => {
@@ -83,22 +87,35 @@ export function useWorkspaceEditor({
     ) {
       return null
     }
+    connectionAbortRef.current?.abort()
+    const connection = new AbortController()
+    connectionAbortRef.current = connection
     setPending(true)
     setError(null)
     try {
       const selected = await workspaceService.pick()
+      if (connection.signal.aborted) return null
       if (selected === null) {
         setMessage("폴더 선택을 취소했습니다.")
         return null
       }
+      if (
+        await environmentChangeRef.current?.("empty", connection.signal) === false
+      ) return null
       setGrant(selected)
       await workspaceChangeRef.current?.(selected)
-      environmentChangeRef.current?.("detected")
-      await new Promise((resolve) => window.requestAnimationFrame(resolve))
-      environmentChangeRef.current?.("preparing")
+      if (connection.signal.aborted) return null
+      if (
+        await environmentChangeRef.current?.("detected", connection.signal) === false
+      ) return null
+      if (!(await afterNextPaint(connection.signal))) return null
+      if (
+        await environmentChangeRef.current?.("preparing", connection.signal) === false
+      ) return null
       setFile(null)
       setConflict(false)
       const nextEntries = await refreshTree()
+      if (connection.signal.aborted) return null
       const preferred = nextEntries.find((entry) =>
         entry.kind === "file"
         && (
@@ -109,15 +126,22 @@ export function useWorkspaceEditor({
         entry.kind === "file" && entry.name !== "gradlew"
       )
       if (preferred !== undefined) await loadFile(preferred.relativePath)
+      if (connection.signal.aborted) return null
       setMessage(`${selected.name} 폴더를 연결했습니다.`)
-      environmentChangeRef.current?.("ready")
+      if (
+        await environmentChangeRef.current?.("ready", connection.signal) === false
+      ) return null
       return selected
     } catch (caught) {
-      environmentChangeRef.current?.("error")
+      if (connection.signal.aborted) return null
+      await environmentChangeRef.current?.("error", connection.signal)
       setError(caught instanceof Error ? caught.message : "작업공간을 열지 못했습니다.")
       return null
     } finally {
-      setPending(false)
+      if (connectionAbortRef.current === connection) {
+        connectionAbortRef.current = null
+        setPending(false)
+      }
     }
   }, [initialPath, loadFile, refreshTree])
 

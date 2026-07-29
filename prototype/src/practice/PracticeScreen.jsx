@@ -10,6 +10,7 @@ import { SaveToWikiPreview } from "./SaveToWikiPreview.jsx";
 import { WorkspaceActionDialog } from "./WorkspaceActionDialog.jsx";
 import { useWorkspaceEditor } from "../hooks/useWorkspaceEditor.js";
 import { useAssistantSession } from "../hooks/useAssistantSession.js";
+import { useCommittedEnvironmentTransition } from "../hooks/useCommittedEnvironmentTransition.js";
 import { usePracticeLayout } from "../hooks/usePracticeLayout.js";
 import { useSavePreview } from "../hooks/useSavePreview.js";
 import { useWorkspaceActions } from "../hooks/useWorkspaceActions.js";
@@ -50,6 +51,10 @@ export function PracticeScreen({
       : testState === "awaitingApproval"
         ? "approval"
         : "terminal";
+  const changeEnvironment = useCommittedEnvironmentTransition(
+    learningState.environment,
+    onLearningEvent,
+  );
   const workspace = useWorkspaceEditor({
     initialPath: position.file,
     onDirtyChange: (dirty) =>
@@ -65,16 +70,7 @@ export function PracticeScreen({
         },
       });
     },
-    onEnvironmentChange: (state) => {
-      const events = {
-        empty: "RESET_ENVIRONMENT",
-        detected: "DETECT_ENVIRONMENT",
-        preparing: "PREPARE_ENVIRONMENT",
-        ready: "ENVIRONMENT_READY",
-        error: "ENVIRONMENT_ERROR",
-      };
-      onLearningEvent({ type: events[state] });
-    },
+    onEnvironmentChange: changeEnvironment,
   });
   const agent = useAssistantSession({
     file: workspace.file,
