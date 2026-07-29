@@ -1,5 +1,5 @@
 import { createServer, type RequestListener } from "node:http"
-import { mkdtemp } from "node:fs/promises"
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -13,6 +13,7 @@ import { SecretVault } from "../../electron/provider/secret-vault.js"
 
 const SECRET = "integration-secret-42"
 const servers: ReturnType<typeof createServer>[] = []
+const fixtureRoots: string[] = []
 
 async function serverFor(
   handler: RequestListener,
@@ -29,9 +30,15 @@ async function serverFor(
 
 afterEach(async () => {
   await Promise.all(
-    servers.splice(0).map(
+    [
+      ...servers.splice(0).map(
       (server) => new Promise<void>((resolve) => server.close(() => resolve())),
-    ),
+      ),
+      ...fixtureRoots.splice(0).map(async (root) => await rm(root, {
+        recursive: true,
+        force: true,
+      })),
+    ],
   )
 })
 
@@ -212,14 +219,17 @@ describe("provider test handler", () => {
   ])("preserves HTTP %s retryability at the public boundary", async (status, retryable) => {
     // Given a saved provider whose local endpoint returns a classified failure
     const root = await mkdtemp(join(tmpdir(), "study-builder-provider-handler-"))
+    fixtureRoots.push(root)
     const store = new ProviderConfigStore({
       directory: root,
       vault: new SecretVault({
         directory: root,
         encryption: {
           isEncryptionAvailable: () => true,
-          encryptString: (value) => Buffer.from(value),
-          decryptString: (value) => value.toString("utf8"),
+          encryptString: (value) =>
+            Buffer.from(Buffer.from(value, "utf8").toString("base64"), "ascii"),
+          decryptString: (value) =>
+            Buffer.from(value.toString("ascii"), "base64").toString("utf8"),
         },
       }),
     })
@@ -236,6 +246,12 @@ describe("provider test handler", () => {
       persistKey: true,
       sessionOnlyConfirmed: false,
     })
+    const keyFiles = (await readdir(root)).filter((name) => name.endsWith(".key"))
+    expect(keyFiles).toHaveLength(1)
+    const encrypted = await Promise.all(
+      keyFiles.map(async (name) => await readFile(join(root, name))),
+    )
+    expect(encrypted.some((value) => value.includes(Buffer.from(SECRET)))).toBe(false)
 
     // When the real provider handler performs its connection test
     const result = await createProviderHandlers({ store })["provider.test"](
