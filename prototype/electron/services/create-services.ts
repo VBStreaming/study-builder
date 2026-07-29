@@ -9,7 +9,7 @@ type ProviderHandlers = ReturnType<typeof createProviderHandlers>
 
 export type ServiceCollection = {
   readonly handlers: Readonly<Record<InvokeMember, ServiceHandler>>
-  readonly dispose: () => void
+  readonly dispose: () => Promise<boolean>
 }
 
 const unavailable: ServiceHandler = async (): Promise<IpcResult<never>> =>
@@ -61,10 +61,14 @@ export function createServices(
       "assistant.start": handler,
       "assistant.cancel": handler,
     },
-    dispose(): void {
-      active = false
-      workspaceHandlers?.dispose()
-      terminalHandlers?.dispose()
+    async dispose(): Promise<boolean> {
+      if (active) {
+        active = false
+        workspaceHandlers?.dispose()
+      }
+      return terminalHandlers === undefined
+        ? true
+        : terminalHandlers.dispose()
     },
   }
 }

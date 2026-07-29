@@ -15,7 +15,7 @@ type TerminalMember =
 
 export type TerminalHandlers = {
   readonly handlers: Readonly<Record<TerminalMember, ServiceHandler>>
-  readonly dispose: () => void
+  readonly dispose: () => Promise<boolean>
 }
 
 export function createTerminalHandlers(service: TerminalService): TerminalHandlers {

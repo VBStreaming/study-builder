@@ -1,5 +1,5 @@
 import { once } from "node:events"
-import { access, chmod, mkdir, writeFile } from "node:fs/promises"
+import { access, chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { _electron as electron, expect, test } from "@playwright/test"
@@ -41,6 +41,18 @@ async function closeApp(app: Awaited<ReturnType<typeof electron.launch>>) {
   })
   if (process.exitCode === null && process.signalCode === null) {
     await once(process, "exit")
+  }
+}
+
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ESRCH") {
+      return false
+    }
+    throw error
   }
 }
 
@@ -103,5 +115,32 @@ test("blocks mismatched approval and cancels active PTY", async ({}, testInfo) =
     await page.screenshot({ path: join(evidenceRoot, "task-10-terminal-error.png") })
   } finally {
     await closeApp(app)
+  }
+})
+
+test("graceful quit waits until the active terminal child exits", async ({}, testInfo) => {
+  // Given: a real Electron app with a CPU-bound terminal child that records its PID.
+  const { app, page, receipt } = await launchTerminal(
+    testInfo,
+    "#!/bin/sh\nprintf '%s' \"$$\" > '$RECEIPT'\nprintf 'PTY_QUIT_ACTIVE\\n'\nwhile :; do :; done\n",
+  )
+  let closed = false
+  try {
+    await page.locator(".command-approval").getByRole("button", {
+      name: "실행",
+      exact: true,
+    }).click()
+    await expect(page.getByLabel("터미널 출력")).toContainText("PTY_QUIT_ACTIVE")
+    const pid = Number.parseInt(await readFile(receipt, "utf8"), 10)
+    expect(processIsAlive(pid)).toBe(true)
+
+    // When: Electron receives a graceful application quit request.
+    await closeApp(app)
+    closed = true
+
+    // Then: application exit is observed only after its terminal child is gone.
+    expect(processIsAlive(pid)).toBe(false)
+  } finally {
+    if (!closed) await closeApp(app)
   }
 })

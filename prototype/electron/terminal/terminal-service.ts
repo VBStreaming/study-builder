@@ -5,86 +5,44 @@ import {
   APPROVED_COMMAND,
   approvedExecutable,
   isApprovedCommand,
-  type ApprovalStore,
 } from "./approval-store.js"
 import {
   reducedTerminalEnvironment,
   terminalChunks,
   utf8Tail,
 } from "./terminal-output.js"
+import {
+  nativeTerminalProcessControl,
+  terminateTrackedProcess,
+  type TerminalProcessControl,
+} from "./terminal-process.js"
+import type {
+  PtyFactory,
+  TerminalServiceOptions,
+  TerminalSession,
+} from "./terminal-types.js"
+
+export type { PtyFactory, TerminalPty } from "./terminal-types.js"
 
 const MAX_TAIL_BYTES = 1_024 * 1_024, MAX_SUMMARY_BYTES = 64 * 1_024
-
-type TerminalDataEvent = {
-  readonly sessionId: string
-  readonly chunk: string
-}
-
-type TerminalExitEvent = {
-  readonly sessionId: string
-  readonly exitCode: number | null
-  readonly signal: number | null
-  readonly summary: string
-}
-
-export type TerminalPty = {
-  readonly onData: (listener: (data: string) => void) => { readonly dispose: () => void }
-  readonly onExit: (
-    listener: (event: { readonly exitCode: number; readonly signal?: number }) => void,
-  ) => { readonly dispose: () => void }
-  readonly resize: (cols: number, rows: number) => void
-  readonly kill: (signal?: string) => void
-}
-
-export type PtyFactory = (
-  file: string,
-  args: string[],
-  options: {
-    readonly name: string
-    readonly cols: number
-    readonly rows: number
-    readonly cwd: string
-    readonly env: Record<string, string>
-  },
-) => TerminalPty
-
-type Session = {
-  readonly ownerId: number
-  readonly sessionId: string
-  readonly pty: TerminalPty
-  readonly subscriptions: Array<{ readonly dispose: () => void }>
-  timers: NodeJS.Timeout[]
-  tail: string
-  truncated: boolean
-  closed: boolean
-  sentSignal: number | null
-}
-
-type TerminalServiceOptions = {
-  readonly approvals: ApprovalStore
-  readonly workspaceRoot: () => string | null
-  readonly emitData: (ownerId: number, event: TerminalDataEvent) => void
-  readonly emitExit: (ownerId: number, event: TerminalExitEvent) => void
-  readonly ptyFactory?: PtyFactory
-  readonly environment?: NodeJS.ProcessEnv
-  readonly setTimer?: typeof setTimeout
-}
 
 function success<T>(value: T): IpcResult<T> {
   return { ok: true, value }
 }
 
 export class TerminalService {
-  readonly sessions = new Map<number, Session>()
+  readonly sessions = new Map<number, TerminalSession>()
   readonly endedSessionIds = new Map<number, string>()
   readonly ptyFactory: PtyFactory
   readonly environment: NodeJS.ProcessEnv
   readonly setTimer: typeof setTimeout
+  readonly processControl: TerminalProcessControl
 
   constructor(private readonly options: TerminalServiceOptions) {
     this.ptyFactory = options.ptyFactory ?? spawn
     this.environment = options.environment ?? process.env
     this.setTimer = options.setTimer ?? setTimeout
+    this.processControl = options.processControl ?? nativeTerminalProcessControl
   }
 
   async approve(
@@ -137,7 +95,7 @@ export class TerminalService {
           env: reducedTerminalEnvironment(this.environment),
         },
       )
-      const session: Session = {
+      const session: TerminalSession = {
         ownerId,
         sessionId,
         pty: child,
@@ -147,6 +105,7 @@ export class TerminalService {
         truncated: false,
         closed: false,
         sentSignal: null,
+        cleanup: null,
       }
       session.subscriptions.push(
         child.onData((value) => this.onData(session, value)),
@@ -190,8 +149,12 @@ export class TerminalService {
     }, 2_000)
     const kill = this.setTimer(() => {
       if (!session.closed) {
-        this.tryKill(session, "SIGKILL", 9)
-        this.onExit(session, null, 9)
+        session.sentSignal = 9
+        void this.terminate(session).then((cleaned) => {
+          if (!cleaned) {
+            this.options.reportCleanupFailure?.(session.ownerId, session.sessionId)
+          }
+        })
       }
     }, 4_000)
     session.timers.push(term, kill)
@@ -200,26 +163,29 @@ export class TerminalService {
       : failure("PROCESS_ERROR")
   }
 
-  disposeOwner(ownerId: number): void {
+  async disposeOwner(ownerId: number): Promise<boolean> {
     this.options.approvals.clearOwner(ownerId)
     const session = this.sessions.get(ownerId)
-    if (session === undefined) return
-    this.tryKill(session, "SIGKILL", 9)
-    this.finish(session)
+    if (session === undefined) return true
+    session.sentSignal = 9
+    return this.terminate(session)
   }
 
-  dispose(): void {
-    for (const ownerId of [...this.sessions.keys()]) this.disposeOwner(ownerId)
-    this.endedSessionIds.clear()
+  async dispose(): Promise<boolean> {
     this.options.approvals.clear()
+    const cleaned = (await Promise.all(
+      [...this.sessions.keys()].map((ownerId) => this.disposeOwner(ownerId)),
+    )).every((result) => result)
+    if (cleaned) this.endedSessionIds.clear()
+    return cleaned
   }
 
-  private ownedSession(ownerId: number, sessionId: string): Session | null {
+  private ownedSession(ownerId: number, sessionId: string): TerminalSession | null {
     const session = this.sessions.get(ownerId)
     return session?.sessionId === sessionId ? session : null
   }
 
-  private onData(session: Session, value: string): void {
+  private onData(session: TerminalSession, value: string): void {
     if (session.closed) return
     const combined = session.tail + value
     if (Buffer.byteLength(combined) > MAX_TAIL_BYTES) session.truncated = true
@@ -229,7 +195,7 @@ export class TerminalService {
     }
   }
 
-  private tryKill(session: Session, signal: string, sentSignal: number): boolean {
+  private tryKill(session: TerminalSession, signal: string, sentSignal: number): boolean {
     session.sentSignal = sentSignal
     try {
       session.pty.kill(signal)
@@ -239,7 +205,31 @@ export class TerminalService {
     }
   }
 
-  private onExit(session: Session, exitCode: number | null, signal: number | null): void {
+  private terminate(session: TerminalSession): Promise<boolean> {
+    if (session.cleanup !== null) return session.cleanup
+    const cleanup = this.terminateSession(session)
+    session.cleanup = cleanup
+    void cleanup.then((cleaned) => {
+      if (!cleaned) session.cleanup = null
+    })
+    return cleanup
+  }
+
+  private async terminateSession(session: TerminalSession): Promise<boolean> {
+    const terminated = await terminateTrackedProcess({
+      process: session.pty,
+      control: this.processControl,
+      isClosed: () => session.closed,
+    })
+    if (terminated && !session.closed) this.onExit(session, null, 9)
+    return terminated
+  }
+
+  private onExit(
+    session: TerminalSession,
+    exitCode: number | null,
+    signal: number | null,
+  ): void {
     if (session.closed) return
     const summary = utf8Tail(session.tail, MAX_SUMMARY_BYTES)
     this.finish(session)
@@ -251,7 +241,7 @@ export class TerminalService {
     })
   }
 
-  private finish(session: Session): void {
+  private finish(session: TerminalSession): void {
     if (session.closed) return
     session.closed = true
     for (const timer of session.timers) clearTimeout(timer)

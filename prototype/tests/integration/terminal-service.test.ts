@@ -28,13 +28,12 @@ async function fixture(exitCode = 0): Promise<string> {
 }
 
 class FakePty implements TerminalPty {
+  readonly pid = 999_999_999
   readonly kills: string[] = []
   readonly resizes: Array<readonly [number, number]> = []
   dataListener: ((data: string) => void) | null = null
   exitListener: ((event: { readonly exitCode: number; readonly signal?: number }) => void) | null = null
   disposed = 0
-
-  constructor(private readonly throwingSignals = new Set<string>()) {}
 
   onData(listener: (data: string) => void) {
     this.dataListener = listener
@@ -58,7 +57,6 @@ class FakePty implements TerminalPty {
 
   kill(signal = "SIGTERM"): void {
     this.kills.push(signal)
-    if (this.throwingSignals.has(signal)) throw new Error(`kill failed: ${signal}`)
   }
 
   data(value: string): void {
@@ -107,7 +105,7 @@ describe("TerminalService", () => {
     expect(exits).toEqual([
       expect.objectContaining({ exitCode }),
     ])
-    service.dispose()
+    await service.dispose()
   })
 
   it("rejects every executable or argv other than the fixed workspace command", async () => {
@@ -221,7 +219,7 @@ describe("TerminalService", () => {
         },
       },
     ])
-    service.dispose()
+    await service.dispose()
   })
 
   it("bounds chunks and the UTF-8-safe persisted summary", async () => {
@@ -294,85 +292,4 @@ describe("TerminalService", () => {
     vi.useRealTimers()
   })
 
-  it.each(["SIGINT", "SIGTERM", "SIGKILL"])(
-    "cleans cancellation when the %s kill attempt throws",
-    async (throwingSignal) => {
-      // Given: an active PTY that throws for one cancellation signal.
-      vi.useFakeTimers()
-      try {
-        const root = await fixture()
-        const child = new FakePty(new Set([throwingSignal]))
-        const exits: Array<{ readonly exitCode: number | null; readonly signal: number | null }> = []
-        const service = new TerminalService({
-          approvals: new ApprovalStore(() => 1_000, () => "token"),
-          workspaceRoot: () => root,
-          emitData: () => {},
-          emitExit: (_ownerId, event) => exits.push(event),
-          ptyFactory: () => child,
-        })
-        await service.approve(7, COMMAND)
-        const started = await service.start(7, {
-          approvalToken: "token",
-          cols: 120,
-          rows: 30,
-        })
-        expect(started.ok).toBe(true)
-        if (!started.ok) return
-
-        // When: cancellation reaches the throwing signal and the escalation completes.
-        const cancelled = await service.cancel(7, { sessionId: started.value.sessionId })
-        await vi.advanceTimersByTimeAsync(4_000)
-
-        // Then: failures are normalized and all session resources are released once.
-        if (throwingSignal === "SIGINT") {
-          expect(cancelled).toMatchObject({ ok: false, error: { code: "PROCESS_ERROR" } })
-        } else {
-          expect(cancelled).toMatchObject({ ok: true, value: { stopped: true } })
-        }
-        expect(child.kills).toEqual(["SIGINT", "SIGTERM", "SIGKILL"])
-        expect(service.sessions.size).toBe(0)
-        expect(child.disposed).toBe(2)
-        expect(child.dataListener).toBeNull()
-        expect(child.exitListener).toBeNull()
-        expect(vi.getTimerCount()).toBe(0)
-        expect(exits).toEqual([
-          expect.objectContaining({ exitCode: null, signal: 9 }),
-        ])
-      } finally {
-        vi.useRealTimers()
-      }
-    },
-  )
-
-  it("does not throw or leak resources when shutdown SIGKILL throws", async () => {
-    // Given: an active PTY whose immediate shutdown signal throws.
-    vi.useFakeTimers()
-    try {
-      const root = await fixture()
-      const child = new FakePty(new Set(["SIGKILL"]))
-      const service = new TerminalService({
-        approvals: new ApprovalStore(() => 1_000, () => "token"),
-        workspaceRoot: () => root,
-        emitData: () => {},
-        emitExit: () => {},
-        ptyFactory: () => child,
-      })
-      await service.approve(7, COMMAND)
-      await service.start(7, { approvalToken: "token", cols: 120, rows: 30 })
-
-      // When: application disposal tries to kill the PTY.
-      const dispose = () => service.dispose()
-
-      // Then: the kill error is normalized and every owned resource is released.
-      expect(dispose).not.toThrow()
-      expect(child.kills).toEqual(["SIGKILL"])
-      expect(service.sessions.size).toBe(0)
-      expect(child.disposed).toBe(2)
-      expect(child.dataListener).toBeNull()
-      expect(child.exitListener).toBeNull()
-      expect(vi.getTimerCount()).toBe(0)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
 })

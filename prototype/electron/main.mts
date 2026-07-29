@@ -1,13 +1,9 @@
 import { fileURLToPath } from "node:url"
-import { basename, isAbsolute, join } from "node:path"
-import { mkdir, rename, writeFile } from "node:fs/promises"
+import { join } from "node:path"
 import {
   app,
   BrowserWindow,
-  dialog,
   ipcMain,
-  safeStorage,
-  shell,
   type OnHeadersReceivedListenerDetails,
 } from "electron"
 import { registerIpcHandlers } from "./ipc/register-handlers.js"
@@ -22,141 +18,27 @@ import {
 } from "./ipc/security.js"
 import { createServices } from "./services/create-services.js"
 import { ProviderConfigStore } from "./provider/provider-config.js"
-import { SecretVault, type Encryption } from "./provider/secret-vault.js"
+import { SecretVault } from "./provider/secret-vault.js"
 import { AppRepository } from "./storage/app-repository.js"
 import { JsonStore } from "./storage/json-store.js"
 import { WorkspaceService } from "./workspace/workspace-service.js"
-import type { NativeDirectoryPicker } from "./workspace/workspace-picker.js"
 import { ApprovalStore } from "./terminal/approval-store.js"
 import { TerminalService } from "./terminal/terminal-service.js"
+import { installShutdownGuard } from "./lifecycle/shutdown-guard.js"
+import {
+  providerEncryption,
+  storageFailureInjection,
+  workspacePicker,
+  workspaceRenameFailureInjection,
+  workspaceTrashItem,
+} from "./runtime-injections.js"
 
 const preloadPath = fileURLToPath(new URL("./preload.cjs", import.meta.url))
 const packagedUrl = new URL("../client/index.html", import.meta.url).href
 let mainWindow: BrowserWindow | null = null
-let disposeWindow: (() => void) | null = null
 
-class InjectedStorageFailure extends Error {}
-class InjectedWorkspaceRenameFailure extends Error {}
-
-function storageFailureInjection(): {
-  readonly beforeRename?: () => Promise<void>
-} {
-  return process.env["NODE_ENV"] === "test" &&
-    process.env["STUDY_BUILDER_TEST_FAIL_WRITES"] === "1"
-    ? {
-        beforeRename: async () => {
-          throw new InjectedStorageFailure()
-        },
-      }
-    : {}
-}
-
-function providerEncryption(): Encryption {
-  if (
-    process.env["NODE_ENV"] === "test" &&
-    process.env["STUDY_BUILDER_TEST_DISABLE_ENCRYPTION"] === "1"
-  ) {
-    return {
-      isEncryptionAvailable: () => false,
-      encryptString: (value) => Buffer.from(value),
-      decryptString: (value) => value.toString("utf8"),
-    }
-  }
-  return safeStorage
-}
-
-function workspacePicker(window: BrowserWindow): NativeDirectoryPicker {
-  const injectedRoot = process.env["STUDY_BUILDER_TEST_WORKSPACE"]
-  if (
-    process.env["NODE_ENV"] === "test"
-    && injectedRoot !== undefined
-    && isAbsolute(injectedRoot)
-  ) {
-    return async () => ({ canceled: false, filePaths: [injectedRoot] })
-  }
-  return (options) => dialog.showOpenDialog(window, {
-    properties: [...options.properties],
-  })
-}
-
-function workspaceTrashItem(): (target: string) => Promise<void> {
-  if (
-    process.env["NODE_ENV"] === "test"
-    && process.env["STUDY_BUILDER_TEST_RENAME_FAILURE"] === "directory-trash"
-  ) {
-    return async () => {
-      throw new InjectedWorkspaceRenameFailure()
-    }
-  }
-  const injectedTrashRoot = process.env["STUDY_BUILDER_TEST_TRASH_DIR"]
-  if (
-    process.env["NODE_ENV"] === "test"
-    && injectedTrashRoot !== undefined
-    && isAbsolute(injectedTrashRoot)
-  ) {
-    return async (target) => {
-      await mkdir(injectedTrashRoot, { recursive: true })
-      await rename(target, join(injectedTrashRoot, basename(target)))
-    }
-  }
-  return (target) => shell.trashItem(target)
-}
-
-function workspaceRenameFailureInjection(): {
-  readonly copyFileExclusive?: (source: string, destination: string) => Promise<void>
-  readonly copyDirectoryExclusive?: (source: string, destination: string) => Promise<void>
-  readonly retireFile?: (source: string) => Promise<void>
-  readonly afterCopy?: (
-    kind: "file" | "directory",
-    source: string,
-    destination: string,
-  ) => Promise<void>
-} {
-  if (process.env["NODE_ENV"] !== "test") return {}
-  switch (process.env["STUDY_BUILDER_TEST_RENAME_FAILURE"]) {
-    case "file-copy":
-      return {
-        copyFileExclusive: async () => {
-          throw new InjectedWorkspaceRenameFailure()
-        },
-      }
-    case "file-recheck":
-      return {
-        afterCopy: async (kind, source) => {
-          if (kind === "file") await writeFile(source, "changed during rename\n")
-        },
-      }
-    case "file-unlink":
-      return {
-        retireFile: async () => {
-          throw new InjectedWorkspaceRenameFailure()
-        },
-      }
-    case "directory-copy":
-      return {
-        copyDirectoryExclusive: async () => {
-          throw new InjectedWorkspaceRenameFailure()
-        },
-      }
-    case "directory-source-recheck":
-      return {
-        afterCopy: async (kind, source) => {
-          if (kind === "directory") {
-            await writeFile(join(source, "late.ts"), "late source mutation\n")
-          }
-        },
-      }
-    case "destination-manifest":
-      return {
-        afterCopy: async (kind, _source, destination) => {
-          if (kind === "directory") {
-            await writeFile(join(destination, "main.ts"), "tampered destination\n")
-          }
-        },
-      }
-    default:
-      return {}
-  }
+function reportTerminalCleanupFailure(): void {
+  process.stderr.write("Study Builder could not stop an active terminal process.\n")
 }
 
 function createMainWindow(): BrowserWindow {
@@ -216,6 +98,7 @@ function createMainWindow(): BrowserWindow {
         window.webContents.send("sb:terminal:exit", event)
       }
     },
+    reportCleanupFailure: reportTerminalCleanupFailure,
   }))
   const services = createServices(
     undefined,
@@ -256,21 +139,33 @@ function createMainWindow(): BrowserWindow {
     target,
   )
   let active = true
-  const dispose = (): void => {
-    if (!active) return
-    active = false
-    removeHandlers()
-    removeGuards()
-    vault.clearSession()
-    services.dispose()
+  const dispose = async (): Promise<boolean> => {
+    if (active) {
+      active = false
+      removeHandlers()
+      removeGuards()
+      vault.clearSession()
+    }
+    return services.dispose()
   }
+  const removeShutdownGuard = installShutdownGuard({
+    onBeforeQuit: (listener) => app.on("before-quit", listener),
+    removeBeforeQuit: (listener) => app.removeListener("before-quit", listener),
+    onWindowClose: (listener) => window.on("close", listener),
+    removeWindowClose: (listener) => window.removeListener("close", listener),
+    quitApp: () => app.quit(),
+    closeWindow: () => window.close(),
+    dispose,
+    reportFailure: reportTerminalCleanupFailure,
+  })
 
-  disposeWindow = dispose
   window.once("ready-to-show", () => window.show())
   window.once("closed", () => {
-    dispose()
     if (mainWindow === window) mainWindow = null
-    if (disposeWindow === dispose) disposeWindow = null
+    void dispose().then((cleaned) => {
+      if (cleaned) removeShutdownGuard()
+      else reportTerminalCleanupFailure()
+    })
   })
   if (target.kind === "development") {
     void window.loadURL(target.url)
@@ -310,7 +205,6 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on("second-instance", focusMainWindow)
-  app.on("before-quit", () => disposeWindow?.())
   app.on("window-all-closed", () => app.quit())
   app.on("activate", () => {
     if (mainWindow === null) startApplication()
