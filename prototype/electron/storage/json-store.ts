@@ -19,6 +19,7 @@ import { createSeedData } from "./seed-data.js";
 type JsonStoreOptions = {
   readonly userDataRoot: string;
   readonly clock: () => Date;
+  readonly beforeRename?: () => Promise<void>;
 };
 
 type ReadResult =
@@ -164,6 +165,7 @@ export class JsonStore {
       } finally {
         await handle.close();
       }
+      await this.options.beforeRename?.();
       await rename(temporaryPath, this.dataPath);
     } catch (error) {
       await rm(temporaryPath, { force: true });

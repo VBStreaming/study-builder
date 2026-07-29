@@ -106,6 +106,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function hasExactKeys(
+  value: Readonly<Record<string, unknown>>,
+  keys: readonly string[],
+): boolean {
+  return (
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.hasOwn(value, key))
+  );
+}
+
+const BOOK_KEYS = ["id", "title", "goal", "currentPageId", "progress", "kind"] as const;
+const BLOCK_KEYS = ["id", "kind", "content"] as const;
+const DOCUMENT_KEYS = ["id", "bookId", "title", "blocks"] as const;
+const NOTE_KEYS = ["id", "documentId", "practiceStep", "content", "createdAt"] as const;
+const RECENT_KEYS = ["id", "bookId", "title", "occurredAt"] as const;
+const NAVIGATION_KEYS = ["currentBookId", "currentPageId", "mode", "practiceStep"] as const;
+const WORKSPACE_KEYS = ["name", "canonicalPath"] as const;
+const RUN_KEYS = ["commandLabel", "status", "finishedAt", "summary"] as const;
+const PANEL_KEYS = ["navigationWidth", "guideWidth", "fileTreeWidth", "terminalHeight"] as const;
+const APP_KEYS = ["schemaVersion", "books", "wikiDocuments", "notes", "recentLearning", "navigation", "workspace", "selectedFile", "latestRunSummary", "panelLayout"] as const;
+
 function isText(value: unknown, maximum = 2_000): value is string {
   return typeof value === "string" && value.length <= maximum;
 }
@@ -117,6 +138,7 @@ function isFiniteNumber(value: unknown): value is number {
 function isBook(value: unknown): value is Book {
   return (
     isRecord(value) &&
+    hasExactKeys(value, BOOK_KEYS) &&
     isText(value["id"], 100) &&
     isText(value["title"], 300) &&
     isText(value["goal"], 1_000) &&
@@ -131,6 +153,7 @@ function isBook(value: unknown): value is Book {
 function isWikiBlock(value: unknown): value is WikiBlock {
   return (
     isRecord(value) &&
+    hasExactKeys(value, BLOCK_KEYS) &&
     isText(value["id"], 100) &&
     (value["kind"] === "heading" ||
       value["kind"] === "paragraph" ||
@@ -142,6 +165,7 @@ function isWikiBlock(value: unknown): value is WikiBlock {
 function isWikiDocument(value: unknown): value is WikiDocument {
   return (
     isRecord(value) &&
+    hasExactKeys(value, DOCUMENT_KEYS) &&
     isText(value["id"], 100) &&
     isText(value["bookId"], 100) &&
     isText(value["title"], 300) &&
@@ -154,6 +178,7 @@ function isWikiDocument(value: unknown): value is WikiDocument {
 function isWikiNote(value: unknown): value is WikiNote {
   return (
     isRecord(value) &&
+    hasExactKeys(value, NOTE_KEYS) &&
     isText(value["id"], 100) &&
     isText(value["documentId"], 100) &&
     Number.isInteger(value["practiceStep"]) &&
@@ -165,6 +190,7 @@ function isWikiNote(value: unknown): value is WikiNote {
 function isRecentLearning(value: unknown): value is RecentLearningEntry {
   return (
     isRecord(value) &&
+    hasExactKeys(value, RECENT_KEYS) &&
     isText(value["id"], 100) &&
     isText(value["bookId"], 100) &&
     isText(value["title"], 300) &&
@@ -175,6 +201,7 @@ function isRecentLearning(value: unknown): value is RecentLearningEntry {
 function isNavigation(value: unknown): value is NavigationState {
   return (
     isRecord(value) &&
+    hasExactKeys(value, NAVIGATION_KEYS) &&
     isText(value["currentBookId"], 100) &&
     isText(value["currentPageId"], 200) &&
     (value["mode"] === "home" ||
@@ -188,6 +215,7 @@ function isWorkspace(value: unknown): value is WorkspaceMetadata | null {
   return (
     value === null ||
     (isRecord(value) &&
+      hasExactKeys(value, WORKSPACE_KEYS) &&
       isText(value["name"], 300) &&
       isText(value["canonicalPath"], 4_096))
   );
@@ -197,6 +225,7 @@ function isRunSummary(value: unknown): value is RunSummary | null {
   return (
     value === null ||
     (isRecord(value) &&
+      hasExactKeys(value, RUN_KEYS) &&
       isText(value["commandLabel"], 300) &&
       (value["status"] === "passed" ||
         value["status"] === "failed" ||
@@ -208,14 +237,16 @@ function isRunSummary(value: unknown): value is RunSummary | null {
 
 function isPanelLayout(value: unknown): value is PanelLayout {
   if (!isRecord(value)) return false;
-  return ["navigationWidth", "guideWidth", "fileTreeWidth", "terminalHeight"].every(
-    (key) => value[key] === null || isFiniteNumber(value[key]),
+  return (
+    hasExactKeys(value, PANEL_KEYS) &&
+    PANEL_KEYS.every((key) => value[key] === null || isFiniteNumber(value[key]))
   );
 }
 
 function isAppData(value: unknown): value is AppData {
   return (
     isRecord(value) &&
+    hasExactKeys(value, APP_KEYS) &&
     value["schemaVersion"] === APP_SCHEMA_VERSION &&
     Array.isArray(value["books"]) &&
     value["books"].length <= 100 &&

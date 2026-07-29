@@ -2,10 +2,20 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  parseAppData,
+  StorageCorruptError,
+} from "../../electron/storage/app-schema.js";
 import { JsonStore } from "../../electron/storage/json-store.js";
 
 const roots: string[] = [];
 const clock = (): Date => new Date("2026-07-30T01:02:03.456Z");
+
+class InjectedWriteFailure extends Error {}
+
+function withExtra<T extends object>(value: T, key: string): T & Record<string, string> {
+  return { ...value, [key]: "must-not-persist" };
+}
 
 async function temporaryRoot(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "study-builder-json-store-"));
@@ -105,6 +115,32 @@ describe("JsonStore", () => {
     expect(reloaded.navigation.practiceStep).toBe(5);
   });
 
+  it("recovers the backup and removes temp data when rename is interrupted", async () => {
+    // Given
+    const root = await temporaryRoot();
+    const healthy = new JsonStore({ userDataRoot: root, clock });
+    const seeded = await healthy.load();
+    const interrupted = new JsonStore({
+      userDataRoot: root,
+      clock,
+      beforeRename: async () => {
+        throw new InjectedWriteFailure();
+      },
+    });
+
+    // When
+    const saving = interrupted.save({
+      ...seeded,
+      navigation: { ...seeded.navigation, practiceStep: 5 },
+    });
+
+    // Then
+    await expect(saving).rejects.toMatchObject({ code: "IO_ERROR" });
+    const recovered = await new JsonStore({ userDataRoot: root, clock }).load();
+    expect(recovered).toEqual(seeded);
+    expect((await readdir(healthy.directory)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
+  });
+
   it("rotates only the previous valid primary into the backup", async () => {
     // Given
     const root = await temporaryRoot();
@@ -192,15 +228,22 @@ describe("JsonStore", () => {
     expect((await readdir(store.directory)).some((name) => name.includes(".corrupt-"))).toBe(false);
   });
 
-  it("persists metadata and bounded summaries without sensitive content", async () => {
+  it("rejects unknown keys at every persisted object boundary", async () => {
     // Given
     const root = await temporaryRoot();
     const store = new JsonStore({ userDataRoot: root, clock });
     const seeded = await store.load();
-
-    // When
-    await store.save({
+    const complete = {
       ...seeded,
+      notes: [
+        {
+          id: "note-boundary",
+          documentId: "spring-controller",
+          practiceStep: 3,
+          content: "검증용 노트",
+          createdAt: clock().toISOString(),
+        },
+      ],
       workspace: {
         name: "spring-study-board",
         canonicalPath: "/tmp/spring-study-board",
@@ -212,11 +255,48 @@ describe("JsonStore", () => {
         finishedAt: clock().toISOString(),
         summary: "1 test passed",
       },
-    });
-    const persisted = await readFile(store.dataPath, "utf8");
+    } as const;
+    const candidates: readonly unknown[] = [
+      withExtra(complete, "apiKey"),
+      {
+        ...complete,
+        books: complete.books.map((book) => withExtra(book, "Authorization")),
+      },
+      {
+        ...complete,
+        wikiDocuments: complete.wikiDocuments.map((document) =>
+          withExtra(document, "workspaceContent"),
+        ),
+      },
+      {
+        ...complete,
+        wikiDocuments: complete.wikiDocuments.map((document) => ({
+          ...document,
+          blocks: document.blocks.map((block) => withExtra(block, "apiKey")),
+        })),
+      },
+      {
+        ...complete,
+        notes: complete.notes.map((note) => withExtra(note, "terminalOutput")),
+      },
+      {
+        ...complete,
+        recentLearning: complete.recentLearning.map((entry) =>
+          withExtra(entry, "apiKey"),
+        ),
+      },
+      { ...complete, navigation: withExtra(complete.navigation, "apiKey") },
+      { ...complete, workspace: withExtra(complete.workspace, "workspaceContent") },
+      {
+        ...complete,
+        latestRunSummary: withExtra(complete.latestRunSummary, "terminalOutput"),
+      },
+      { ...complete, panelLayout: withExtra(complete.panelLayout, "apiKey") },
+    ];
 
-    // Then
-    expect(persisted).not.toMatch(/apiKey|Authorization|Bearer|terminalOutput|workspaceContent/);
-    expect(persisted).toContain('"summary": "1 test passed"');
+    // When / Then
+    for (const candidate of candidates) {
+      expect(() => parseAppData(candidate)).toThrow(StorageCorruptError);
+    }
   });
 });
