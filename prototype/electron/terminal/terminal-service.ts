@@ -185,34 +185,26 @@ export class TerminalService {
         ? success({ sessionId: input.sessionId, stopped: false })
         : failure("PERMISSION_DENIED")
     }
-    try {
-      session.sentSignal = 2
-      session.pty.kill("SIGINT")
-    } catch (error) {
-      if (error instanceof Error) return failure("PROCESS_ERROR")
-      throw error
-    }
     const term = this.setTimer(() => {
-      if (!session.closed) {
-        session.sentSignal = 15
-        session.pty.kill("SIGTERM")
-      }
+      if (!session.closed) this.tryKill(session, "SIGTERM", 15)
     }, 2_000)
     const kill = this.setTimer(() => {
       if (!session.closed) {
-        session.sentSignal = 9
-        session.pty.kill("SIGKILL")
+        this.tryKill(session, "SIGKILL", 9)
+        this.onExit(session, null, 9)
       }
     }, 4_000)
     session.timers.push(term, kill)
-    return success({ sessionId: input.sessionId, stopped: true })
+    return this.tryKill(session, "SIGINT", 2)
+      ? success({ sessionId: input.sessionId, stopped: true })
+      : failure("PROCESS_ERROR")
   }
 
   disposeOwner(ownerId: number): void {
     this.options.approvals.clearOwner(ownerId)
     const session = this.sessions.get(ownerId)
     if (session === undefined) return
-    session.pty.kill("SIGKILL")
+    this.tryKill(session, "SIGKILL", 9)
     this.finish(session)
   }
 
@@ -237,7 +229,17 @@ export class TerminalService {
     }
   }
 
-  private onExit(session: Session, exitCode: number, signal: number | null): void {
+  private tryKill(session: Session, signal: string, sentSignal: number): boolean {
+    session.sentSignal = sentSignal
+    try {
+      session.pty.kill(signal)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private onExit(session: Session, exitCode: number | null, signal: number | null): void {
     if (session.closed) return
     const summary = utf8Tail(session.tail, MAX_SUMMARY_BYTES)
     this.finish(session)

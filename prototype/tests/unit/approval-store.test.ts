@@ -49,4 +49,38 @@ describe("ApprovalStore", () => {
     expect(mismatch).toBeNull()
     expect(store.consume("token", 9, "/workspace")).toBeNull()
   })
+
+  it.each([
+    [59_999, true],
+    [60_000, false],
+    [60_001, false],
+  ])("treats a token consumed after %i ms as valid=%s", (elapsed, valid) => {
+    // Given: an approval created at a fixed instant.
+    let now = 1_000
+    const store = new ApprovalStore(() => now, () => "token")
+    store.create(9, "/workspace", APPROVED_COMMAND)
+
+    // When: the token is consumed around the exact expiry boundary.
+    now += elapsed
+    const command = store.consume("token", 9, "/workspace")
+
+    // Then: only a token strictly younger than 60 seconds remains valid.
+    expect(command === APPROVED_COMMAND).toBe(valid)
+  })
+
+  it("prunes an existing token at its exact expiry instant", () => {
+    // Given: an approval that reaches its exact expiry.
+    let now = 1_000
+    let index = 0
+    const store = new ApprovalStore(() => now, () => `token-${index += 1}`)
+    store.create(9, "/workspace", APPROVED_COMMAND)
+    now = 61_000
+
+    // When: a new approval triggers stale-token cleanup.
+    store.create(9, "/workspace", APPROVED_COMMAND)
+
+    // Then: the token expiring at this instant is removed.
+    expect(store.approvals.has("token-1")).toBe(false)
+    expect(store.approvals.has("token-2")).toBe(true)
+  })
 })

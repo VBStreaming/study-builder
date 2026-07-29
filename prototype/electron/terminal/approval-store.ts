@@ -59,7 +59,7 @@ export class ApprovalStore {
     command: ApprovedCommand,
   ): { readonly approvalToken: string; readonly expiresAt: number } {
     for (const [token, approval] of this.approvals) {
-      if (approval.expiresAt < this.now()) this.approvals.delete(token)
+      if (approval.expiresAt <= this.now()) this.approvals.delete(token)
     }
     const approvalToken = this.token()
     const expiresAt = this.now() + 60_000
@@ -81,7 +81,7 @@ export class ApprovalStore {
     this.approvals.delete(approvalToken)
     if (
       approval === undefined
-      || approval.expiresAt < this.now()
+      || approval.expiresAt <= this.now()
       || approval.ownerId !== ownerId
       || approval.workspaceRoot !== workspaceRoot
     ) {
