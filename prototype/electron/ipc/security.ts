@@ -1,8 +1,10 @@
+import { resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { IpcContractError } from "./errors.js"
 
 export type RendererTarget =
   | { readonly kind: "development"; readonly url: string; readonly origin: string }
-  | { readonly kind: "file"; readonly url: string; readonly pathname: string }
+  | { readonly kind: "file"; readonly url: string; readonly path: string }
 
 type FrameLike = { url: string }
 type SenderLike = { readonly id: number; readonly mainFrame: FrameLike }
@@ -75,6 +77,7 @@ export function createRendererTarget(
   const parsed = parseUrl(packagedUrl)
   if (
     parsed.protocol !== "file:" ||
+    parsed.host !== "" ||
     parsed.username !== "" ||
     parsed.password !== "" ||
     parsed.search !== "" ||
@@ -82,7 +85,24 @@ export function createRendererTarget(
   ) {
     throw new IpcContractError("PERMISSION_DENIED", "Invalid packaged renderer URL")
   }
-  return { kind: "file", url: parsed.href, pathname: parsed.pathname }
+  return {
+    kind: "file",
+    url: parsed.href,
+    path: canonicalFilePath(parsed),
+  }
+}
+
+function canonicalFilePath(url: URL): string {
+  try {
+    return resolve(fileURLToPath(url))
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new IpcContractError("PERMISSION_DENIED", "Invalid file renderer URL", {
+        cause: error,
+      })
+    }
+    throw error
+  }
 }
 
 function parseUrl(value: string): URL {
@@ -108,11 +128,13 @@ function matchesTarget(value: string, target: RendererTarget): boolean {
         parsed.search === ""
       )
     }
+    parsed.hash = ""
     return (
       parsed.protocol === "file:" &&
-      parsed.origin === "null" &&
-      parsed.pathname === target.pathname &&
-      parsed.search === ""
+      parsed.host === "" &&
+      parsed.search === "" &&
+      parsed.href === target.url &&
+      canonicalFilePath(parsed) === target.path
     )
   } catch (error) {
     if (error instanceof IpcContractError) return false

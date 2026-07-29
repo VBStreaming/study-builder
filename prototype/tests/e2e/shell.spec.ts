@@ -1,9 +1,11 @@
+import { spawn } from "node:child_process"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { _electron as electron, expect, test } from "@playwright/test"
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
 const mainPath = join(projectRoot, "dist/electron/main.mjs")
+const electronCli = join(projectRoot, "node_modules/electron/cli.js")
 
 test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
   // Given: the built desktop application.
@@ -69,7 +71,7 @@ test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
   }
 })
 
-test("rejects untrusted sender and navigation", async ({}, testInfo) => {
+test("keeps the bridge out of subframes and blocks navigation", async ({}, testInfo) => {
   // Given: the real packaged renderer and its only BrowserWindow.
   const app = await electron.launch({
     args: [mainPath, `--user-data-dir=${testInfo.outputPath("user-data")}`],
@@ -113,4 +115,39 @@ test("rejects untrusted sender and navigation", async ({}, testInfo) => {
   } finally {
     await app.close()
   }
+})
+
+test("fails closed for an invalid renderer URL", async () => {
+  // Given: the real Electron binary with an untrusted renderer environment.
+  const environment = { ...process.env }
+  delete environment["ELECTRON_RUN_AS_NODE"]
+  const child = spawn(process.execPath, [electronCli, mainPath], {
+    cwd: projectRoot,
+    env: {
+      ...environment,
+      ELECTRON_RENDERER_URL: "https://example.com/",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+  const stderr: Buffer[] = []
+  child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk))
+  const killTimer = setTimeout(() => child.kill("SIGKILL"), 10_000)
+
+  // When: startup resolves the renderer target.
+  const outcome = await new Promise<{
+    readonly code: number | null
+    readonly signal: NodeJS.Signals | null
+  }>((resolve, reject) => {
+    child.once("error", reject)
+    child.once("close", (code, signal) => {
+      clearTimeout(killTimer)
+      resolve({ code, signal })
+    })
+  })
+
+  // Then: bootstrap exits nonzero without an unhandled rejection or forced kill.
+  expect(outcome).toEqual({ code: 1, signal: null })
+  expect(Buffer.concat(stderr).toString("utf8")).not.toContain(
+    "UnhandledPromiseRejection",
+  )
 })

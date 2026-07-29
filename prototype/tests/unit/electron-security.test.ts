@@ -88,6 +88,39 @@ describe("Electron security boundary", () => {
     ])
   })
 
+  it("rejects a hosted file URL with the expected pathname", () => {
+    // Given: a packaged target and an attacker-controlled file host.
+    const mainFrame = {
+      url: "file://attacker/app/dist/client/index.html",
+    }
+    const sender = { id: 7, mainFrame }
+    const target = createRendererTarget(
+      undefined,
+      "file:///app/dist/client/index.html",
+    )
+
+    // When: the hosted file frame invokes IPC with the expected path.
+    const trusted = isTrustedIpcSender(
+      { sender, senderFrame: mainFrame },
+      7,
+      target,
+    )
+
+    // Then: a non-empty file host is never trusted.
+    expect(trusted).toBe(false)
+  })
+
+  it("rejects a hosted packaged renderer URL", () => {
+    // Given: a packaged renderer URL with a remote file host.
+    const hostedUrl = "file://attacker/app/dist/client/index.html"
+
+    // When: main resolves the packaged renderer target.
+    const createTarget = () => createRendererTarget(undefined, hostedUrl)
+
+    // Then: startup refuses the hosted file URL.
+    expect(createTarget).toThrow()
+  })
+
   it("denies popups, navigation, and downloads and removes every listener", () => {
     // Given: a window-like web contents with observable listeners.
     const listeners = new Map<string, (event: {

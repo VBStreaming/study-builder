@@ -94,6 +94,26 @@ function focusMainWindow(): void {
   mainWindow.focus()
 }
 
+function failStartup(error: unknown): void {
+  const message = error instanceof Error
+    ? "Study Builder failed to start.\n"
+    : "Study Builder failed to start with an unknown error.\n"
+  process.stderr.write(message)
+  app.exit(1)
+}
+
+function startApplication(): void {
+  try {
+    mainWindow = createMainWindow()
+  } catch (error) {
+    if (error instanceof Error) {
+      failStartup(error)
+      return
+    }
+    failStartup(error)
+  }
+}
+
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
@@ -101,9 +121,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => disposeWindow?.())
   app.on("window-all-closed", () => app.quit())
   app.on("activate", () => {
-    if (mainWindow === null) mainWindow = createMainWindow()
+    if (mainWindow === null) startApplication()
   })
-  void app.whenReady().then(() => {
-    mainWindow = createMainWindow()
-  })
+  void app.whenReady().then(startApplication, failStartup)
 }

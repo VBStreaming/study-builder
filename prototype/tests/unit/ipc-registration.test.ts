@@ -91,6 +91,41 @@ describe("IPC handler registration", () => {
     expect(unavailable).not.toHaveBeenCalled()
   })
 
+  it("rejects a subframe before calling a service", async () => {
+    // Given: a registered handler with a same-origin main frame and subframe.
+    const handlers = new Map<string, InvokeHandler>()
+    const unavailable = vi.fn(async () => {
+      throw new Error("service should not run")
+    })
+    registerIpcHandlers({
+      ipcMain: {
+        handle: (channel, handler) => handlers.set(channel, handler),
+        removeHandler: () => undefined,
+      },
+      ownerId: 11,
+      target: createRendererTarget(undefined, "file:///app/dist/client/index.html"),
+      services: createServices(unavailable).handlers,
+    })
+    const mainFrame = { url: "file:///app/dist/client/index.html" }
+
+    // When: a subframe invokes a fixed channel.
+    const result = await handlers.get("sb:app-state:get")?.({
+      sender: { id: 11, mainFrame },
+      senderFrame: { url: mainFrame.url },
+    })
+
+    // Then: IPC returns a public denial without reaching the service.
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        code: "PERMISSION_DENIED",
+        message: "허용되지 않은 작업입니다.",
+        retryable: false,
+      },
+    })
+    expect(unavailable).not.toHaveBeenCalled()
+  })
+
   it("validates payloads and normalizes service failures", async () => {
     // Given: trusted sender registration with a throwing service.
     const handlers = new Map<string, InvokeHandler>()
