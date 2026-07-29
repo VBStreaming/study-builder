@@ -224,11 +224,33 @@
 }
 
 .workspace-region {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: var(--file-tree-width, 184px) 6px minmax(0, 1fr);
   overflow: hidden;
+}
+
+.workspace-feedback {
+  position: absolute;
+  z-index: 15;
+  right: var(--space-3);
+  bottom: calc(var(--terminal-height, 240px) + var(--space-3));
+  max-width: min(460px, calc(100% - var(--space-6)));
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--type-caption);
+  box-shadow: var(--shadow-float);
+}
+
+.workspace-feedback.error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .resize-handle {

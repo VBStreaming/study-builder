@@ -148,6 +148,37 @@
   border-radius: var(--radius-small);
   background: transparent;
   color: var(--muted);
+  cursor: pointer;
+}
+
+.file-tree-actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 0 var(--space-1) var(--space-1);
+  border-bottom: 1px solid var(--line);
+}
+
+.file-tree-actions button {
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.file-tree-actions button:hover:not(:disabled),
+.file-tree-heading button:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.file-tree-actions button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .project-file-tree nav {
@@ -170,6 +201,87 @@
   font-family: var(--font-mono);
   font-size: 11px;
   cursor: pointer;
+}
+
+.project-file-tree nav .file-tree-empty {
+  --tree-depth: 0;
+  height: auto;
+  min-height: 52px;
+  margin-top: var(--space-2);
+  border: 1px dashed var(--line-strong);
+  color: var(--accent);
+}
+
+.file-tree-message {
+  margin: var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.5;
+}
+
+.workspace-dialog-backdrop {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+  background: rgba(31, 26, 20, 0.36);
+}
+
+.workspace-action-dialog {
+  width: min(460px, 100%);
+  padding: var(--space-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
+}
+
+.workspace-action-dialog h2 {
+  margin: 0;
+  font-size: var(--type-section);
+}
+
+.workspace-action-dialog p {
+  margin: var(--space-2) 0 var(--space-5);
+  color: var(--muted);
+  font-size: var(--type-ui);
+  line-height: 1.55;
+}
+
+.workspace-action-dialog label {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.workspace-action-dialog input {
+  height: 38px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.workspace-action-dialog > strong {
+  display: block;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--soft);
+  font-family: var(--font-mono);
+  font-size: var(--type-code);
+}
+
+.workspace-action-dialog > div:last-child {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-6);
 }
 
 .project-file-tree nav button:hover {

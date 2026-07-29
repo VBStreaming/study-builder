@@ -32,6 +32,19 @@ export type AssistantEndEvent = {
   readonly proposal?: AssistantProposal
 }
 
+export type WorkspaceChangeEvent = {
+  readonly kind: "created" | "changed" | "renamed" | "removed" | "unknown"
+  readonly relativePath: string
+  readonly previousRelativePath?: string
+  readonly revision?: number
+}
+
+export type WorkspaceDidChangeEvent = {
+  readonly watchId: string
+  readonly sequence: number
+  readonly changes: readonly WorkspaceChangeEvent[]
+}
+
 export type OwnedEventSubscription<T> = {
   readonly dispatch: (event: T) => void
   readonly unsubscribe: () => void
@@ -216,6 +229,74 @@ export function validateAssistantEndEvent(
   return success({ requestId: requestId.value, outcome, proposal: proposal.value })
 }
 
+function validateWorkspaceChange(
+  value: unknown,
+): IpcResult<WorkspaceChangeEvent> {
+  const record = exactRecord(
+    value,
+    ["kind", "relativePath"],
+    ["previousRelativePath", "revision"],
+  )
+  if (!record.ok) return record
+  const kind = record.value["kind"]
+  if (
+    kind !== "created"
+    && kind !== "changed"
+    && kind !== "renamed"
+    && kind !== "removed"
+    && kind !== "unknown"
+  ) {
+    return failure("INVALID_INPUT")
+  }
+  const path = relativePath(record.value["relativePath"])
+  if (!path.ok) return path
+  const previous = Object.hasOwn(record.value, "previousRelativePath")
+    ? relativePath(record.value["previousRelativePath"])
+    : success(undefined)
+  const currentRevision = Object.hasOwn(record.value, "revision")
+    ? revision(record.value["revision"])
+    : success(undefined)
+  if (!previous.ok || !currentRevision.ok) return failure("INVALID_INPUT")
+  return success({
+    kind,
+    relativePath: path.value,
+    ...(previous.value === undefined
+      ? {}
+      : { previousRelativePath: previous.value }),
+    ...(currentRevision.value === undefined
+      ? {}
+      : { revision: currentRevision.value }),
+  })
+}
+
+export function validateWorkspaceDidChangeEvent(
+  value: unknown,
+): IpcResult<WorkspaceDidChangeEvent> {
+  const record = exactRecord(value, ["watchId", "sequence", "changes"])
+  if (!record.ok) return record
+  const watchId = identifier(record.value["watchId"])
+  const sequence = revision(record.value["sequence"])
+  if (
+    !watchId.ok
+    || !sequence.ok
+    || !Array.isArray(record.value["changes"])
+    || record.value["changes"].length > 256
+  ) {
+    return failure("INVALID_INPUT")
+  }
+  const changes: WorkspaceChangeEvent[] = []
+  for (const item of record.value["changes"]) {
+    const parsed = validateWorkspaceChange(item)
+    if (!parsed.ok) return parsed
+    changes.push(parsed.value)
+  }
+  return success({
+    watchId: watchId.value,
+    sequence: sequence.value,
+    changes,
+  })
+}
+
 export function createOwnedEventSubscription<T>(
   ownerId: string,
   ownerOf: (event: T) => string,
@@ -253,4 +334,5 @@ export const EVENT_VALIDATORS = {
   "terminal.onExit": validateTerminalExitEvent,
   "assistant.onChunk": validateAssistantChunkEvent,
   "assistant.onEnd": validateAssistantEndEvent,
+  "workspace.onDidChange": validateWorkspaceDidChangeEvent,
 } as const

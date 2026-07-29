@@ -7,6 +7,9 @@ import { PracticeNavigation } from "./PracticeNavigation.jsx";
 import { ProjectFileTree } from "./ProjectFileTree.jsx";
 import { ResizeHandle } from "./ResizeHandle.jsx";
 import { SaveToWikiPreview } from "./SaveToWikiPreview.jsx";
+import { WorkspaceActionDialog } from "./WorkspaceActionDialog.jsx";
+import { useWorkspaceEditor } from "../hooks/useWorkspaceEditor.js";
+import { codeAfter } from "./practiceData.js";
 
 export function PracticeScreen({
   onHome,
@@ -15,8 +18,8 @@ export function PracticeScreen({
   savedNote,
   position,
   onPositionChange,
+  onDirtyChange,
 }) {
-  const [selectedFile, setSelectedFile] = useState(position.file ?? "controller");
   const [bottomState, setBottomState] = useState("closed");
   const [testState, setTestState] = useState("idle");
   const [agentOpen, setAgentOpen] = useState(false);
@@ -25,6 +28,7 @@ export function PracticeScreen({
   const [showSavePreview, setShowSavePreview] = useState(false);
   const [savePending, setSavePending] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const [workspaceAction, setWorkspaceAction] = useState(null);
   const [navWidth, setNavWidth] = useState(position.layout.navigationWidth);
   const [guideWidth, setGuideWidth] = useState(position.layout.guideWidth);
   const [fileWidth, setFileWidth] = useState(position.layout.fileTreeWidth);
@@ -32,6 +36,13 @@ export function PracticeScreen({
   const skipInitialLayoutSave = useRef(true);
   const positionChangeRef = useRef(onPositionChange);
   positionChangeRef.current = onPositionChange;
+  const workspace = useWorkspaceEditor({
+    initialPath: position.file,
+    onDirtyChange,
+    onSelectPath: (file) => {
+      void positionChangeRef.current({ file });
+    },
+  });
 
   const compact = window.innerWidth <= 1080;
   const medium = window.innerWidth <= 1280;
@@ -104,6 +115,31 @@ export function PracticeScreen({
   const applyDiff = () => {
     setApplied(true);
     setAgentStage("applied");
+    workspace.setContent(codeAfter.join("\n"));
+  };
+
+  const selectedEntry = workspace.entries.find(
+    (entry) => entry.relativePath === workspace.selectedPath,
+  );
+  const createPath = (name) => {
+    if (!selectedEntry) return name;
+    const parent = selectedEntry.kind === "directory"
+      ? selectedEntry.relativePath
+      : selectedEntry.relativePath.split("/").slice(0, -1).join("/");
+    return parent ? `${parent}/${name}` : name;
+  };
+
+  const confirmWorkspaceAction = async (value) => {
+    if (!workspaceAction) return;
+    const succeeded =
+      workspaceAction.type === "create-file"
+        ? await workspace.create("file", value)
+        : workspaceAction.type === "create-directory"
+          ? await workspace.create("directory", value)
+          : workspaceAction.type === "rename"
+            ? await workspace.rename(workspaceAction.entry, value)
+            : await workspace.trash(workspaceAction.entry);
+    if (succeeded) setWorkspaceAction(null);
   };
 
   return (
@@ -135,7 +171,12 @@ export function PracticeScreen({
         {!agentOpen ? (
           <>
             <LearningGuide
-              onOpenFile={() => setSelectedFile("controller")}
+              onOpenFile={() => {
+                const controller = workspace.entries.find(
+                  (entry) => entry.name === "PostController.java",
+                );
+                if (controller) void workspace.selectEntry(controller);
+              }}
               onRunTest={requestRun}
             />
             <ResizeHandle
@@ -149,12 +190,35 @@ export function PracticeScreen({
         ) : null}
         <div className="workspace-region">
           <ProjectFileTree
-            selectedFile={selectedFile}
-            onSelectFile={(file) => {
-              setSelectedFile(file);
-              void onPositionChange({ file });
-            }}
-            modified={applied}
+            grant={workspace.grant}
+            entries={workspace.entries}
+            selectedPath={workspace.selectedPath}
+            dirtyPath={workspace.dirty ? workspace.file?.relativePath : null}
+            pending={workspace.pending}
+            onConnect={() => void workspace.connect()}
+            onSelect={(entry) => void workspace.selectEntry(entry)}
+            onCreateFile={() =>
+              setWorkspaceAction({
+                type: "create-file",
+                initialValue: createPath("new-file.ts"),
+              })
+            }
+            onCreateDirectory={() =>
+              setWorkspaceAction({
+                type: "create-directory",
+                initialValue: createPath("new-folder"),
+              })
+            }
+            onRename={(entry) =>
+              setWorkspaceAction({
+                type: "rename",
+                entry,
+                initialValue: entry.relativePath,
+              })
+            }
+            onTrash={(entry) =>
+              setWorkspaceAction({ type: "trash", entry })
+            }
           />
           <ResizeHandle
             label="파일 목록 너비 조절"
@@ -164,7 +228,13 @@ export function PracticeScreen({
             onResize={setFileWidth}
           />
           <CodeWorkspace
-            applied={applied}
+            file={workspace.file}
+            dirty={workspace.dirty}
+            conflict={workspace.conflict}
+            pending={workspace.pending}
+            onFileChange={workspace.setContent}
+            onSaveFile={() => void workspace.save()}
+            onReloadFile={() => void workspace.reload()}
             bottomState={bottomState}
             testState={testState}
             onApproveRun={approveRun}
@@ -175,6 +245,14 @@ export function PracticeScreen({
             terminalHeight={layoutValue.terminal}
             onTerminalHeightChange={setTerminalHeight}
           />
+          {workspace.message || workspace.error ? (
+            <div
+              className={`workspace-feedback ${workspace.error ? "error" : ""}`}
+              role={workspace.error ? "alert" : "status"}
+            >
+              {workspace.error ?? workspace.message}
+            </div>
+          ) : null}
         </div>
         <AgentPanel
           open={agentOpen}
@@ -212,6 +290,14 @@ export function PracticeScreen({
         <div className="practice-saved-note" role="status">
           이전 실습 노트가 이 페이지의 위키에 저장되어 있습니다.
         </div>
+      ) : null}
+      {workspaceAction ? (
+        <WorkspaceActionDialog
+          action={workspaceAction}
+          pending={workspace.pending}
+          onCancel={() => setWorkspaceAction(null)}
+          onConfirm={(value) => void confirmWorkspaceAction(value)}
+        />
       ) : null}
     </div>
   );

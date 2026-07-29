@@ -61,6 +61,23 @@ type ProviderMetadata = {
   readonly isDefault: boolean
 }
 type Unsubscribe = () => void
+type WorkspaceTreeEntry = {
+  readonly relativePath: string
+  readonly name: string
+  readonly kind: "file" | "directory"
+  readonly revision: number
+  readonly depth: number
+}
+type WorkspaceDidChangeEvent = {
+  readonly watchId: string
+  readonly sequence: number
+  readonly changes: readonly {
+    readonly kind: "created" | "changed" | "renamed" | "removed" | "unknown"
+    readonly relativePath: string
+    readonly previousRelativePath?: string
+    readonly revision?: number
+  }[]
+}
 
 interface StudyBuilderApi {
   readonly appState: {
@@ -77,10 +94,17 @@ interface StudyBuilderApi {
   }
   readonly workspace: {
     readonly pick: () => Promise<IpcResult<{ readonly id: string; readonly name: string; readonly rootName: string } | null>>
-    readonly tree: (input: { readonly relativePath: string; readonly maxDepth: 20 }) => Promise<IpcResult<readonly { readonly relativePath: string; readonly name: string; readonly kind: "file" | "directory" }[]>>
+    readonly tree: (input: { readonly relativePath: string; readonly maxDepth: 20 }) => Promise<IpcResult<readonly WorkspaceTreeEntry[]>>
+    readonly createDirectory: (input: { readonly relativePath: string }) => Promise<IpcResult<{ readonly relativePath: string; readonly revision: number }>>
+    readonly rename: (input: { readonly fromRelativePath: string; readonly toRelativePath: string; readonly expectedRevision: number }) => Promise<IpcResult<{ readonly fromRelativePath: string; readonly relativePath: string; readonly revision: number }>>
+    readonly trash: (input: { readonly relativePath: string; readonly expectedRevision: number; readonly confirmed: true }) => Promise<IpcResult<{ readonly relativePath: string; readonly trashed: true }>>
+    readonly watch: () => Promise<IpcResult<{ readonly watchId: string }>>
+    readonly unwatch: (input: { readonly watchId: string }) => Promise<IpcResult<{ readonly watchId: string; readonly stopped: boolean }>>
+    readonly onDidChange: (listener: (event: WorkspaceDidChangeEvent) => void) => Unsubscribe
   }
   readonly file: {
     readonly read: (input: { readonly relativePath: string }) => Promise<IpcResult<{ readonly relativePath: string; readonly content: string; readonly revision: number }>>
+    readonly create: (input: { readonly relativePath: string; readonly content?: string }) => Promise<IpcResult<{ readonly relativePath: string; readonly revision: number }>>
     readonly write: (input: { readonly relativePath: string; readonly content: string; readonly expectedRevision: number; readonly confirmed: true }) => Promise<IpcResult<{ readonly relativePath: string; readonly revision: number }>>
   }
   readonly terminal: {

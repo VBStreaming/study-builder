@@ -1,6 +1,7 @@
 import { failure, type IpcResult } from "../ipc/errors.js"
 import type { AppHandlers } from "../ipc/register-app-handlers.js"
 import type { createProviderHandlers } from "../ipc/register-provider-handlers.js"
+import type { WorkspaceHandlers } from "../ipc/register-workspace-handlers.js"
 import type { InvokeMember, ServiceHandler } from "../ipc/register-handlers.js"
 
 type ProviderHandlers = ReturnType<typeof createProviderHandlers>
@@ -17,6 +18,7 @@ export function createServices(
   placeholder: ServiceHandler = unavailable,
   appHandlers?: AppHandlers,
   providerHandlers?: ProviderHandlers,
+  workspaceHandlers?: WorkspaceHandlers,
 ): ServiceCollection {
   let active = true
   const handler: ServiceHandler = async (input, ownerId) =>
@@ -31,10 +33,16 @@ export function createServices(
       "wiki.update": appHandlers?.["wiki.update"] ?? handler,
       "wiki.remove": appHandlers?.["wiki.remove"] ?? handler,
       "wiki.savePracticeNote": appHandlers?.["wiki.savePracticeNote"] ?? handler,
-      "workspace.pick": handler,
-      "workspace.tree": handler,
-      "file.read": handler,
-      "file.write": handler,
+      "workspace.pick": workspaceHandlers?.handlers["workspace.pick"] ?? handler,
+      "workspace.tree": workspaceHandlers?.handlers["workspace.tree"] ?? handler,
+      "file.read": workspaceHandlers?.handlers["file.read"] ?? handler,
+      "file.create": workspaceHandlers?.handlers["file.create"] ?? handler,
+      "file.write": workspaceHandlers?.handlers["file.write"] ?? handler,
+      "workspace.createDirectory": workspaceHandlers?.handlers["workspace.createDirectory"] ?? handler,
+      "workspace.rename": workspaceHandlers?.handlers["workspace.rename"] ?? handler,
+      "workspace.trash": workspaceHandlers?.handlers["workspace.trash"] ?? handler,
+      "workspace.watch": workspaceHandlers?.handlers["workspace.watch"] ?? handler,
+      "workspace.unwatch": workspaceHandlers?.handlers["workspace.unwatch"] ?? handler,
       "terminal.approve": handler,
       "terminal.start": handler,
       "terminal.resize": handler,
@@ -53,6 +61,7 @@ export function createServices(
     },
     dispose(): void {
       active = false
+      workspaceHandlers?.dispose()
     },
   }
 }

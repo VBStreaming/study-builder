@@ -13,6 +13,7 @@ export type WorkspaceErrorCode =
   | "INVALID_INPUT"
   | "PERMISSION_DENIED"
   | "NOT_FOUND"
+  | "CONFLICT"
   | "IO_ERROR";
 
 export type WorkspaceResult<T> =
@@ -37,6 +38,7 @@ const PUBLIC_MESSAGES = {
   INVALID_INPUT: "입력값이 올바르지 않습니다.",
   PERMISSION_DENIED: "작업공간 접근이 허용되지 않았습니다.",
   NOT_FOUND: "파일 또는 폴더를 찾을 수 없습니다.",
+  CONFLICT: "다른 변경과 충돌했습니다.",
   IO_ERROR: "파일 작업을 완료하지 못했습니다.",
 } as const;
 
@@ -80,7 +82,7 @@ function failure<T>(code: WorkspaceErrorCode): WorkspaceResult<T> {
   };
 }
 
-function normalizeRelativePath(
+export function normalizeWorkspaceRelativePath(
   relativePath: unknown,
   kind: WorkspacePathKind,
 ): WorkspaceResult<string> {
@@ -137,7 +139,7 @@ export async function resolveWorkspacePath(
   relativePath: unknown,
   kind: WorkspacePathKind = "file",
 ): Promise<WorkspaceResult<string>> {
-  const normalized = normalizeRelativePath(relativePath, kind);
+  const normalized = normalizeWorkspaceRelativePath(relativePath, kind);
   if (!normalized.ok) {
     return normalized;
   }
@@ -175,6 +177,72 @@ export async function resolveWorkspacePath(
     if (error instanceof Error) {
       return failure("IO_ERROR");
     }
+    throw error;
+  }
+}
+
+export function validateWorkspaceBasename(
+  value: string,
+): WorkspaceResult<string> {
+  if (
+    value.length < 1
+    || value.length > 255
+    || value === "."
+    || value === ".."
+    || /[\u0000-\u001F<>:"/\\|?*]/u.test(value)
+    || /[. ]$/u.test(value)
+    || isIgnoredWorkspacePath(value)
+  ) {
+    return failure("PERMISSION_DENIED");
+  }
+  return { ok: true, value };
+}
+
+export async function resolveWorkspaceDestination(
+  grant: WorkspaceGrant,
+  relativePath: unknown,
+): Promise<WorkspaceResult<string>> {
+  const normalized = normalizeWorkspaceRelativePath(relativePath, "file");
+  if (!normalized.ok) return normalized;
+  if (isIgnoredWorkspacePath(normalized.value)) {
+    return failure("PERMISSION_DENIED");
+  }
+  const basename = validateWorkspaceBasename(path.basename(normalized.value));
+  if (!basename.ok) return basename;
+  const parentRelativePath = path.dirname(normalized.value);
+  const parent = await resolveWorkspacePath(
+    grant,
+    parentRelativePath === "." ? "" : parentRelativePath,
+    "tree",
+  );
+  if (!parent.ok) return parent;
+  try {
+    if (!(await lstat(parent.value)).isDirectory()) {
+      return failure("NOT_FOUND");
+    }
+    const candidate = path.join(parent.value, basename.value);
+    const canonicalRoot = await realpath(grant.canonicalRoot);
+    if (!isContained(canonicalRoot, candidate)) {
+      return failure("PERMISSION_DENIED");
+    }
+    try {
+      await lstat(candidate);
+      return failure("CONFLICT");
+    } catch (error) {
+      if (isErrnoException(error) && error.code === "ENOENT") {
+        return { ok: true, value: candidate };
+      }
+      if (error instanceof Error) return failure("IO_ERROR");
+      throw error;
+    }
+  } catch (error) {
+    if (
+      isErrnoException(error)
+      && (error.code === "ENOENT" || error.code === "ENOTDIR")
+    ) {
+      return failure("NOT_FOUND");
+    }
+    if (error instanceof Error) return failure("IO_ERROR");
     throw error;
   }
 }

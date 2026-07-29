@@ -11,6 +11,7 @@ import { useStudyBuilderState } from "./hooks/useStudyBuilderState.js";
 export function StudyBuilderApp() {
   const builder = useStudyBuilderState();
   const [wikiDirty, setWikiDirty] = useState(false);
+  const [practiceDirty, setPracticeDirty] = useState(false);
 
   if (window.location.hash === "#showcase") {
     return <ComponentShowcase />;
@@ -35,13 +36,16 @@ export function StudyBuilderApp() {
   }
 
   const confirmLeave = () =>
-    !wikiDirty ||
+    (!wikiDirty && !practiceDirty) ||
     window.confirm("저장하지 않은 변경사항이 있습니다. 이 화면을 떠날까요?");
 
   const open = async (screen, book, page) => {
     if (!confirmLeave()) return;
     const result = await builder.open(screen, book, page);
-    if (result) setWikiDirty(false);
+    if (result) {
+      setWikiDirty(false);
+      setPracticeDirty(false);
+    }
   };
 
   const screen = builder.state.screen;
@@ -95,6 +99,7 @@ export function StudyBuilderApp() {
           )}
           position={builder.state}
           onPositionChange={builder.updatePosition}
+          onDirtyChange={setPracticeDirty}
           onHome={() => void open("home")}
           onOpenWiki={() => void open("spring-wiki")}
           onSavedToWiki={builder.savePracticeNote}

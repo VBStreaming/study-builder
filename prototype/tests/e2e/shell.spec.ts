@@ -45,7 +45,7 @@ test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
       }
     })
 
-    // Then: Node/Electron globals are absent and only 31 capabilities exist.
+    // Then: Node/Electron globals are absent and only 38 capabilities exist.
     expect(surface).toEqual({
       process: "undefined",
       require: "undefined",
@@ -56,11 +56,11 @@ test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
       leaves: [
         "appState.get", "appState.update",
         "assistant.cancel", "assistant.onChunk", "assistant.onEnd", "assistant.preview", "assistant.start",
-        "file.read", "file.write",
+        "file.create", "file.read", "file.write",
         "provider.cancelTest", "provider.clearKey", "provider.list", "provider.remove", "provider.replaceKey", "provider.save", "provider.setDefault", "provider.test",
         "terminal.approve", "terminal.cancel", "terminal.onData", "terminal.onExit", "terminal.resize", "terminal.start",
         "wiki.create", "wiki.get", "wiki.list", "wiki.remove", "wiki.savePracticeNote", "wiki.update",
-        "workspace.pick", "workspace.tree",
+        "workspace.createDirectory", "workspace.onDidChange", "workspace.pick", "workspace.rename", "workspace.trash", "workspace.tree", "workspace.unwatch", "workspace.watch",
       ].sort(),
     })
     await page.screenshot({

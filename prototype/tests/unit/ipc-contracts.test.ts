@@ -56,7 +56,14 @@ const EXPECTED_ROWS = [
   ["workspace.pick", "sb:workspace:pick", [], ["grant|null"]],
   ["workspace.tree", "sb:workspace:tree", ["relativePath", "maxDepth"], ["entries"]],
   ["file.read", "sb:file:read", ["relativePath"], ["relativePath", "content", "revision"]],
+  ["file.create", "sb:file:create", ["relativePath", "content?"], ["relativePath", "revision"]],
   ["file.write", "sb:file:write", ["relativePath", "content", "expectedRevision", "confirmed"], ["relativePath", "revision"]],
+  ["workspace.createDirectory", "sb:workspace:create-directory", ["relativePath"], ["relativePath", "revision"]],
+  ["workspace.rename", "sb:workspace:rename", ["fromRelativePath", "toRelativePath", "expectedRevision"], ["fromRelativePath", "relativePath", "revision"]],
+  ["workspace.trash", "sb:workspace:trash", ["relativePath", "expectedRevision", "confirmed"], ["relativePath", "trashed"]],
+  ["workspace.watch", "sb:workspace:watch", [], ["watchId"]],
+  ["workspace.unwatch", "sb:workspace:unwatch", ["watchId"], ["watchId", "stopped"]],
+  ["workspace.onDidChange", "sb:workspace:did-change", ["watchId", "sequence", "changes"], ["unsubscribe"]],
   ["terminal.approve", "sb:terminal:approve", ["commandId", "display", "executable", "args"], ["approvalToken", "expiresAt"]],
   ["terminal.start", "sb:terminal:start", ["approvalToken", "cols", "rows"], ["sessionId"]],
   ["terminal.resize", "sb:terminal:resize", ["sessionId", "cols", "rows"], ["sessionId"]],
@@ -90,7 +97,14 @@ const EXPECTED_POLICIES = [
   ["workspace.pick", "no dirty-buffer/process/stream transition", ["IO_ERROR"], "dialog cancel returns null"],
   ["workspace.tree", "canonical workspace grant", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "IO_ERROR"], "none"],
   ["file.read", "canonical workspace grant", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "IO_ERROR"], "none"],
-  ["file.write", "dirty editor and explicit Save confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["file.create", "canonical workspace grant, existing canonical parent, and absent destination", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["file.write", "canonical workspace path, current revision, payload cap, and explicit Save confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["workspace.createDirectory", "canonical workspace grant, existing canonical parent, and absent destination", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["workspace.rename", "canonical paths, current source revision, and absent destination", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["workspace.trash", "canonical source, current revision, and explicit trash confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
+  ["workspace.watch", "canonical workspace grant and no active owned watcher", ["PERMISSION_DENIED", "CONFLICT", "IO_ERROR", "UNAVAILABLE"], "none"],
+  ["workspace.unwatch", "owned watcher or already stopped", ["INVALID_INPUT"], "idempotent"],
+  ["workspace.onDidChange", "owned watch ID and monotonic sequence", [], "synchronous idempotent listener unsubscribe; watcher remains active"],
   ["terminal.approve", "selected workspace, no active PTY, CommandApproval confirmed", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT"], "none"],
   ["terminal.start", "matching unexpired one-use approval", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROCESS_ERROR"], "none"],
   ["terminal.resize", "active owned session", ["INVALID_INPUT", "NOT_FOUND", "PROCESS_ERROR"], "none"],
@@ -114,7 +128,7 @@ const EXPECTED_POLICIES = [
 
 describe("IPC contracts", () => {
   it("defines executable event payload validators", () => {
-    // Given: four event channels cross from main into the isolated preload.
+    // Given: five event channels cross from main into the isolated preload.
     const validatorPath = fileURLToPath(
       new URL("../../electron/ipc/event-validate.ts", import.meta.url),
     )
@@ -127,7 +141,7 @@ describe("IPC contracts", () => {
   })
 
   it("defines exactly every public method and event", () => {
-    // Given: the authoritative 31-row preload table.
+    // Given: the authoritative 38-row preload table.
     const publicRows = Contracts.IPC_CONTRACTS.map(
       ({ member, channel, payload, success }) => [
         member,
@@ -142,9 +156,9 @@ describe("IPC contracts", () => {
 
     // Then: every row and fixed channel is exact and unique.
     expect(publicRows).toEqual(EXPECTED_ROWS)
-    expect(new Set(channels).size).toBe(31)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(27)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(4)
+    expect(new Set(channels).size).toBe(38)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(33)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(5)
   })
 
   it("records every bound, prerequisite, failure, and cancellation contract", () => {
@@ -162,7 +176,7 @@ describe("IPC contracts", () => {
     const policyCount = policies.length
 
     // Then: every policy and shared bound is pinned exactly.
-    expect(policyCount).toBe(31)
+    expect(policyCount).toBe(38)
     expect(policies).toEqual(EXPECTED_POLICIES)
     expect(Contracts.ERROR_CODES).toEqual([
       "INVALID_INPUT",
@@ -240,8 +254,8 @@ describe("IPC contracts", () => {
       ]
     })
 
-    // Then: all 124 mutations are observable contract failures.
-    expect(mutations).toHaveLength(31 * 4)
+    // Then: all 152 mutations are observable contract failures.
+    expect(mutations).toHaveLength(38 * 4)
     expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 
@@ -258,7 +272,12 @@ describe("IPC contracts", () => {
       [INPUT_VALIDATORS["wiki.savePracticeNote"], { documentId: "doc_1", expectedRevision: 1, anchorId: "block_1", note: "노트", runSummary: "통과" }],
       [INPUT_VALIDATORS["workspace.tree"], { relativePath: "", maxDepth: 20 }],
       [INPUT_VALIDATORS["file.read"], { relativePath: "src/main.ts" }],
+      [INPUT_VALIDATORS["file.create"], { relativePath: "src/new.ts" }],
       [INPUT_VALIDATORS["file.write"], { relativePath: "src/main.ts", content: "text", expectedRevision: 1, confirmed: true }],
+      [INPUT_VALIDATORS["workspace.createDirectory"], { relativePath: "notes" }],
+      [INPUT_VALIDATORS["workspace.rename"], { fromRelativePath: "src/main.ts", toRelativePath: "src/index.ts", expectedRevision: 1 }],
+      [INPUT_VALIDATORS["workspace.trash"], { relativePath: "src/index.ts", expectedRevision: 1, confirmed: true }],
+      [INPUT_VALIDATORS["workspace.unwatch"], { watchId: "watch_1" }],
       [INPUT_VALIDATORS["terminal.approve"], { commandId: "cmd_1", display: "npm test", executable: "npm", args: ["test"] }],
       [INPUT_VALIDATORS["terminal.start"], { approvalToken: "approval_1", cols: 80, rows: 24 }],
       [INPUT_VALIDATORS["terminal.resize"], { sessionId: "session_1", cols: 400, rows: 200 }],
@@ -280,7 +299,7 @@ describe("IPC contracts", () => {
 
     // Then: every payload returns a normalized success envelope.
     expect(results.every(({ ok }) => ok)).toBe(true)
-    expect(validateProviderSave(cases[14][1])).toEqual({
+    expect(validateProviderSave(cases[19][1])).toEqual({
       ok: true,
       value: {
         name: "로컬",
@@ -374,6 +393,20 @@ describe("IPC contracts", () => {
     // Given: one valid payload for each fixed event channel.
     const cases = [
       [
+        EVENT_VALIDATORS["workspace.onDidChange"],
+        {
+          watchId: "watch_1",
+          sequence: 0,
+          changes: [
+            {
+              kind: "changed",
+              relativePath: "src/main.ts",
+              revision: 1,
+            },
+          ],
+        },
+      ],
+      [
         EVENT_VALIDATORS["terminal.onData"],
         { sessionId: "session_1", chunk: "가".repeat(21_845) },
       ],
@@ -407,9 +440,10 @@ describe("IPC contracts", () => {
     // When: each event crosses its fixed-channel parser.
     const results = cases.map(([validator, input]) => validator(input))
 
-    // Then: all four payloads preserve their declared fields.
+    // Then: all five payloads preserve their declared fields.
     expect(results.every(({ ok }) => ok)).toBe(true)
     expect(results.map((result) => result.ok ? Object.keys(result.value) : [])).toEqual([
+      ["watchId", "sequence", "changes"],
       ["sessionId", "chunk"],
       ["sessionId", "exitCode", "signal", "summary"],
       ["requestId", "sequence", "text"],

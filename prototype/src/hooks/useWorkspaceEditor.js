@@ -1,0 +1,364 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { workspaceService } from "../services/workspace-service.js"
+
+function touchesPath(change, relativePath) {
+  return change.relativePath === relativePath
+    || change.previousRelativePath === relativePath
+    || relativePath.startsWith(`${change.relativePath}/`)
+    || (
+      change.previousRelativePath !== undefined
+      && relativePath.startsWith(`${change.previousRelativePath}/`)
+    )
+}
+
+export function useWorkspaceEditor({ initialPath, onDirtyChange, onSelectPath }) {
+  const [grant, setGrant] = useState(null)
+  const [entries, setEntries] = useState([])
+  const [selectedPath, setSelectedPath] = useState(null)
+  const [file, setFile] = useState(null)
+  const [conflict, setConflict] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState(null)
+  const [error, setError] = useState(null)
+  const fileRef = useRef(file)
+  const dirty = file !== null && file.content !== file.savedContent
+  const dirtyRef = useRef(dirty)
+  const dirtyChangeRef = useRef(onDirtyChange)
+  const selectPathRef = useRef(onSelectPath)
+  fileRef.current = file
+  dirtyRef.current = dirty
+  dirtyChangeRef.current = onDirtyChange
+  selectPathRef.current = onSelectPath
+
+  useEffect(() => {
+    dirtyChangeRef.current?.(dirty)
+  }, [dirty])
+
+  useEffect(() => {
+    const preventClose = (event) => {
+      if (!dirtyRef.current) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", preventClose)
+    return () => window.removeEventListener("beforeunload", preventClose)
+  }, [])
+
+  const refreshTree = useCallback(async () => {
+    const nextEntries = await workspaceService.tree()
+    setEntries(nextEntries)
+    return nextEntries
+  }, [])
+
+  const loadFile = useCallback(async (relativePath) => {
+    const loaded = await workspaceService.read(relativePath)
+    setFile({
+      relativePath: loaded.relativePath,
+      content: loaded.content,
+      savedContent: loaded.content,
+      revision: loaded.revision,
+    })
+    setSelectedPath(loaded.relativePath)
+    setConflict(false)
+    setError(null)
+    selectPathRef.current?.(loaded.relativePath)
+    return loaded
+  }, [])
+
+  const connect = useCallback(async () => {
+    if (
+      dirtyRef.current
+      && !window.confirm("저장하지 않은 변경사항이 있습니다. 작업공간을 변경할까요?")
+    ) {
+      return null
+    }
+    setPending(true)
+    setError(null)
+    try {
+      const selected = await workspaceService.pick()
+      if (selected === null) {
+        setMessage("폴더 선택을 취소했습니다.")
+        return null
+      }
+      setGrant(selected)
+      setFile(null)
+      setConflict(false)
+      const nextEntries = await refreshTree()
+      const preferred = nextEntries.find((entry) =>
+        entry.kind === "file"
+        && (
+          entry.relativePath === initialPath
+          || entry.name === "PostController.java"
+        )
+      ) ?? nextEntries.find((entry) => entry.kind === "file")
+      if (preferred !== undefined) await loadFile(preferred.relativePath)
+      setMessage(`${selected.name} 폴더를 연결했습니다.`)
+      return selected
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "작업공간을 열지 못했습니다.")
+      return null
+    } finally {
+      setPending(false)
+    }
+  }, [initialPath, loadFile, refreshTree])
+
+  useEffect(() => {
+    if (!workspaceService.isDesktop && grant === null) void connect()
+  }, [connect, grant])
+
+  useEffect(() => {
+    if (grant === null) return undefined
+    let active = true
+    let watchId = null
+    let unsubscribe = () => undefined
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const watch = await workspaceService.watch()
+          if (!active) {
+            await workspaceService.unwatch(watch.watchId)
+            return
+          }
+          watchId = watch.watchId
+          unsubscribe = workspaceService.onDidChange((event) => {
+            if (!active || event.watchId !== watchId) return
+            void (async () => {
+              try {
+                await refreshTree()
+                const openFile = fileRef.current
+                const relevantChange = event.changes.find((change) =>
+                  openFile !== null && touchesPath(change, openFile.relativePath))
+                if (
+                  openFile === null
+                  || relevantChange === undefined
+                ) {
+                  return
+                }
+                if (
+                  relevantChange.relativePath === openFile.relativePath
+                  && relevantChange.revision === openFile.revision
+                ) {
+                  return
+                }
+                if (dirtyRef.current) {
+                  setConflict(true)
+                  setMessage("파일이 외부에서 변경되었습니다. 편집 내용은 유지했습니다.")
+                  return
+                }
+                await loadFile(openFile.relativePath)
+                setMessage("외부 변경을 불러왔습니다.")
+              } catch (caught) {
+                setError(caught instanceof Error ? caught.message : "외부 변경을 반영하지 못했습니다.")
+              }
+            })()
+          })
+        } catch (caught) {
+          if (active) {
+            setError(caught instanceof Error ? caught.message : "파일 변경 감시를 시작하지 못했습니다.")
+          }
+        }
+      })()
+    }, 0)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      unsubscribe()
+      if (watchId !== null) void workspaceService.unwatch(watchId)
+    }
+  }, [grant, loadFile, refreshTree])
+
+  const selectEntry = useCallback(async (entry) => {
+    setSelectedPath(entry.relativePath)
+    if (entry.kind === "directory") return true
+    if (fileRef.current?.relativePath === entry.relativePath) return true
+    if (
+      dirtyRef.current
+      && !window.confirm("저장하지 않은 변경사항을 버리고 다른 파일을 열까요?")
+    ) {
+      setSelectedPath(fileRef.current?.relativePath ?? null)
+      return false
+    }
+    setPending(true)
+    try {
+      await loadFile(entry.relativePath)
+      return true
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "파일을 열지 못했습니다.")
+      return false
+    } finally {
+      setPending(false)
+    }
+  }, [loadFile])
+
+  const save = useCallback(async () => {
+    const current = fileRef.current
+    if (current === null || conflict) return false
+    setPending(true)
+    setError(null)
+    try {
+      const saved = await workspaceService.write(
+        current.relativePath,
+        current.content,
+        current.revision,
+      )
+      setFile((value) => value === null ? value : {
+        ...value,
+        savedContent: value.content,
+        revision: saved.revision,
+      })
+      setMessage("파일을 저장했습니다.")
+      return true
+    } catch (caught) {
+      if (caught instanceof Error && caught.code === "CONFLICT") setConflict(true)
+      setError(caught instanceof Error ? caught.message : "파일을 저장하지 못했습니다.")
+      return false
+    } finally {
+      setPending(false)
+    }
+  }, [conflict])
+
+  const reload = useCallback(async () => {
+    const current = fileRef.current
+    if (current === null) return false
+    if (
+      dirtyRef.current
+      && !window.confirm("현재 편집 내용을 버리고 디스크 내용을 다시 불러올까요?")
+    ) {
+      return false
+    }
+    await loadFile(current.relativePath)
+    setMessage("디스크 내용을 다시 불러왔습니다.")
+    return true
+  }, [loadFile])
+
+  const create = useCallback(async (kind, relativePath) => {
+    setPending(true)
+    setError(null)
+    try {
+      if (kind === "file") {
+        await workspaceService.createFile(relativePath)
+      } else {
+        await workspaceService.createDirectory(relativePath)
+      }
+      await refreshTree()
+      setSelectedPath(relativePath)
+      if (kind === "file") await loadFile(relativePath)
+      setMessage(kind === "file" ? "새 파일을 만들었습니다." : "새 폴더를 만들었습니다.")
+      return true
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "항목을 만들지 못했습니다.")
+      return false
+    } finally {
+      setPending(false)
+    }
+  }, [loadFile, refreshTree])
+
+  const rename = useCallback(async (entry, toRelativePath) => {
+    const current = fileRef.current
+    if (
+      dirtyRef.current
+      && current !== null
+      && (
+        current.relativePath === entry.relativePath
+        || current.relativePath.startsWith(`${entry.relativePath}/`)
+      )
+    ) {
+      setError("저장하지 않은 파일은 이름을 변경할 수 없습니다. 먼저 저장하거나 다시 불러오세요.")
+      return false
+    }
+    setPending(true)
+    setError(null)
+    try {
+      await workspaceService.rename(
+        entry.relativePath,
+        toRelativePath,
+        entry.revision,
+      )
+      await refreshTree()
+      setSelectedPath(toRelativePath)
+      if (
+        current !== null
+        && (
+          current.relativePath === entry.relativePath
+          || current.relativePath.startsWith(`${entry.relativePath}/`)
+        )
+      ) {
+        const nextPath = `${toRelativePath}${current.relativePath.slice(entry.relativePath.length)}`
+        await loadFile(nextPath)
+      }
+      setMessage("이름을 변경했습니다.")
+      return true
+    } catch (caught) {
+      const duplicateMessage = caught instanceof Error
+        && caught.code === "IO_ERROR"
+        && entry.kind === "directory"
+        ? `${entry.relativePath}와 ${toRelativePath}가 모두 남아 있습니다. 두 폴더를 확인해 정리하세요.`
+        : null
+      setError(duplicateMessage ?? (
+        caught instanceof Error ? caught.message : "이름을 변경하지 못했습니다."
+      ))
+      return false
+    } finally {
+      setPending(false)
+    }
+  }, [loadFile, refreshTree])
+
+  const trash = useCallback(async (entry) => {
+    const current = fileRef.current
+    if (
+      dirtyRef.current
+      && current !== null
+      && (
+        current.relativePath === entry.relativePath
+        || current.relativePath.startsWith(`${entry.relativePath}/`)
+      )
+    ) {
+      setError("저장하지 않은 파일은 휴지통으로 이동할 수 없습니다. 먼저 저장하거나 다시 불러오세요.")
+      return false
+    }
+    setPending(true)
+    setError(null)
+    try {
+      await workspaceService.trash(entry.relativePath, entry.revision)
+      await refreshTree()
+      if (
+        current !== null
+        && (
+          current.relativePath === entry.relativePath
+          || current.relativePath.startsWith(`${entry.relativePath}/`)
+        )
+      ) {
+        setFile(null)
+      }
+      setSelectedPath(null)
+      setMessage("항목을 운영체제 휴지통으로 이동했습니다.")
+      return true
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "휴지통으로 이동하지 못했습니다.")
+      return false
+    } finally {
+      setPending(false)
+    }
+  }, [refreshTree])
+
+  return {
+    grant,
+    entries,
+    selectedPath,
+    file,
+    dirty,
+    conflict,
+    pending,
+    message,
+    error,
+    connect,
+    selectEntry,
+    setContent: (content) => setFile((current) =>
+      current === null ? current : { ...current, content }),
+    save,
+    reload,
+    create,
+    rename,
+    trash,
+  }
+}

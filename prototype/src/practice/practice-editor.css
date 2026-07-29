@@ -19,6 +19,10 @@
   overflow: hidden;
 }
 
+.code-editor.has-conflict {
+  grid-template-rows: 38px 40px minmax(0, 1fr);
+}
+
 .editor-tabbar {
   display: flex;
   border-bottom: 1px solid var(--line);
@@ -38,6 +42,23 @@
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--type-caption);
+}
+
+.editor-tabbar .editor-save {
+  width: auto;
+  min-width: 78px;
+  margin-left: auto;
+  justify-content: center;
+  border-right: 0;
+  border-left: 1px solid var(--line);
+  color: var(--accent);
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.editor-tabbar .editor-save:disabled {
+  color: var(--tertiary);
+  cursor: not-allowed;
 }
 
 .editor-tabbar button.selected {
@@ -69,6 +90,70 @@
   background: var(--code-surface);
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
+}
+
+.code-editor > section,
+.code-editor > .monaco-editor,
+.code-editor > div:has(> .monaco-editor) {
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor-conflict {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--warning);
+  background: var(--warning-soft);
+  color: var(--ink);
+  font-size: var(--type-caption);
+}
+
+.editor-conflict span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-conflict button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.editor-loading {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
+.editor-empty > div:last-child {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  text-align: center;
+}
+
+.editor-empty strong {
+  color: var(--ink);
+  font-size: var(--type-ui);
+}
+
+.editor-empty span {
+  max-width: 360px;
+  font-size: var(--type-caption);
+  line-height: 1.5;
 }
 
 .editor-scroll pre {

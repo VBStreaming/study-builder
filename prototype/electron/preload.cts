@@ -4,6 +4,19 @@ const { contextBridge, ipcRenderer } = electron
 
 type Unsubscribe = () => void
 type Listener<T> = (event: T) => void
+type UnknownRecord = Readonly<Record<string, unknown>>
+type WorkspaceDidChange = {
+  readonly watchId: string
+  readonly sequence: number
+  readonly changes: readonly {
+    readonly kind: "created" | "changed" | "renamed" | "removed" | "unknown"
+    readonly relativePath: string
+    readonly previousRelativePath?: string
+    readonly revision?: number
+  }[]
+}
+
+let ownedWatchId: string | null = null
 
 function invoke(channel: string, input?: unknown): Promise<unknown> {
   return input === undefined
@@ -23,6 +36,148 @@ function subscribe<T>(channel: string, listener: Listener<T>): Unsubscribe {
   }
 }
 
+function isRecord(value: unknown): value is UnknownRecord {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function validIdentifier(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{1,64}$/u.test(value)
+}
+
+function validRelativePath(value: unknown): value is string {
+  return typeof value === "string"
+    && value.length >= 1
+    && value.length <= 1_024
+    && !value.includes("\0")
+    && !value.startsWith("/")
+    && !value.startsWith("\\\\")
+    && !/^[A-Za-z]:[\\/]/u.test(value)
+    && !value.split(/[\\/]/u).includes("..")
+}
+
+function parseWorkspaceDidChange(value: unknown): WorkspaceDidChange | null {
+  if (!isRecord(value) || Object.keys(value).some((key) =>
+    !["watchId", "sequence", "changes"].includes(key))) {
+    return null
+  }
+  if (
+    !validIdentifier(value["watchId"])
+    || typeof value["sequence"] !== "number"
+    || !Number.isSafeInteger(value["sequence"])
+    || value["sequence"] < 0
+    || !Array.isArray(value["changes"])
+    || value["changes"].length > 256
+  ) {
+    return null
+  }
+  const changes: WorkspaceDidChange["changes"][number][] = []
+  for (const item of value["changes"]) {
+    if (!isRecord(item)) return null
+    const keys = Object.keys(item)
+    if (
+      !Object.hasOwn(item, "kind")
+      || !Object.hasOwn(item, "relativePath")
+      || keys.some((key) =>
+        !["kind", "relativePath", "previousRelativePath", "revision"].includes(key))
+    ) {
+      return null
+    }
+    const kind = item["kind"]
+    if (
+      kind !== "created"
+      && kind !== "changed"
+      && kind !== "renamed"
+      && kind !== "removed"
+      && kind !== "unknown"
+    ) {
+      return null
+    }
+    if (!validRelativePath(item["relativePath"])) return null
+    const previousRelativePath = item["previousRelativePath"]
+    if (
+      Object.hasOwn(item, "previousRelativePath")
+      && !validRelativePath(previousRelativePath)
+    ) {
+      return null
+    }
+    const revision = item["revision"]
+    if (
+      Object.hasOwn(item, "revision")
+      && (
+        typeof revision !== "number"
+        || !Number.isSafeInteger(revision)
+        || revision < 0
+      )
+    ) {
+      return null
+    }
+    changes.push({
+      kind,
+      relativePath: item["relativePath"],
+      ...(typeof previousRelativePath === "string"
+        ? { previousRelativePath }
+        : {}),
+      ...(typeof revision === "number" ? { revision } : {}),
+    })
+  }
+  return {
+    watchId: value["watchId"],
+    sequence: value["sequence"],
+    changes,
+  }
+}
+
+function subscribeWorkspace(listener: Listener<WorkspaceDidChange>): Unsubscribe {
+  let lastSequence = -1
+  return subscribe<unknown>("sb:workspace:did-change", (payload) => {
+    const parsed = parseWorkspaceDidChange(payload)
+    if (
+      parsed === null
+      || parsed.watchId !== ownedWatchId
+      || parsed.sequence <= lastSequence
+    ) {
+      return
+    }
+    lastSequence = parsed.sequence
+    listener(parsed)
+  })
+}
+
+async function pickWorkspace(): Promise<unknown> {
+  const result = await invoke("sb:workspace:pick")
+  if (
+    isRecord(result)
+    && result["ok"] === true
+    && Object.hasOwn(result, "value")
+    && result["value"] !== null
+  ) {
+    ownedWatchId = null
+  }
+  return result
+}
+
+async function watchWorkspace(): Promise<unknown> {
+  const result = await invoke("sb:workspace:watch")
+  if (isRecord(result) && result["ok"] === true && isRecord(result["value"])) {
+    const watchId = result["value"]["watchId"]
+    if (validIdentifier(watchId)) ownedWatchId = watchId
+  }
+  return result
+}
+
+async function unwatchWorkspace(input: unknown): Promise<unknown> {
+  const result = await invoke("sb:workspace:unwatch", input)
+  if (
+    isRecord(result)
+    && result["ok"] === true
+    && isRecord(input)
+    && input["watchId"] === ownedWatchId
+  ) {
+    ownedWatchId = null
+  }
+  return result
+}
+
 const studyBuilder = {
   appState: {
     get: () => invoke("sb:app-state:get"),
@@ -38,11 +193,20 @@ const studyBuilder = {
       invoke("sb:wiki:save-practice-note", input),
   },
   workspace: {
-    pick: () => invoke("sb:workspace:pick"),
+    pick: pickWorkspace,
     tree: (input: unknown) => invoke("sb:workspace:tree", input),
+    createDirectory: (input: unknown) =>
+      invoke("sb:workspace:create-directory", input),
+    rename: (input: unknown) => invoke("sb:workspace:rename", input),
+    trash: (input: unknown) => invoke("sb:workspace:trash", input),
+    watch: watchWorkspace,
+    unwatch: unwatchWorkspace,
+    onDidChange: (listener: Listener<WorkspaceDidChange>) =>
+      subscribeWorkspace(listener),
   },
   file: {
     read: (input: unknown) => invoke("sb:file:read", input),
+    create: (input: unknown) => invoke("sb:file:create", input),
     write: (input: unknown) => invoke("sb:file:write", input),
   },
   terminal: {

@@ -401,6 +401,22 @@ export function validateFileRead(
   return path.ok ? success({ relativePath: path.value }) : path
 }
 
+export function validateFileCreate(
+  value: unknown,
+): Result<{ readonly relativePath: string; readonly content?: string }> {
+  const record = exactRecord(value, ["relativePath"], ["content"])
+  if (!record.ok) return record
+  const path = relativePath(record.value["relativePath"], false)
+  const content = Object.hasOwn(record.value, "content")
+    ? boundedBytes(record.value["content"], 0, 2 * 1_024 * 1_024)
+    : success(undefined)
+  if (!path.ok) return path
+  if (!content.ok) return content
+  return content.value === undefined
+    ? success({ relativePath: path.value })
+    : success({ relativePath: path.value, content: content.value })
+}
+
 export function validateFileWrite(
   value: unknown,
 ): Result<{
@@ -430,6 +446,72 @@ export function validateFileWrite(
     expectedRevision: expectedRevision.value,
     confirmed: true,
   })
+}
+
+export function validateWorkspaceCreateDirectory(
+  value: unknown,
+): Result<{ readonly relativePath: string }> {
+  return validateFileRead(value)
+}
+
+export function validateWorkspaceRename(
+  value: unknown,
+): Result<{
+  readonly fromRelativePath: string
+  readonly toRelativePath: string
+  readonly expectedRevision: number
+}> {
+  const record = exactRecord(value, [
+    "fromRelativePath",
+    "toRelativePath",
+    "expectedRevision",
+  ])
+  if (!record.ok) return record
+  const fromRelativePath = relativePath(record.value["fromRelativePath"], false)
+  const toRelativePath = relativePath(record.value["toRelativePath"], false)
+  const expectedRevision = revision(record.value["expectedRevision"])
+  if (!fromRelativePath.ok) return fromRelativePath
+  if (!toRelativePath.ok) return toRelativePath
+  if (!expectedRevision.ok) return expectedRevision
+  return success({
+    fromRelativePath: fromRelativePath.value,
+    toRelativePath: toRelativePath.value,
+    expectedRevision: expectedRevision.value,
+  })
+}
+
+export function validateWorkspaceTrash(
+  value: unknown,
+): Result<{
+  readonly relativePath: string
+  readonly expectedRevision: number
+  readonly confirmed: true
+}> {
+  const record = exactRecord(value, [
+    "relativePath",
+    "expectedRevision",
+    "confirmed",
+  ])
+  if (!record.ok) return record
+  const path = relativePath(record.value["relativePath"], false)
+  const expectedRevision = revision(record.value["expectedRevision"])
+  const confirmation = confirmed(record.value["confirmed"])
+  if (!path.ok) return path
+  if (!expectedRevision.ok || !confirmation.ok) return failure("INVALID_INPUT")
+  return success({
+    relativePath: path.value,
+    expectedRevision: expectedRevision.value,
+    confirmed: true,
+  })
+}
+
+export function validateWorkspaceUnwatch(
+  value: unknown,
+): Result<{ readonly watchId: string }> {
+  const record = exactRecord(value, ["watchId"])
+  if (!record.ok) return record
+  const watchId = identifier(record.value["watchId"])
+  return watchId.ok ? success({ watchId: watchId.value }) : watchId
 }
 
 export function validateTerminalApprove(
@@ -681,7 +763,12 @@ export const INPUT_VALIDATORS = {
   "wiki.savePracticeNote": validateWikiPracticeNote,
   "workspace.tree": validateWorkspaceTree,
   "file.read": validateFileRead,
+  "file.create": validateFileCreate,
   "file.write": validateFileWrite,
+  "workspace.createDirectory": validateWorkspaceCreateDirectory,
+  "workspace.rename": validateWorkspaceRename,
+  "workspace.trash": validateWorkspaceTrash,
+  "workspace.unwatch": validateWorkspaceUnwatch,
   "terminal.approve": validateTerminalApprove,
   "terminal.start": validateTerminalStart,
   "terminal.resize": validateTerminalResize,
