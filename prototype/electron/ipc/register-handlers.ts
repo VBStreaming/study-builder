@@ -1,0 +1,152 @@
+import {
+  failure,
+  toPublicFailure,
+  type IpcResult,
+} from "./errors.js"
+import { isTrustedIpcSender, type RendererTarget } from "./security.js"
+import { INPUT_VALIDATORS } from "./validate.js"
+
+export const INVOKE_CHANNELS = {
+  "appState.get": "sb:app-state:get",
+  "appState.update": "sb:app-state:update",
+  "wiki.list": "sb:wiki:list",
+  "wiki.get": "sb:wiki:get",
+  "wiki.create": "sb:wiki:create",
+  "wiki.update": "sb:wiki:update",
+  "wiki.remove": "sb:wiki:remove",
+  "wiki.savePracticeNote": "sb:wiki:save-practice-note",
+  "workspace.pick": "sb:workspace:pick",
+  "workspace.tree": "sb:workspace:tree",
+  "file.read": "sb:file:read",
+  "file.write": "sb:file:write",
+  "terminal.approve": "sb:terminal:approve",
+  "terminal.start": "sb:terminal:start",
+  "terminal.resize": "sb:terminal:resize",
+  "terminal.cancel": "sb:terminal:cancel",
+  "provider.list": "sb:provider:list",
+  "provider.save": "sb:provider:save",
+  "provider.test": "sb:provider:test",
+  "provider.cancelTest": "sb:provider:cancel-test",
+  "provider.setDefault": "sb:provider:set-default",
+  "provider.remove": "sb:provider:remove",
+  "provider.replaceKey": "sb:provider:replace-key",
+  "provider.clearKey": "sb:provider:clear-key",
+  "assistant.preview": "sb:assistant:preview",
+  "assistant.start": "sb:assistant:start",
+  "assistant.cancel": "sb:assistant:cancel",
+} as const
+
+export type InvokeMember = keyof typeof INVOKE_CHANNELS
+const INVOKE_MEMBERS = [
+  "appState.get",
+  "appState.update",
+  "wiki.list",
+  "wiki.get",
+  "wiki.create",
+  "wiki.update",
+  "wiki.remove",
+  "wiki.savePracticeNote",
+  "workspace.pick",
+  "workspace.tree",
+  "file.read",
+  "file.write",
+  "terminal.approve",
+  "terminal.start",
+  "terminal.resize",
+  "terminal.cancel",
+  "provider.list",
+  "provider.save",
+  "provider.test",
+  "provider.cancelTest",
+  "provider.setDefault",
+  "provider.remove",
+  "provider.replaceKey",
+  "provider.clearKey",
+  "assistant.preview",
+  "assistant.start",
+  "assistant.cancel",
+] as const satisfies readonly InvokeMember[]
+type InputValidator = (value: unknown) => IpcResult<unknown>
+export type ServiceHandler = (
+  input: unknown,
+  ownerId: number,
+) => Promise<IpcResult<unknown>>
+type IpcEventLike = Parameters<typeof isTrustedIpcSender>[0]
+type IpcRegistrar = {
+  readonly handle: (
+    channel: string,
+    handler: (event: IpcEventLike, input?: unknown) => Promise<IpcResult<unknown>>,
+  ) => void
+  readonly removeHandler: (channel: string) => void
+}
+
+const VALIDATORS: Readonly<Record<InvokeMember, InputValidator | null>> = {
+  "appState.get": null,
+  "appState.update": INPUT_VALIDATORS["appState.update"],
+  "wiki.list": INPUT_VALIDATORS["wiki.list"],
+  "wiki.get": INPUT_VALIDATORS["wiki.get"],
+  "wiki.create": INPUT_VALIDATORS["wiki.create"],
+  "wiki.update": INPUT_VALIDATORS["wiki.update"],
+  "wiki.remove": INPUT_VALIDATORS["wiki.remove"],
+  "wiki.savePracticeNote": INPUT_VALIDATORS["wiki.savePracticeNote"],
+  "workspace.pick": null,
+  "workspace.tree": INPUT_VALIDATORS["workspace.tree"],
+  "file.read": INPUT_VALIDATORS["file.read"],
+  "file.write": INPUT_VALIDATORS["file.write"],
+  "terminal.approve": INPUT_VALIDATORS["terminal.approve"],
+  "terminal.start": INPUT_VALIDATORS["terminal.start"],
+  "terminal.resize": INPUT_VALIDATORS["terminal.resize"],
+  "terminal.cancel": INPUT_VALIDATORS["terminal.cancel"],
+  "provider.list": null,
+  "provider.save": INPUT_VALIDATORS["provider.save"],
+  "provider.test": INPUT_VALIDATORS["provider.test"],
+  "provider.cancelTest": INPUT_VALIDATORS["provider.cancelTest"],
+  "provider.setDefault": INPUT_VALIDATORS["provider.setDefault"],
+  "provider.remove": INPUT_VALIDATORS["provider.remove"],
+  "provider.replaceKey": INPUT_VALIDATORS["provider.replaceKey"],
+  "provider.clearKey": INPUT_VALIDATORS["provider.clearKey"],
+  "assistant.preview": INPUT_VALIDATORS["assistant.preview"],
+  "assistant.start": INPUT_VALIDATORS["assistant.start"],
+  "assistant.cancel": INPUT_VALIDATORS["assistant.cancel"],
+}
+
+export function registerIpcHandlers(options: {
+  readonly ipcMain: IpcRegistrar
+  readonly ownerId: number
+  readonly target: RendererTarget
+  readonly services: Readonly<Record<InvokeMember, ServiceHandler>>
+}): () => void {
+  let active = true
+
+  for (const invokeMember of INVOKE_MEMBERS) {
+    const channel = INVOKE_CHANNELS[invokeMember]
+    options.ipcMain.handle(channel, async (event, input) => {
+      if (!isTrustedIpcSender(event, options.ownerId, options.target)) {
+        return failure("PERMISSION_DENIED")
+      }
+      const validator = VALIDATORS[invokeMember]
+      const parsed =
+        validator === null
+          ? input === undefined
+            ? { ok: true as const, value: undefined }
+            : failure("INVALID_INPUT")
+          : validator(input)
+      if (!parsed.ok) return parsed
+      try {
+        return await options.services[invokeMember](parsed.value, options.ownerId)
+      } catch (error) {
+        return error instanceof Error
+          ? toPublicFailure(error)
+          : failure("UNAVAILABLE")
+      }
+    })
+  }
+
+  return (): void => {
+    if (!active) return
+    active = false
+    for (const channel of Object.values(INVOKE_CHANNELS)) {
+      options.ipcMain.removeHandler(channel)
+    }
+  }
+}

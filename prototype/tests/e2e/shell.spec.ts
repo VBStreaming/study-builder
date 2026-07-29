@@ -1,0 +1,116 @@
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { _electron as electron, expect, test } from "@playwright/test"
+
+const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
+const mainPath = join(projectRoot, "dist/electron/main.mjs")
+
+test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
+  // Given: the built desktop application.
+  const app = await electron.launch({
+    args: [mainPath, `--user-data-dir=${testInfo.outputPath("user-data")}`],
+    cwd: projectRoot,
+  })
+
+  try {
+    // When: the real BrowserWindow finishes loading.
+    const page = await app.firstWindow()
+    await expect(
+      page.getByRole("heading", { name: "오늘 이어서 배울까요?" }),
+    ).toBeVisible()
+    const surface = await page.evaluate(() => {
+      const api: unknown = Object.getOwnPropertyDescriptor(
+        window,
+        "studyBuilder",
+      )?.value
+      const leaves = typeof api !== "object" || api === null
+        ? []
+        : Object.entries(api).flatMap(([group, methods]) =>
+            typeof methods === "object" && methods !== null
+              ? Object.keys(methods).map((method) => `${group}.${method}`)
+              : [],
+          )
+      const globalNames = Object.getOwnPropertyNames(window)
+      return {
+        process: globalNames.includes("process") ? "defined" : "undefined",
+        require: globalNames.includes("require") ? "defined" : "undefined",
+        electron: globalNames.includes("electron") ? "defined" : "undefined",
+        leaves: leaves.sort(),
+        assets: [...document.querySelectorAll("script[src], link[href]")].map(
+          (element) =>
+            element instanceof HTMLScriptElement ? element.src : element.getAttribute("href") ?? "",
+        ),
+      }
+    })
+
+    // Then: Node/Electron globals are absent and only 31 capabilities exist.
+    expect(surface).toEqual({
+      process: "undefined",
+      require: "undefined",
+      electron: "undefined",
+      assets: expect.arrayContaining([
+        expect.stringMatching(/^file:.*\/dist\/client\/assets\//),
+      ]),
+      leaves: [
+        "appState.get", "appState.update",
+        "assistant.cancel", "assistant.onChunk", "assistant.onEnd", "assistant.preview", "assistant.start",
+        "file.read", "file.write",
+        "provider.cancelTest", "provider.clearKey", "provider.list", "provider.remove", "provider.replaceKey", "provider.save", "provider.setDefault", "provider.test",
+        "terminal.approve", "terminal.cancel", "terminal.onData", "terminal.onExit", "terminal.resize", "terminal.start",
+        "wiki.create", "wiki.get", "wiki.list", "wiki.remove", "wiki.savePracticeNote", "wiki.update",
+        "workspace.pick", "workspace.tree",
+      ].sort(),
+    })
+    await page.screenshot({
+      path: join(projectRoot, ".omo/evidence/task-5/task-5-shell.png"),
+    })
+  } finally {
+    await app.close()
+  }
+})
+
+test("rejects untrusted sender and navigation", async ({}, testInfo) => {
+  // Given: the real packaged renderer and its only BrowserWindow.
+  const app = await electron.launch({
+    args: [mainPath, `--user-data-dir=${testInfo.outputPath("user-data")}`],
+    cwd: projectRoot,
+  })
+
+  try {
+    const page = await app.firstWindow()
+    await expect(
+      page.getByRole("heading", { name: "오늘 이어서 배울까요?" }),
+    ).toBeVisible()
+    const originalUrl = page.url()
+
+    // When: popup, top-level navigation, and a subframe capability access are attempted.
+    const result = await page.evaluate(() => {
+      const popup = window.open("https://example.com/")
+      const frame = document.createElement("iframe")
+      frame.src = "data:text/html,<title>untrusted</title>"
+      document.body.append(frame)
+      const subframeApi =
+        frame.contentWindow === null || !("studyBuilder" in frame.contentWindow)
+          ? "undefined"
+          : "defined"
+      frame.remove()
+      window.location.href = "https://example.com/"
+      return { popupWasNull: popup === null, subframeApi }
+    })
+
+    // Then: no new window or capability appears and navigation remains local.
+    await expect.poll(() => app.windows().length).toBe(1)
+    await expect.poll(() => page.url()).toBe(originalUrl)
+    await expect.poll(() =>
+      page.evaluate(() =>
+        document.body.innerText.includes("오늘 이어서 배울까요?"),
+      ),
+    ).toBe(true)
+    expect(result).toEqual({ popupWasNull: true, subframeApi: "undefined" })
+    await page.screenshot({
+      path: join(projectRoot, ".omo/evidence/task-5/task-5-shell-security.png"),
+    })
+  } finally {
+    await app.close()
+  }
+})
