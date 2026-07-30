@@ -137,8 +137,8 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
     visibleOrder.push("detected", "preparing", "learning-ready", "file-opened");
     await expect(
       page
-        .getByRole("region", { name: "코드 작업공간" })
-        .getByRole("button", { name: "PostController.java" }),
+        .getByRole("tablist", { name: "열린 파일" })
+        .getByRole("tab", { name: /PostController.java/u }),
     ).toBeVisible();
     await configureProvider(page, fake.baseUrl);
     const before = await page.evaluate(async () => {

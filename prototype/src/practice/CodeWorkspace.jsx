@@ -73,11 +73,186 @@ export function languageForPath(relativePath) {
   }[extension] ?? "plaintext"
 }
 
+function fileName(relativePath) {
+  return relativePath.split("/").at(-1) ?? relativePath
+}
+
+function EditorTabBar({
+  tabs,
+  activePath,
+  pending,
+  onSelect,
+  onClose,
+  onSave,
+}) {
+  const tabListRef = useRef(null)
+  const tabRefs = useRef(new Map())
+  const activeTab = tabs.find((tab) => tab.relativePath === activePath) ?? null
+  const activeDirty = activeTab !== null && activeTab.content !== activeTab.savedContent
+  const focusActiveAfterCloseRef = useRef(false)
+
+  useEffect(() => {
+    const activeElement = tabRefs.current.get(activePath)
+    activeElement?.scrollIntoView({
+      behavior: "auto",
+      block: "nearest",
+      inline: "nearest",
+    })
+    if (focusActiveAfterCloseRef.current) {
+      focusActiveAfterCloseRef.current = false
+      activeElement?.focus()
+    }
+  }, [activePath, tabs.length])
+
+  const selectAt = (index) => {
+    const next = tabs[index]
+    if (next === undefined) return
+    onSelect(next.relativePath)
+    tabRefs.current.get(next.relativePath)?.focus()
+  }
+
+  const requestClose = (relativePath) => {
+    if (pending) return
+    focusActiveAfterCloseRef.current = true
+    void Promise.resolve(onClose(relativePath)).then(
+      (closed) => {
+        if (!closed) focusActiveAfterCloseRef.current = false
+      },
+      () => {
+        focusActiveAfterCloseRef.current = false
+      },
+    )
+  }
+
+  const handleTabKeyDown = (event, index, relativePath) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault()
+      selectAt(index === 0 ? tabs.length - 1 : index - 1)
+      return
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault()
+      selectAt(index === tabs.length - 1 ? 0 : index + 1)
+      return
+    }
+    if (event.key === "Home") {
+      event.preventDefault()
+      selectAt(0)
+      return
+    }
+    if (event.key === "End") {
+      event.preventDefault()
+      selectAt(tabs.length - 1)
+      return
+    }
+    if (
+      event.key === "Delete"
+      || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "w")
+    ) {
+      event.preventDefault()
+      requestClose(relativePath)
+    }
+  }
+
+  const handleWheel = (event) => {
+    const list = tabListRef.current
+    if (
+      list === null
+      || list.scrollWidth <= list.clientWidth
+      || Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+    ) return
+    event.preventDefault()
+    list.scrollLeft += event.deltaY
+  }
+
+  return (
+    <div className="editor-tabbar">
+      <div
+        ref={tabListRef}
+        className="editor-tabs"
+        role="tablist"
+        aria-label="열린 파일"
+        onWheel={handleWheel}
+      >
+        {tabs.map((tab, index) => {
+          const selected = tab.relativePath === activePath
+          const dirty = tab.content !== tab.savedContent
+          const name = fileName(tab.relativePath)
+          const status = tab.conflict ? "충돌" : dirty ? "수정됨" : "저장됨"
+          return (
+            <div
+              key={tab.relativePath}
+              className={`editor-tab ${selected ? "selected" : ""}`}
+              role="presentation"
+            >
+              <button
+                ref={(element) => {
+                  if (element === null) tabRefs.current.delete(tab.relativePath)
+                  else tabRefs.current.set(tab.relativePath, element)
+                }}
+                type="button"
+                className="editor-tab-select"
+                role="tab"
+                aria-selected={selected}
+                aria-label={`${tab.relativePath}, ${status}`}
+                tabIndex={selected ? 0 : -1}
+                title={tab.relativePath}
+                onClick={() => onSelect(tab.relativePath)}
+                onKeyDown={(event) =>
+                  handleTabKeyDown(event, index, tab.relativePath)}
+              >
+                <FileCode2 size={14} aria-hidden="true" />
+                <span className="editor-tab-label">{name}</span>
+                {tab.conflict ? (
+                  <AlertTriangle
+                    className="editor-tab-conflict"
+                    size={13}
+                    aria-label="외부 변경 충돌"
+                  />
+                ) : dirty ? (
+                  <span className="editor-tab-dirty" aria-label="수정됨" />
+                ) : null}
+              </button>
+              <button
+                type="button"
+                className="editor-tab-close"
+                aria-label={`${tab.relativePath} 탭 닫기`}
+                title={`${tab.relativePath} 닫기`}
+                disabled={pending}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  requestClose(tab.relativePath)
+                }}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </div>
+          )
+        })}
+        {tabs.length === 0 ? (
+          <span className="editor-tabs-empty">열린 파일 없음</span>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        className="editor-save"
+        disabled={!activeDirty || activeTab?.conflict || pending}
+        onClick={onSave}
+      >
+        <Save size={14} /> 저장
+      </button>
+    </div>
+  )
+}
+
 function CodeEditor({
+  tabs,
+  activePath,
   file,
-  dirty,
   conflict,
   pending,
+  onSelectTab,
+  onCloseTab,
   onChange,
   onSave,
   onReload,
@@ -85,73 +260,63 @@ function CodeEditor({
   const saveRef = useRef(onSave)
   saveRef.current = onSave
 
-  if (!file) {
-    return (
-      <div className="code-editor editor-empty">
-        <div className="editor-tabbar" />
+  return (
+    <div className={`code-editor ${file === null ? "editor-empty" : ""} ${conflict ? "has-conflict" : ""}`}>
+      <EditorTabBar
+        tabs={tabs}
+        activePath={activePath}
+        pending={pending}
+        onSelect={onSelectTab}
+        onClose={onCloseTab}
+        onSave={onSave}
+      />
+      {file === null ? (
         <div>
           <FileCode2 size={22} />
           <strong>편집할 텍스트 파일을 선택하세요.</strong>
-          <span>바이너리, 비밀 파일, 2 MiB를 넘는 파일은 열지 않습니다.</span>
+          <span>파일을 열면 상단 탭에 누적되며, 탭을 전환해도 편집 내용이 유지됩니다.</span>
         </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className={`code-editor ${conflict ? "has-conflict" : ""}`}>
-      <div className="editor-tabbar">
-        <button type="button" className="selected" title={file.relativePath}>
-          <FileCode2 size={14} />
-          {file.relativePath.split("/").at(-1)}
-          {dirty ? <i aria-label="수정됨">M</i> : null}
-        </button>
-        <button
-          type="button"
-          className="editor-save"
-          disabled={!dirty || conflict || pending}
-          onClick={onSave}
-        >
-          <Save size={14} /> 저장
-        </button>
-      </div>
-      {conflict ? (
-        <div className="editor-conflict" role="alert">
-          <AlertTriangle size={14} />
-          <span>외부 변경과 충돌했습니다. 편집 내용은 유지되며 저장은 잠겼습니다.</span>
-          <button type="button" onClick={onReload}>
-            <RefreshCcw size={13} /> 다시 불러오기
-          </button>
-        </div>
-      ) : null}
-      <Editor
-        path={file.relativePath}
-        value={file.content}
-        language={languageForPath(file.relativePath)}
-        theme="vs"
-        loading={<span className="editor-loading">편집기를 불러오는 중…</span>}
-        onChange={(value) => onChange(value ?? "")}
-        onMount={(editor, monaco) => {
-          editor.addCommand(
-            monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
-            () => saveRef.current(),
-          )
-        }}
-        options={{
-          ariaLabel: `${file.relativePath} 코드 편집기`,
-          accessibilitySupport: "on",
-          automaticLayout: true,
-          fontFamily: "var(--font-mono)",
-          fontSize: 13,
-          lineHeight: 22,
-          minimap: { enabled: false },
-          padding: { top: 18 },
-          renderWhitespace: "selection",
-          scrollBeyondLastLine: false,
-          tabSize: 2,
-          wordWrap: "off",
-        }}
-      />
+      ) : (
+        <>
+          {conflict ? (
+            <div className="editor-conflict" role="alert">
+              <AlertTriangle size={14} />
+              <span>외부 변경과 충돌했습니다. 편집 내용은 유지되며 저장은 잠겼습니다.</span>
+              <button type="button" onClick={onReload}>
+                <RefreshCcw size={13} /> 다시 불러오기
+              </button>
+            </div>
+          ) : null}
+          <Editor
+            path={file.relativePath}
+            value={file.content}
+            language={languageForPath(file.relativePath)}
+            theme="vs"
+            loading={<span className="editor-loading">편집기를 불러오는 중…</span>}
+            onChange={(value) => onChange(value ?? "")}
+            onMount={(editor, monaco) => {
+              editor.addCommand(
+                monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
+                () => saveRef.current(),
+              )
+            }}
+            options={{
+              ariaLabel: `${file.relativePath} 코드 편집기`,
+              accessibilitySupport: "on",
+              automaticLayout: true,
+              fontFamily: "var(--font-mono)",
+              fontSize: 13,
+              lineHeight: 22,
+              minimap: { enabled: false },
+              padding: { top: 18 },
+              renderWhitespace: "selection",
+              scrollBeyondLastLine: false,
+              tabSize: 2,
+              wordWrap: "off",
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }
@@ -268,10 +433,13 @@ function TerminalContent({
 }
 
 export function CodeWorkspace({
+  tabs,
+  activePath,
   file,
-  dirty,
   conflict,
   pending,
+  onSelectTab,
+  onCloseTab,
   onFileChange,
   onSaveFile,
   onReloadFile,
@@ -294,10 +462,13 @@ export function CodeWorkspace({
       aria-label="코드 작업공간"
     >
       <CodeEditor
+        tabs={tabs}
+        activePath={activePath}
         file={file}
-        dirty={dirty}
         conflict={conflict}
         pending={pending}
+        onSelectTab={onSelectTab}
+        onCloseTab={onCloseTab}
         onChange={onFileChange}
         onSave={onSaveFile}
         onReload={onReloadFile}

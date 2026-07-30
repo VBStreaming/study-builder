@@ -83,8 +83,8 @@ test("cancels an active response when the selected workspace file changes", asyn
     ).toBeVisible()
     await expect(
       running.page
-        .getByRole("region", { name: "코드 작업공간" })
-        .getByRole("button", { name: "main.ts" }),
+        .getByRole("tablist", { name: "열린 파일" })
+        .getByRole("tab", { name: /main.ts/u }),
     ).toBeVisible()
     await startStreaming(running.page)
     await expect.poll(() => running.fake.receipts.length).toBe(1)

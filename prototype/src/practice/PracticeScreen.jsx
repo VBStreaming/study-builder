@@ -214,7 +214,7 @@ export function PracticeScreen({
   };
 
   const saveEditor = async () => {
-    if (await workspace.save()) onLearningEvent({ type: "SAVE_EDITOR" });
+    await workspace.save();
   };
 
   const showSavePreview = () => {
@@ -286,7 +286,7 @@ export function PracticeScreen({
             grant={workspace.grant}
             entries={workspace.entries}
             selectedPath={workspace.selectedPath}
-            dirtyPath={workspace.dirty ? workspace.file?.relativePath : null}
+            dirtyPaths={workspace.dirtyPaths}
             pending={workspace.pending}
             onConnect={() => {
               void (async () => {
@@ -309,10 +309,13 @@ export function PracticeScreen({
             onResize={layout.setFileTreeWidth}
           />
           <CodeWorkspace
+            tabs={workspace.openFiles}
+            activePath={workspace.activePath}
             file={workspace.file}
-            dirty={workspace.dirty}
             conflict={workspace.conflict}
             pending={workspace.pending}
+            onSelectTab={workspace.selectOpenFile}
+            onCloseTab={workspace.closeFile}
             onFileChange={workspace.setContent}
             onSaveFile={() => void saveEditor()}
             onReloadFile={() => void workspace.reload()}
