@@ -237,6 +237,9 @@ export function PracticeScreen({
     <div
       className={`practice-shell focus-${learningState.focus} ${agent.open ? "agent-open" : ""}`}
       data-testid="practice-screen"
+      data-environment-state={learningState.environment}
+      data-run-state={learningState.run}
+      data-agent-state={learningState.agent}
       style={layout.style}
     >
       <PracticeHeader
@@ -249,19 +252,6 @@ export function PracticeScreen({
         onOpenWiki={onOpenWiki}
         onResetLayout={layout.reset}
       />
-      <div
-        className="learning-state-strip"
-        data-testid="learning-state-strip"
-        data-environment-state={learningState.environment}
-        data-run-state={learningState.run}
-        data-agent-state={learningState.agent}
-        aria-hidden="true"
-      >
-        <span>environment · {learningState.environment}</span>
-        <span>run · {learningState.run}</span>
-        <span>agent · {learningState.agent}</span>
-        <span>focus · {learningState.focus}</span>
-      </div>
       <div className="practice-body">
         <PracticeNavigation />
         <ResizeHandle

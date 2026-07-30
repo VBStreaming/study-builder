@@ -710,21 +710,13 @@ export function ContextPanel({
               type="button"
               className="submit-question"
               onClick={onSubmit}
-              disabled={!question.trim() || phase === "loading"}
+              disabled={!question.trim()}
             >
-              {phase === "loading" ? "답변 중…" : "질문하기"}
+              예시 답변 보기
               <ArrowRight size={15} />
             </button>
           </div>
         </section>
-        {phase === "loading" && (
-          <div className="answer-loading" role="status">
-            <span />
-            <span />
-            <span />
-            선택 문장과 현재 단원을 함께 살펴보고 있습니다.
-          </div>
-        )}
         {phase === "answer" && (
           <>
             <div className="user-question">
@@ -1393,9 +1385,10 @@ export function App() {
 
   const submitQuestion = () => {
     if (!question.trim()) return;
-    setPhase("loading");
+    // The legacy wiki keeps a static reference answer for visual review. It must
+    // not imitate a live provider request or synthetic runtime delay.
     setThreadCreated(true);
-    window.setTimeout(() => setPhase("answer"), 720);
+    setPhase("answer");
   };
 
   const reopenThread = () => {

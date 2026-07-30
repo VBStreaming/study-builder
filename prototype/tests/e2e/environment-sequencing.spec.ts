@@ -33,7 +33,7 @@ async function openLearning(page: Page) {
 
 async function installEnvironmentObserver(page: Page) {
   await page.evaluate(() => {
-    const strip = document.querySelector("[data-testid='learning-state-strip']");
+    const strip = document.querySelector("[data-testid='practice-screen']");
     const button = document.querySelector("button[aria-label='새 파일']");
     if (!(strip instanceof HTMLElement) || !(button instanceof HTMLButtonElement)) {
       throw new Error("Environment state surface was not rendered");
@@ -81,7 +81,7 @@ async function installEnvironmentObserver(page: Page) {
 }
 
 async function readEnvironmentHistory(page: Page) {
-  const strip = page.getByTestId("learning-state-strip");
+  const strip = page.getByTestId("practice-screen");
   await expect(strip).toHaveAttribute("data-workspace-cycle-done", "true");
   await expect(strip).toHaveAttribute("data-environment-cycle-done", "true");
   return strip.getAttribute("data-environment-history");

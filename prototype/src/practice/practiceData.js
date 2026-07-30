@@ -6,40 +6,6 @@ export const practiceSteps = [
   { id: 5, title: "학습서에 기록", status: "upcoming" },
 ];
 
-export const fileTree = [
-  { id: "build", label: "build.gradle", depth: 0, kind: "file" },
-  { id: "src", label: "src", depth: 0, kind: "folder" },
-  { id: "main", label: "main / java / study", depth: 1, kind: "folder" },
-  { id: "controller", label: "PostController.java", depth: 2, kind: "java" },
-  { id: "service", label: "PostService.java", depth: 3, kind: "java" },
-  { id: "request", label: "PostCreateRequest.java", depth: 2, kind: "java" },
-  { id: "test", label: "test / java / study", depth: 1, kind: "folder" },
-  { id: "test-file", label: "PostControllerTest.java", depth: 2, kind: "java" },
-  { id: "readme", label: "README.md", depth: 0, kind: "file" },
-];
-
-export const codeBefore = [
-  "@RestController",
-  '@RequestMapping("/api")',
-  "public class PostController {",
-  "",
-  '    @PostMapping("/post")',
-  "    public ResponseEntity<PostResponse> create(",
-  "        @RequestBody PostCreateRequest request",
-  "    ) {",
-  "        return ResponseEntity",
-  "            .status(HttpStatus.CREATED)",
-  "            .body(postService.create(request));",
-  "    }",
-  "}",
-];
-
-export const codeAfter = codeBefore.map((line) =>
-  line.includes('@PostMapping("/post")')
-    ? '    @PostMapping("/posts")'
-    : line,
-);
-
 export const command = {
   commandId: "post-controller-test",
   display: "./gradlew test --tests PostControllerTest",

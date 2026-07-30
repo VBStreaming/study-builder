@@ -339,7 +339,7 @@ async function openPractice(page: Page): Promise<void> {
   await page.getByRole("button", { name: "학습 모드 열기" }).click()
   await expect(page.getByTestId("practice-screen")).toBeVisible()
   await page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
-  await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+  await expect(page.getByTestId("practice-screen")).toHaveAttribute(
     "data-environment-state",
     "ready",
   )
@@ -553,7 +553,7 @@ test("enforces compact file tree keyboard and status rules", async ({}, testInfo
 
     await page.getByRole("button", { name: "테스트 실행" }).last().click()
     await page.getByRole("button", { name: "실행", exact: true }).click()
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute("data-run-state", "running")
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute("data-run-state", "running")
     const reducedMotion = await page.evaluate(() => ({
       matches: matchMedia("(prefers-reduced-motion: reduce)").matches,
       animationName: getComputedStyle(document.querySelector(".terminal-loader") as Element).animationName,

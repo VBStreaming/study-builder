@@ -72,7 +72,7 @@ async function observeState(
   return page.evaluate(
     ({ attributeName, terminalValue }) =>
       new Promise<string[]>((resolveHistory) => {
-        const strip = document.querySelector("[data-testid='learning-state-strip']");
+        const strip = document.querySelector("[data-testid='practice-screen']");
         if (!(strip instanceof HTMLElement)) {
           resolveHistory([]);
           return;
@@ -148,7 +148,7 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
     const diskBeforeApply = await diskHash(workspace);
 
     await page.getByRole("button", { name: "테스트 실행" }).last().click();
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-run-state",
       "awaitingApproval",
     );
@@ -162,7 +162,7 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
     ]);
     visibleOrder.push("running", "failed-agent-closed");
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-agent-state",
       "closed",
     );
@@ -173,7 +173,7 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
     expect(await hintHistory).toEqual(["summary", "hint"]);
     visibleOrder.push("agent-hint");
     await page.getByRole("button", { name: /수정안 검토/ }).click();
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-agent-state",
       "diffReview",
     );
@@ -313,13 +313,13 @@ test("blocks skipped approvals and preserves dirty state", async ({}, testInfo) 
     await writeFile(join(workspace, ".hold-run"), "");
     await page.getByRole("button", { name: "테스트 실행" }).last().click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-run-state",
       "running",
     );
     page.once("dialog", (dialog) => dialog.dismiss());
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-run-state",
       "running",
     );
@@ -331,7 +331,7 @@ test("blocks skipped approvals and preserves dirty state", async ({}, testInfo) 
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
     await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-agent-state",
       "summary",
     );

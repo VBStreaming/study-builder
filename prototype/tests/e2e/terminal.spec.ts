@@ -110,7 +110,7 @@ test("blocks mismatched approval and cancels active PTY", async ({}, testInfo) =
     await page.getByRole("button", { name: "중지" }).click()
 
     // Then: cancellation returns to idle and no active session accepts the old session.
-    await expect(page.getByTestId("learning-state-strip")).toHaveAttribute(
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-run-state",
       "idle",
     )
