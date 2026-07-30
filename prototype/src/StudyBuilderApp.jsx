@@ -367,8 +367,8 @@ export function StudyBuilderApp() {
     return removed;
   };
 
-  const savePracticeNote = async () => {
-    const saved = await builder.savePracticeNote();
+  const savePracticeNote = async (note, runSummary) => {
+    const saved = await builder.savePracticeNote(note, runSummary);
     if (saved) {
       replaceTabSession(
         openAppTab(

@@ -15,7 +15,7 @@ import { useCommittedEnvironmentTransition } from "../hooks/useCommittedEnvironm
 import { usePracticeLayout } from "../hooks/usePracticeLayout.js";
 import { useSavePreview } from "../hooks/useSavePreview.js";
 import { useWorkspaceActions } from "../hooks/useWorkspaceActions.js";
-import { command } from "./practiceData.js";
+import { command, practiceNoteForRun } from "./practiceData.js";
 import { appendTerminalTail, terminalService } from "../services/terminal-service.js";
 import { environmentService } from "../services/environment-service.js";
 
@@ -89,7 +89,9 @@ export function PracticeScreen({
     onPositionChange,
   });
   const workspaceActions = useWorkspaceActions(workspace);
-  const savePreview = useSavePreview(onSavedToWiki);
+  const runSummary = terminalSummary || position.run?.summary || "";
+  const practiceNote = practiceNoteForRun(runSummary);
+  const savePreview = useSavePreview(() => onSavedToWiki(practiceNote, runSummary));
 
   useEffect(() => {
     const stopData = terminalService.onData((event) => {
@@ -362,6 +364,9 @@ export function PracticeScreen({
         {!agent.open ? (
           <>
             <LearningGuide
+              currentStep={position.step}
+              file={workspace.file}
+              templateName={environmentReport?.template?.displayName}
               onOpenFile={() => {
                 const controller = workspace.entries.find(
                   (entry) => entry.name === "PostController.java",
@@ -456,6 +461,7 @@ export function PracticeScreen({
       </div>
       {savePreview.open ? (
         <SaveToWikiPreview
+          note={practiceNote}
           onCancel={cancelSavePreview}
           pending={savePreview.pending}
           error={savePreview.error}

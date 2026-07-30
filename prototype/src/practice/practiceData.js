@@ -13,5 +13,9 @@ export const command = {
   args: ["test", "--tests", "*PostControllerTest"],
 };
 
-export const savedNoteText =
-  "Spring은 HTTP Method와 요청 경로를 함께 사용해 Controller 메서드를 찾는다. 테스트는 POST /posts로 요청했지만 Controller가 /post로 선언되어 있어 매핑되지 않았고 404가 발생했다. 경로를 /posts로 맞춘 뒤 테스트가 통과했다.";
+export function practiceNoteForRun(runSummary) {
+  const summary = runSummary.trim();
+  return summary
+    ? `실습에서 실행한 테스트 결과:\n\n${summary}`
+    : "실습에서 실행한 테스트 결과를 기록하지 못했습니다.";
+}

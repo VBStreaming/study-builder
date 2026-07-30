@@ -205,14 +205,15 @@ export function useStudyBuilderState() {
     }
   }, [fail, model.document, model.revision, model.state]);
 
-  const savePracticeNote = useCallback(async () => {
+  const savePracticeNote = useCallback(async (note, runSummary) => {
     setModel((current) => ({ ...current, operation: "pending", error: null }));
     try {
       const saved = await appService.savePracticeNote(
         model.document.id,
         model.revision,
         "spring-controller-mapping",
-        "PostControllerTest passed",
+        note,
+        runSummary,
       );
       const position = await appService.updateState(saved.revision, {
         screen: "spring-wiki",

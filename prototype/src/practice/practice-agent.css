@@ -305,6 +305,7 @@
   margin: var(--space-3) 0;
   font-size: var(--type-ui);
   line-height: 1.7;
+  white-space: pre-wrap;
 }
 
 .wiki-note-preview small {

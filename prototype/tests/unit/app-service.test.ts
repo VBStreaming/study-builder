@@ -60,6 +60,7 @@ describe("browser app service fallback", () => {
       "spring-controller",
       current.revision,
       "spring-controller-mapping",
+      "경로를 고친 뒤 테스트가 통과했다.",
       "PostControllerTest passed",
     );
 
@@ -71,6 +72,7 @@ describe("browser app service fallback", () => {
         "spring-controller",
         current.revision,
         "spring-controller-mapping",
+        "경로를 고친 뒤 테스트가 통과했다.",
         "PostControllerTest passed",
       ),
     ).rejects.toMatchObject({ code: "CONFLICT" });

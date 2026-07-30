@@ -4,10 +4,9 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { savedNoteText } from "./practiceData.js";
 import { ActionButton, IconAction } from "../ui/UiPrimitives.jsx";
 
-export function SaveToWikiPreview({ onCancel, onSave, pending, error }) {
+export function SaveToWikiPreview({ note, onCancel, onSave, pending, error }) {
   const dialogRef = useRef(null);
 
   useEffect(() => {
@@ -44,7 +43,7 @@ export function SaveToWikiPreview({ onCancel, onSave, pending, error }) {
         </div>
         <div className="wiki-note-preview">
           <span>실습에서 확인한 내용</span>
-          <p>{savedNoteText}</p>
+          <p>{note}</p>
           <small>
             실행한 테스트, 오류, 사용자 승인 변경 내용이 수정 기록에 함께
             남습니다.

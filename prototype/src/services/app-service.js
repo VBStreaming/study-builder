@@ -1,5 +1,3 @@
-import { savedNoteText } from "../practice/practiceData.js";
-
 export class AppServiceError extends Error {
   constructor(error) {
     super(error.message);
@@ -258,13 +256,13 @@ export const appService = {
     api.wiki
       .remove({ documentId, expectedRevision, confirmed: true })
       .then(unwrap),
-  savePracticeNote: (documentId, expectedRevision, anchorId, runSummary) =>
+  savePracticeNote: (documentId, expectedRevision, anchorId, note, runSummary) =>
     api.wiki
       .savePracticeNote({
         documentId,
         expectedRevision,
         anchorId,
-        note: savedNoteText,
+        note,
         runSummary,
       })
       .then(unwrap),
