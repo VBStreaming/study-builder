@@ -11,6 +11,7 @@ import type { NativeDirectoryPicker } from "./workspace/workspace-picker.js"
 
 class InjectedStorageFailure extends Error {}
 class InjectedWorkspaceRenameFailure extends Error {}
+class InjectedWorkspacePickerFailure extends Error {}
 
 export function storageFailureInjection(): {
   readonly beforeRename?: () => Promise<void>
@@ -39,7 +40,17 @@ export function providerEncryption(): Encryption {
   return safeStorage
 }
 
-export function workspacePicker(window: BrowserWindow): NativeDirectoryPicker {
+export function workspacePicker(window: BrowserWindow | undefined): NativeDirectoryPicker {
+  if (process.env["NODE_ENV"] === "test") {
+    switch (process.env["STUDY_BUILDER_TEST_PICKER_RESULT"]) {
+      case "cancelled":
+        return async () => ({ canceled: true, filePaths: [] })
+      case "denied":
+        return async () => {
+          throw new InjectedWorkspacePickerFailure()
+        }
+    }
+  }
   const injectedRoot = process.env["STUDY_BUILDER_TEST_WORKSPACE"]
   if (
     process.env["NODE_ENV"] === "test"
@@ -48,9 +59,9 @@ export function workspacePicker(window: BrowserWindow): NativeDirectoryPicker {
   ) {
     return async () => ({ canceled: false, filePaths: [injectedRoot] })
   }
-  return (options) => dialog.showOpenDialog(window, {
-    properties: [...options.properties],
-  })
+  return (options) => window === undefined
+    ? dialog.showOpenDialog({ properties: [...options.properties] })
+    : dialog.showOpenDialog(window, { properties: [...options.properties] })
 }
 
 export function workspaceTrashItem(): (target: string) => Promise<void> {
