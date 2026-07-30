@@ -260,6 +260,24 @@ export class AppRepository {
             : patch.screen === "legacy" || patch.screen === "spring-wiki"
               ? "wiki"
               : current.navigation.mode);
+      const completionId = `practice-step-${practiceStep}`;
+      const recentLearning =
+        patch.run?.status === "passed" && bookId === "spring"
+          ? [
+              {
+                id: completionId,
+                bookId,
+                title:
+                  current.wikiDocuments.find((document) => document.id === pageId)
+                    ?.title ?? `실습 ${practiceStep}단계`,
+                occurredAt: patch.run.finishedAt,
+              },
+              ...current.recentLearning.filter((entry) => entry.id !== completionId),
+            ]
+          : current.recentLearning;
+      const completedCount = recentLearning.filter((entry) =>
+        /^practice-step-[1-7]$/u.test(entry.id),
+      ).length;
       return {
         ...current,
         books: current.books.map((book) =>
@@ -267,15 +285,11 @@ export class AppRepository {
             ? {
                 ...book,
                 currentPageId: pageId,
-                progress:
-                  patch.step === undefined
-                    ? book.progress
-                    : Math.round(
-                        ((Math.min(7, Math.max(1, practiceStep)) - 1) / 6) * 100,
-                      ),
+                progress: Math.round((completedCount / 7) * 100),
               }
             : book,
         ),
+        recentLearning,
         navigation: {
           currentBookId: bookId,
           currentPageId: pageId,

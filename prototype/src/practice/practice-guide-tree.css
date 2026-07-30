@@ -32,7 +32,10 @@
 }
 
 .guide-label,
+.guide-outline > div > span,
+.guide-concepts > span,
 .task-box > span,
+.guide-check > span,
 .guide-action-group > span,
 .guide-command > span {
   color: var(--muted);
@@ -51,6 +54,72 @@
   margin: var(--space-2) 0 0;
 }
 
+.guide-outline {
+  margin-top: var(--space-6);
+}
+
+.guide-outline > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.guide-outline > div > span {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.guide-outline > div > small {
+  color: var(--tertiary);
+  font-size: 10px;
+  text-align: right;
+}
+
+.guide-outline ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide-outline li {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.guide-outline li > span {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-outline li strong,
+.guide-outline li small {
+  display: block;
+}
+
+.guide-outline li strong {
+  color: var(--ink);
+  font-size: var(--type-caption);
+}
+
+.guide-outline li small {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--tertiary);
+  font-size: 10px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .guide-divider {
   height: 1px;
   margin: var(--space-8) 0;
@@ -63,7 +132,9 @@
   letter-spacing: -0.025em;
 }
 
-.task-box {
+.guide-concepts,
+.task-box,
+.guide-check {
   margin-top: var(--space-6);
   padding: var(--space-4);
   border: 1px solid var(--line);
@@ -71,7 +142,18 @@
   background: var(--soft);
 }
 
-.task-box ul {
+.guide-concepts {
+  background: var(--paper);
+}
+
+.guide-check {
+  border-color: var(--success-line);
+  background: var(--success-soft);
+}
+
+.guide-concepts ul,
+.task-box ul,
+.guide-check ul {
   margin: var(--space-3) 0 0;
   padding-left: var(--space-5);
   color: var(--ink);

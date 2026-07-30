@@ -3,18 +3,25 @@ import {
   FileCode2,
   Play,
 } from "lucide-react";
-import { command, practiceStep, practiceSteps } from "./practiceData.js";
+import {
+  command,
+  practiceOutline,
+  practiceStep,
+  practiceSteps,
+} from "./practiceData.js";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
 
 export function LearningGuide({
   currentStep,
   file,
+  relatedFileExists,
   templateName,
   onOpenFile,
   onOpenGuide,
   onRunTest,
 }) {
   const current = practiceStep(currentStep);
+  const outline = practiceOutline(current);
   const fileName = file?.relativePath.split("/").at(-1) ?? current.file.split("/").at(-1);
 
   return (
@@ -26,18 +33,43 @@ export function LearningGuide({
         <p className="guide-objective">
           {current.objective}
         </p>
+        <section className="guide-outline" aria-labelledby="practice-outline-title">
+          <div>
+            <span id="practice-outline-title">이번 챕터 목차</span>
+            <small>각 항목의 전체 강의 내용은 위키에서 이어집니다.</small>
+          </div>
+          <ol>
+            {outline.map((item, index) => (
+              <li key={item.label}>
+                <span>{String(index + 1).padStart(2, "0")}</span>
+                <div>
+                  <strong>{item.label}</strong>
+                  <small>{item.title}</small>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
         <div className="guide-divider" />
         <span className="guide-current">현재 단계 · {currentStep} / {practiceSteps.length}</span>
         <h2>{current.heading}</h2>
-        <p>{fileName}에서 이번 챕터의 요청 흐름을 확인합니다.</p>
+        <p>{fileName}을 시작점으로 이번 챕터의 요청 흐름을 직접 구현하고 확인합니다.</p>
+        <div className="guide-concepts">
+          <span>먼저 이해할 개념</span>
+          <ul>{current.concepts.map((item) => <li key={item}>{item}</li>)}</ul>
+        </div>
         <div className="task-box">
-          <span>수행할 작업</span>
+          <span>직접 구현하고 확인할 작업</span>
           <ul>{current.task.map((item) => <li key={item}>{item}</li>)}</ul>
+        </div>
+        <div className="guide-check">
+          <span>학습 확인</span>
+          <ul>{current.check.map((item) => <li key={item}>{item}</li>)}</ul>
         </div>
         <div className="guide-action-group">
           <span>관련 파일</span>
           <ActionButton tone="ghost" icon={FileCode2} onClick={() => onOpenFile(current.file)}>
-            {fileName} 열기
+            {fileName} {relatedFileExists ? "열기" : "직접 만들기"}
           </ActionButton>
         </div>
         <div className="guide-command">

@@ -16,7 +16,12 @@ import { useCommittedEnvironmentTransition } from "../hooks/useCommittedEnvironm
 import { usePracticeLayout } from "../hooks/usePracticeLayout.js";
 import { useSavePreview } from "../hooks/useSavePreview.js";
 import { useWorkspaceActions } from "../hooks/useWorkspaceActions.js";
-import { command, practiceNoteForRun, practiceStep } from "./practiceData.js";
+import {
+  command,
+  completedPracticeSteps,
+  practiceNoteForRun,
+  practiceStep,
+} from "./practiceData.js";
 import { appendTerminalTail, terminalService } from "../services/terminal-service.js";
 import { environmentService } from "../services/environment-service.js";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
@@ -66,6 +71,7 @@ export function PracticeScreen({
   );
   const workspace = useWorkspaceEditor({
     initialPath: position.file,
+    restorePrevious: position.workspace !== null,
     onDirtyChange: (dirty) =>
       onLearningEvent({ type: dirty ? "EDIT_BUFFER" : "SAVE_EDITOR" }),
     onSelectPath: (file) => {
@@ -85,6 +91,12 @@ export function PracticeScreen({
     onEnvironmentChange: changeEnvironment,
   });
   const currentChapter = practiceStep(position.step);
+  const completedSteps = completedPracticeSteps(position.library?.recentLearning);
+  const relatedFile = workspace.entries.find(
+    (entry) =>
+      entry.kind === "file"
+      && entry.relativePath === currentChapter.file,
+  );
   const agent = useAssistantSession({
     file: workspace.file,
     setContent: workspace.setContent,
@@ -170,12 +182,36 @@ export function PracticeScreen({
 
   const selectWorkspace = async () => {
     if (!(await onBeforeWorkspaceChange())) return null;
-    const selected = await workspace.connect(true);
-    if (selected === null) return null;
-    const report = await inspectEnvironment();
-    if (report?.canInitializeTemplate) setEnvironmentOpen(true);
-    return selected;
+    return workspace.connect(true);
   };
+
+  useEffect(() => {
+    if (workspace.grant === null) {
+      setEnvironmentReport(null);
+      return undefined;
+    }
+    let active = true;
+    setEnvironmentPending(true);
+    setEnvironmentError(null);
+    void environmentService.inspect()
+      .then((report) => {
+        if (!active) return;
+        setEnvironmentReport(report);
+        if (report.canInitializeTemplate) setEnvironmentOpen(true);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setEnvironmentError(
+          error instanceof Error ? error.message : "환경을 점검하지 못했습니다.",
+        );
+      })
+      .finally(() => {
+        if (active) setEnvironmentPending(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [workspace.grant?.id]);
 
   const openPracticeGuide = async () => {
     const guidePath = environmentReport?.template?.guideFile ?? "docs/LEARNING.md";
@@ -195,15 +231,15 @@ export function PracticeScreen({
     setEnvironmentPending(true);
     setEnvironmentError(null);
     try {
-      await environmentService.initializeSpringBoot();
+      const initialized = await environmentService.initializeSpringBoot();
       const nextEntries = await workspace.refreshTree();
-      const controller = nextEntries.find((entry) =>
-        entry.kind === "file" && entry.relativePath.endsWith("/StudyController.java")
+      const entryFile = nextEntries.find((entry) =>
+        entry.kind === "file" && entry.relativePath === initialized.entryFile
       );
       const guide = nextEntries.find((entry) =>
         entry.kind === "file" && entry.relativePath === "docs/LEARNING.md"
       );
-      if (controller) await workspace.loadFile(controller.relativePath);
+      if (entryFile) await workspace.loadFile(entryFile.relativePath);
       else if (guide) await workspace.loadFile(guide.relativePath);
       const report = await environmentService.inspect();
       setEnvironmentReport(report);
@@ -390,9 +426,15 @@ export function PracticeScreen({
           workspace={workspace.grant}
           environmentReport={environmentReport}
           currentStep={position.step}
-          onStepChange={(step) =>
-            void onPositionChange({ step: step.id, page: step.pageId })
-          }
+          completedSteps={completedSteps}
+          onStepChange={(step) => {
+            onLearningEvent({ type: "RESET_RUN" });
+            void onPositionChange({
+              step: step.id,
+              page: step.pageId,
+              run: null,
+            });
+          }}
           onChangeWorkspace={() => void selectWorkspace()}
         />
         <ResizeHandle
@@ -407,14 +449,19 @@ export function PracticeScreen({
             <LearningGuide
               currentStep={position.step}
               file={workspace.file}
+              relatedFileExists={relatedFile !== undefined}
               templateName={environmentReport?.template?.displayName}
-              onOpenFile={(relativePath) => {
-                const controller = workspace.entries.find(
+              onOpenFile={async (relativePath) => {
+                const existing = workspace.entries.find(
                   (entry) => entry.relativePath === relativePath,
                 );
-                if (controller) void workspace.selectEntry(controller);
+                if (existing) {
+                  await workspace.selectEntry(existing);
+                  return;
+                }
+                await workspace.create("file", relativePath);
               }}
-              onOpenGuide={() => void openPracticeGuide()}
+              onOpenGuide={onOpenWiki}
               onRunTest={requestRun}
             />
             <ResizeHandle

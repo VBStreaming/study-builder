@@ -70,6 +70,48 @@ describe("AppRepository", () => {
     });
   });
 
+  it("records progress only after a successful run for that exact step", async () => {
+    // Given: a new course with no completion history.
+    const { repository: subject } = await repository();
+    const initial = await subject.getAppState();
+
+    // When: the learner jumps directly to step 7 without running it.
+    const jumped = await subject.updateAppState(initial.revision, {
+      page: "spring-chapter-06",
+      step: 7,
+      run: null,
+    });
+
+    // Then: navigation alone changes neither completion history nor progress.
+    expect(jumped.state.library.books[0]?.progress).toBe(0);
+    expect(jumped.state.library.recentLearning).toEqual([]);
+
+    // When: that step's test passes twice.
+    const passed = await subject.updateAppState(jumped.revision, {
+      run: {
+        commandLabel: "Studymate tests",
+        status: "passed",
+        finishedAt: clock().toISOString(),
+        summary: "BUILD SUCCESSFUL",
+        truncated: false,
+      },
+    });
+    const repeated = await subject.updateAppState(passed.revision, {
+      run: {
+        commandLabel: "Studymate tests",
+        status: "passed",
+        finishedAt: clock().toISOString(),
+        summary: "BUILD SUCCESSFUL",
+        truncated: false,
+      },
+    });
+
+    // Then: only step 7 is recorded and a repeat run does not inflate progress.
+    expect(repeated.state.library.recentLearning.map((entry) => entry.id))
+      .toEqual(["practice-step-7"]);
+    expect(repeated.state.library.books[0]?.progress).toBe(14);
+  });
+
   it("creates, updates, lists, and deletes a revisioned wiki document", async () => {
     // Given
     const { repository: subject } = await repository();

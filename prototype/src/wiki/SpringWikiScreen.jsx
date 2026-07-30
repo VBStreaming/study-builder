@@ -84,6 +84,7 @@ function WikiHeader({
 
 function WikiToc({
   documents,
+  activeDocument,
   documentId,
   onSelect,
   onCreate,
@@ -127,17 +128,31 @@ function WikiToc({
       </div>
       {importMessage ? <p role="status">{importMessage}</p> : null}
       <nav className="spring-document-list">
-        {filtered.map((document) => (
-          <button
-            key={document.id}
-            type="button"
-            className={document.id === documentId ? "current" : ""}
-            aria-current={document.id === documentId ? "page" : undefined}
-            onClick={() => onSelect(document.id)}
-          >
-            {document.title}
-          </button>
-        ))}
+        {filtered.map((document) => {
+          const current = document.id === documentId;
+          const headings = current
+            ? activeDocument?.blocks.filter((block) => block.type === "heading") ?? []
+            : [];
+          return (
+            <div key={document.id}>
+              <button
+                type="button"
+                className={current ? "current" : ""}
+                aria-current={current ? "page" : undefined}
+                onClick={() => onSelect(document.id)}
+              >
+                {document.title}
+              </button>
+              {headings.length > 0 ? (
+                <nav className="spring-document-outline" aria-label={`${document.title} 세부 목차`}>
+                  {headings.map((heading) => (
+                    <a key={heading.id} href={`#${heading.id}`}>{heading.content}</a>
+                  ))}
+                </nav>
+              ) : null}
+            </div>
+          );
+        })}
         {filtered.length === 0 ? <p>일치하는 문서가 없습니다.</p> : null}
       </nav>
     </aside>
@@ -372,7 +387,6 @@ function EditableDocument({
 }
 
 function ReadDocument({ document, onOpenPractice }) {
-  const outline = document.blocks.filter((block) => block.type === "heading");
   const [sourceMessage, setSourceMessage] = useState("");
   let sourceIndex = 0;
 
@@ -381,14 +395,6 @@ function ReadDocument({ document, onOpenPractice }) {
       <header>
         <span>위키 문서</span>
         <h1>{document.title}</h1>
-        {outline.length > 0 ? (
-          <nav className="spring-outline" aria-label="이 페이지의 목차">
-            <span>목차</span>
-            {outline.map((block) => (
-              <a key={block.id} href={`#${block.id}`}>{block.content}</a>
-            ))}
-          </nav>
-        ) : null}
       </header>
       {document.blocks.map((block) => {
         if (block.id.startsWith("practice-note-")) {
@@ -620,6 +626,7 @@ export function SpringWikiScreen({
       />
       <WikiToc
         documents={documents}
+        activeDocument={document}
         documentId={document?.id}
         onSelect={select}
         onCreate={create}

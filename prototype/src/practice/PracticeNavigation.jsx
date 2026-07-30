@@ -10,6 +10,7 @@ export function PracticeNavigation({
   workspace,
   environmentReport,
   currentStep,
+  completedSteps = [],
   onStepChange,
   onChangeWorkspace,
 }) {
@@ -32,23 +33,39 @@ export function PracticeNavigation({
       </div>
       <nav className="practice-step-list" aria-label="실습 단계">
         {practiceSteps.map((step) => {
+          const completed = completedSteps.includes(step.id);
           const status =
-            step.id < currentStep ? "complete" : step.id === currentStep ? "current" : "upcoming";
+            step.id === currentStep
+              ? "current"
+              : completed
+                ? "complete"
+                : "upcoming";
+          const stepNumber = String(step.id).padStart(2, "0");
           return (
           <button
             key={step.id}
             type="button"
-            className={status}
+            className={`${status}${completed ? " complete" : ""}`}
+            data-tooltip={`${step.chapter} · ${step.title} — ${step.objective}`}
             aria-current={status === "current" ? "step" : undefined}
+            aria-label={`${stepNumber}. ${step.title} · ${
+              completed
+                ? "완료"
+                : status === "current"
+                  ? "현재"
+                  : "대기"
+            }`}
             onClick={() => onStepChange(step)}
           >
-            <span className="step-number">
-              {status === "complete" ? <Check size={12} /> : step.id}
+            <span className="step-number" data-step-number={stepNumber}>
+              {completed ? <Check size={12} /> : stepNumber}
             </span>
             <span className="step-copy">
               <strong>{step.title}</strong>
               <small>
-                {status === "complete"
+                {status === "current" && completed
+                  ? "현재 · 완료"
+                  : completed
                   ? "완료"
                   : status === "current"
                     ? "현재"
