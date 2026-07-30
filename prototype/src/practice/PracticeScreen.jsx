@@ -255,6 +255,7 @@ export function PracticeScreen({
         data-environment-state={learningState.environment}
         data-run-state={learningState.run}
         data-agent-state={learningState.agent}
+        aria-hidden="true"
       >
         <span>environment · {learningState.environment}</span>
         <span>run · {learningState.run}</span>

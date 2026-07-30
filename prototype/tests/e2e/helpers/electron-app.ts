@@ -30,6 +30,8 @@ export type ElectronSandbox = {
 type LaunchOptions = {
   readonly sandbox?: ElectronSandbox
   readonly environment?: Environment
+  readonly arguments?: readonly string[]
+  readonly initScript?: string
   readonly prepare?: (sandbox: ElectronSandbox) => Promise<void>
 }
 
@@ -185,7 +187,7 @@ export async function launchElectron(
   let app: ElectronApplication | undefined
   try {
     app = await electron.launch({
-      args: [mainPath, `--user-data-dir=${sandbox.userData}`],
+      args: [...(options.arguments ?? []), mainPath, `--user-data-dir=${sandbox.userData}`],
       cwd: projectRoot,
       env: testEnvironment({
         STUDY_BUILDER_TEST_WORKSPACE: sandbox.workspace,
@@ -194,6 +196,9 @@ export async function launchElectron(
         NODE_ENV: "test",
       }),
     })
+    if (options.initScript !== undefined) {
+      await app.context().addInitScript(options.initScript)
+    }
     const errors: string[] = []
     const child = app.process()
     child.stderr?.on("data", (chunk: Buffer) => {
@@ -248,9 +253,7 @@ export async function launchElectron(
         // Preserve the original launch/setup error.
       }
     }
-    if (options.sandbox === undefined) {
-      await rm(sandbox.root, { recursive: true, force: true })
-    }
+    await rm(sandbox.root, { recursive: true, force: true })
     throw error
   }
 }
