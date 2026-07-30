@@ -15,26 +15,14 @@ export function useAssistantSession({
   const [error, setError] = useState(null);
   const [proposal, setProposal] = useState(null);
   const requestRef = useRef(null);
+  const pendingTextRef = useRef("");
+  const pendingEndRef = useRef(null);
   const fileRef = useRef(file);
   fileRef.current = file;
 
   useEffect(() => {
-    const stopChunk = assistantService.onChunk((event) => {
-      if (event.requestId !== requestRef.current) return;
-      setResponseContent((current) => current + event.text);
-    });
-    const stopEnd = assistantService.onEnd((event) => {
-      if (event.requestId !== requestRef.current) return;
-      requestRef.current = null;
-      if (event.outcome === "cancelled") {
-        setStage("summary");
-        return;
-      }
-      if (event.outcome === "failed") {
-        setError("AI 응답을 완료하지 못했습니다. 제공자 설정을 확인해 주세요.");
-        setStage("error");
-        return;
-      }
+    const complete = (event) => {
+      pendingEndRef.current = null;
       const current = fileRef.current;
       setProposal(
         event.proposal
@@ -44,8 +32,49 @@ export function useAssistantSession({
           : null,
       );
       setStage("complete");
+    };
+    const reveal = window.setInterval(() => {
+      const pending = pendingTextRef.current;
+      if (pending.length === 0) {
+        if (pendingEndRef.current !== null) complete(pendingEndRef.current);
+        return;
+      }
+      const size = Math.min(64, Math.max(4, Math.ceil(pending.length / 120)));
+      pendingTextRef.current = pending.slice(size);
+      setResponseContent((current) => current + pending.slice(0, size));
+      if (pendingTextRef.current.length === 0 && pendingEndRef.current !== null) {
+        complete(pendingEndRef.current);
+      }
+    }, 16);
+    const stopChunk = assistantService.onChunk((event) => {
+      if (event.requestId !== requestRef.current) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setResponseContent((current) => current + event.text);
+      } else {
+        pendingTextRef.current += event.text;
+      }
+    });
+    const stopEnd = assistantService.onEnd((event) => {
+      if (event.requestId !== requestRef.current) return;
+      requestRef.current = null;
+      if (event.outcome === "cancelled") {
+        pendingTextRef.current = "";
+        pendingEndRef.current = null;
+        setStage("summary");
+        return;
+      }
+      if (event.outcome === "failed") {
+        pendingTextRef.current = "";
+        pendingEndRef.current = null;
+        setError("AI 응답을 완료하지 못했습니다. 제공자 설정을 확인해 주세요.");
+        setStage("error");
+        return;
+      }
+      if (pendingTextRef.current.length === 0) complete(event);
+      else pendingEndRef.current = event;
     });
     return () => {
+      window.clearInterval(reveal);
       stopChunk();
       stopEnd();
       if (requestRef.current !== null) {
@@ -91,6 +120,8 @@ export function useAssistantSession({
   const start = async () => {
     if (preview === null) return;
     setResponseContent("");
+    pendingTextRef.current = "";
+    pendingEndRef.current = null;
     setError(null);
     setStage("streaming");
     try {
@@ -103,6 +134,8 @@ export function useAssistantSession({
   };
 
   const cancel = () => {
+    pendingTextRef.current = "";
+    pendingEndRef.current = null;
     if (requestRef.current !== null) {
       void assistantService.cancel(requestRef.current);
     }

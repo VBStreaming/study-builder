@@ -8,6 +8,45 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ActionButton, IconAction, StatusLabel } from "../ui/UiPrimitives.jsx";
+import { assistantMarkdownBlocks } from "./assistant-markdown.js";
+
+function InlineMarkdown({ children }) {
+  return children.split(/(\*\*[^*]+\*\*|`[^`]+`)/gu).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return <code key={index}>{part.slice(1, -1)}</code>;
+    }
+    return part;
+  });
+}
+
+function AssistantMarkdown({ content }) {
+  return (
+    <div className="assistant-markdown" aria-live="polite">
+      {assistantMarkdownBlocks(content).map((block, index) => {
+        if (block.type === "code") {
+          return <pre key={index}><code>{block.content}</code></pre>;
+        }
+        if (block.type === "unordered-list" || block.type === "ordered-list") {
+          const List = block.type === "ordered-list" ? "ol" : "ul";
+          return (
+            <List key={index}>
+              {block.items.map((item, itemIndex) => (
+                <li key={itemIndex}><InlineMarkdown>{item}</InlineMarkdown></li>
+              ))}
+            </List>
+          );
+        }
+        if (block.type === "heading") {
+          return <h3 key={index}><InlineMarkdown>{block.content}</InlineMarkdown></h3>;
+        }
+        return <p key={index}><InlineMarkdown>{block.content}</InlineMarkdown></p>;
+      })}
+    </div>
+  );
+}
 
 function AgentContextSummary({ preview, file }) {
   const manifest = preview?.manifest;
@@ -156,7 +195,7 @@ export function AgentPanel({
         {content ? (
           <section className="error-explanation" aria-label="AI 응답">
             <span>오류 설명</span>
-            <p>{content.replace(/<study-builder-proposal>[\s\S]*?<\/study-builder-proposal>/gu, "")}</p>
+            <AssistantMarkdown content={content} />
           </section>
         ) : null}
         {stage === "streaming" ? (
