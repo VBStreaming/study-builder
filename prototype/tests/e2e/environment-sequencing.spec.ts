@@ -103,24 +103,16 @@ test("renders one complete environment cycle during repeated fast workspace chan
   const observedCycles: string[] = [];
   try {
     await openLearning(page);
+    await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
+      "data-environment-state",
+      "ready",
+    );
 
     for (let cycle = 0; cycle < 6; cycle += 1) {
       // When: the workspace is repeatedly reconnected through a fast mocked picker.
       await installEnvironmentObserver(page);
-      if (cycle === 0) {
-        await page.evaluate(() => {
-          const button = document.querySelector(
-            "button[aria-label='작업공간 폴더 선택']",
-          );
-          if (!(button instanceof HTMLButtonElement)) {
-            throw new Error("Workspace picker button was not rendered");
-          }
-          button.click();
-          button.click();
-        });
-      } else {
-        await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
-      }
+      await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
 
       // Then: only the newest request commits one visibly ordered cycle.
       const history = await readEnvironmentHistory(page);

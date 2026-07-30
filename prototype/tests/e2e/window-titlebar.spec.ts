@@ -14,9 +14,9 @@ test("stacks and restores opened application surfaces in the custom title bar", 
     await expect(tabs.first()).toHaveAttribute("aria-selected", "true")
 
     await page.getByRole("button", { name: "위키로 이어보기" }).click()
-    await expect(page.getByRole("heading", { name: "Controller에서 요청 받기" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Chapter 00. Spring Boot 시작과 프로젝트 생성" })).toBeVisible()
     await expect(tabs).toHaveCount(2)
-    await expect(tabs.nth(1)).toContainText("Controller에서 요청 받기")
+    await expect(tabs.nth(1)).toContainText("Chapter 00. Spring Boot 시작과 프로젝트 생성")
     await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true")
 
     await tabs.first().click()
@@ -27,7 +27,7 @@ test("stacks and restores opened application surfaces in the custom title bar", 
     await expect(tabs.nth(2)).toContainText("Spring Boot 실습")
     await tabs.nth(2).dragTo(tabs.nth(1))
     await expect(tabs.nth(1)).toContainText("Spring Boot 실습")
-    await expect(tabs.nth(2)).toContainText("Controller에서 요청 받기")
+    await expect(tabs.nth(2)).toContainText("Chapter 00. Spring Boot 시작과 프로젝트 생성")
 
     await page.getByRole("button", { name: "이전 화면" }).click()
     await expect(page.getByRole("heading", { name: "오늘 이어서 배울까요?" })).toBeVisible()
@@ -36,7 +36,7 @@ test("stacks and restores opened application surfaces in the custom title bar", 
 
     await page.getByRole("button", { name: "Spring Boot 실습 탭 닫기" }).click()
     await expect(tabs).toHaveCount(2)
-    await expect(page.getByRole("heading", { name: "Controller에서 요청 받기" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Chapter 00. Spring Boot 시작과 프로젝트 생성" })).toBeVisible()
 
     const dragRegion = await titleBar.evaluate((element) =>
       getComputedStyle(element).getPropertyValue("-webkit-app-region"),

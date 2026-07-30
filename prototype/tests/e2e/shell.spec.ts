@@ -20,13 +20,13 @@ test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
     await expect(
       page.getByRole("heading", { name: "오늘 이어서 배울까요?" }),
     ).toBeVisible()
-    await expect(page.locator(".library-item")).toHaveCount(2)
+    await expect(page.locator(".library-item")).toHaveCount(1)
     await expect(page.getByText("승민님")).toHaveCount(0)
     await expect(
       page.getByRole("progressbar", {
-        name: "Spring Boot로 REST API 만들기 진행률",
-      }),
-    ).toHaveAttribute("aria-valuenow", "60")
+        name: "SpringBoot를 이용한 백엔드 서비스 만들기 진행률",
+      }).first(),
+    ).toHaveAttribute("aria-valuenow", "0")
     const surface = await page.evaluate(() => {
       const api: unknown = Object.getOwnPropertyDescriptor(
         window,

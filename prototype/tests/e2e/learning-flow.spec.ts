@@ -137,6 +137,10 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
       "ready",
     ]);
     visibleOrder.push("detected", "preparing", "learning-ready", "file-opened");
+    await page
+      .getByRole("navigation", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java" })
+      .click();
     await expect(
       page
         .getByRole("region", { name: "코드 작업공간" })
@@ -282,6 +286,10 @@ test("blocks skipped approvals and preserves dirty state", async ({}, testInfo) 
   try {
     await openLearning(page);
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+    await page
+      .getByRole("navigation", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java" })
+      .click();
     await configureProvider(page, fake.baseUrl);
     const diskBefore = await diskHash(workspace);
     const editor = page.getByRole("textbox", { name: /PostController.java 코드 편집기/ });

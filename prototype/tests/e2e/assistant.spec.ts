@@ -43,8 +43,8 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
     if (selected === null) return
     const expectedSnapshot = {
       question: "현재 테스트 실패 원인과 다음 수정 단계를 설명해 주세요.",
-      page: "04-2. Controller에서 요청 받기",
-      step: "POST /posts 구현",
+      page: "Chapter 00",
+      step: "환경과 프로젝트",
       selectedFile: {
         relativePath: selected.relativePath,
         revision: selected.revision,
