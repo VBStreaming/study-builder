@@ -208,10 +208,12 @@ export function useStudyBuilderState() {
   const savePracticeNote = useCallback(async (note, runSummary) => {
     setModel((current) => ({ ...current, operation: "pending", error: null }));
     try {
+      const anchorId = model.document?.blocks.at(-1)?.id;
+      if (!anchorId) throw new Error("노트를 저장할 문서 위치가 없습니다.");
       const saved = await appService.savePracticeNote(
         model.document.id,
         model.revision,
-        "spring-controller-mapping",
+        anchorId,
         note,
         runSummary,
       );

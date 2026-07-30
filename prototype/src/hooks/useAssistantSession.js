@@ -5,6 +5,8 @@ export function useAssistantSession({
   file,
   setContent,
   terminalSummary,
+  page,
+  step,
 }) {
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState("summary");
@@ -74,8 +76,8 @@ export function useAssistantSession({
       const nextPreview = await assistantService.preview({
         relativePath: file.relativePath,
         question: "현재 테스트 실패 원인과 다음 수정 단계를 설명해 주세요.",
-        page: "04-2. Controller에서 요청 받기",
-        step: "POST /posts 구현",
+        page,
+        step,
         terminalSummary,
       });
       setPreview(nextPreview);

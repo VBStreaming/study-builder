@@ -55,7 +55,7 @@ export function PracticeHeader({
         <IconAction label="홈으로" onClick={onHome}>
           <ArrowLeft size={18} />
         </IconAction>
-        <BookIdentity title="Spring Boot로 REST API 만들기" compact />
+        <BookIdentity title="SpringBoot를 이용한 백엔드 서비스 만들기" compact />
       </div>
       <SegmentedControl
         value="practice"

@@ -3,10 +3,10 @@ import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 
 export const APPROVED_COMMAND = {
-  commandId: "post-controller-test",
-  display: "./gradlew test --tests '*PostControllerTest'",
+  commandId: "studymate-test",
+  display: "./gradlew test",
   executable: "./gradlew",
-  args: ["test", "--tests", "*PostControllerTest"],
+  args: ["test"],
 } as const
 
 export type ApprovedCommand = typeof APPROVED_COMMAND

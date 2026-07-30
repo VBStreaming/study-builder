@@ -395,10 +395,10 @@ export function StudyBuilderApp() {
               void open("legacy", "economics", "economics-inflation")
             }
             onOpenSpringWiki={() =>
-              void open("spring-wiki", "spring", "spring-controller")
+              void open("spring-wiki", "spring", "spring-chapter-00")
             }
             onOpenPractice={() =>
-              void open("practice", "spring", "spring-controller")
+              void open("practice", "spring", "spring-chapter-00")
             }
           />
         ) : null}

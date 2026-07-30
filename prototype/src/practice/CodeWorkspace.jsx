@@ -227,7 +227,7 @@ function TerminalContent({
       <div className="terminal-running terminal-live" role="status">
         <div className="terminal-live-header">
           <span className="terminal-loader" />
-          <strong>PostControllerTest 실행 중</strong>
+          <strong>Studymate 테스트 실행 중</strong>
           <code>{command.display}</code>
           <ActionButton onClick={onCancel}>중지</ActionButton>
         </div>

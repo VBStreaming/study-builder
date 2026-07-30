@@ -7,14 +7,38 @@ export class AppServiceError extends Error {
   }
 }
 
+const coursePages = [
+  ["spring-chapter-00", "Chapter 00. Spring Boot 시작과 프로젝트 생성", "Spring Boot 프로젝트와 패키지 구조를 만들고 실행합니다."],
+  ["spring-chapter-01", "Chapter 01. Study 조회 API", "Study 목록·상세 조회 요청의 Controller → Service → Repository 흐름을 확인합니다."],
+  ["spring-chapter-02", "Chapter 02. Study CRUD와 Validation", "Study 생성·수정·삭제와 Bean Validation을 구현합니다."],
+  ["spring-chapter-03", "Chapter 03. Study와 Todo 관계", "JPA 연관관계로 Study별 Todo를 구현합니다."],
+  ["spring-chapter-04", "Chapter 04. 공통 응답과 예외 처리", "ApiResponse와 전역 예외 처리를 적용합니다."],
+  ["spring-chapter-05", "Chapter 05. 회원가입과 로그인", "BCrypt 기반 회원가입과 로그인 검증을 구현합니다."],
+  ["spring-chapter-06", "Chapter 06. JWT와 Spring Security", "JWT 인증과 Spring Security 인가 흐름을 구현합니다."],
+].map(([id, title, content]) => ({
+  id,
+  bookId: "spring",
+  title,
+  blocks: [
+    { id: `${id}-objective`, type: "heading", content: "학습 목표" },
+    { id: `${id}-content`, type: "paragraph", content },
+    {
+      id: `${id}-source`,
+      type: "source",
+      content:
+        "DUCAMI Spring Boot 강의 원문\nhttps://app.notion.com/p/SpringBoot-3aa6e559a65080b8ace0f98e381cd264",
+    },
+  ],
+}));
+
 const memory = {
   revision: 0,
   state: {
     screen: "home",
     book: "spring",
-    page: "spring-controller",
+    page: "spring-chapter-00",
     mode: "home",
-    step: 3,
+    step: 1,
     workspace: null,
     file: null,
     run: null,
@@ -27,98 +51,19 @@ const memory = {
     library: {
       books: [
         {
-          id: "economics",
-          title: "경제 뉴스를 읽기 위한 기초 경제학",
-          goal: "경제 개념을 이해하고 뉴스에 적용하기",
-          currentPageId: "economics-inflation",
-          currentPageTitle: "03-1. 물가와 인플레이션",
-          progress: 45,
-          kind: "wiki",
-        },
-        {
           id: "spring",
-          title: "Spring Boot로 REST API 만들기",
-          goal: "REST API를 직접 설계하고 구현하기",
-          currentPageId: "spring-controller",
-          currentPageTitle: "04-2. Controller에서 요청 받기",
-          progress: 60,
+          title: "SpringBoot를 이용한 백엔드 서비스 만들기",
+          goal: "Studymate의 Study·Todo·인증 API를 직접 구현하기",
+          currentPageId: "spring-chapter-00",
+          currentPageTitle: "Chapter 00. Spring Boot 시작과 프로젝트 생성",
+          progress: 0,
           kind: "practice",
         },
       ],
-      recentLearning: [
-        {
-          id: "spring-answer",
-          bookId: "spring",
-          title: "질문 답변을 본문에 추가",
-          occurredAt: "2026-07-30T00:50:00.000Z",
-        },
-        {
-          id: "economics-edit",
-          bookId: "economics",
-          title: "기준금리 페이지 편집",
-          occurredAt: "2026-07-29T00:00:00.000Z",
-        },
-      ],
+      recentLearning: [],
     },
   },
-  documents: [
-    {
-      id: "economics-inflation",
-      bookId: "economics",
-      title: "03-1. 물가와 인플레이션",
-      blocks: [
-        {
-          id: "economics-inflation-intro",
-          type: "paragraph",
-          content: "물가의 변화가 가계와 경제 뉴스에 어떤 영향을 주는지 학습합니다.",
-        },
-      ],
-    },
-    {
-      id: "spring-controller",
-      bookId: "spring",
-      title: "04-2. Controller에서 요청 받기",
-      blocks: [
-        {
-          id: "spring-controller-role-heading",
-          type: "heading",
-          content: "Controller의 역할",
-        },
-        {
-          id: "spring-controller-role",
-          type: "paragraph",
-          content: "Controller는 외부 HTTP 요청을 애플리케이션 동작과 연결합니다.",
-        },
-        {
-          id: "spring-controller-mapping-heading",
-          type: "heading",
-          content: "요청 경로와 매핑",
-        },
-        {
-          id: "spring-controller-mapping",
-          type: "paragraph",
-          content: "Spring은 HTTP Method와 요청 경로를 함께 확인해 실행할 메서드를 찾습니다.",
-        },
-        {
-          id: "spring-controller-example",
-          type: "code",
-          content:
-            '@PostMapping("/posts")\npublic ResponseEntity<PostResponse> create(\n    @RequestBody PostCreateRequest request\n) { ... }',
-        },
-        {
-          id: "spring-controller-response-heading",
-          type: "heading",
-          content: "응답 상태 만들기",
-        },
-        {
-          id: "spring-controller-response",
-          type: "paragraph",
-          content:
-            "새 게시글이 만들어지면 HTTP 201 Created를 반환합니다. 경로, 상태 코드, 응답 본문을 함께 확인합니다.",
-        },
-      ],
-    },
-  ],
+  documents: coursePages,
 };
 
 const success = (value) => Promise.resolve({ ok: true, value });

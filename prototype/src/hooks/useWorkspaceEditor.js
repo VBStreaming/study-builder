@@ -124,7 +124,7 @@ export function useWorkspaceEditor({
         entry.kind === "file"
         && (
           entry.relativePath === initialPath
-          || entry.name === "PostController.java"
+          || entry.name === "StudyController.java"
         )
       ) ?? nextEntries.find((entry) =>
         entry.kind === "file" && entry.name !== "gradlew"

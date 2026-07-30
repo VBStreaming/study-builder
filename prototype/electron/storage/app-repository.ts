@@ -248,6 +248,9 @@ export class AppRepository {
     patch: AppStatePatch,
   ): Promise<RevisionedState> {
     return this.write(expectedRevision, (current) => {
+      const bookId = patch.book ?? current.navigation.currentBookId;
+      const pageId = patch.page ?? current.navigation.currentPageId;
+      const practiceStep = patch.step ?? current.navigation.practiceStep;
       const mode =
         patch.mode ??
         (patch.screen === "practice"
@@ -259,11 +262,25 @@ export class AppRepository {
               : current.navigation.mode);
       return {
         ...current,
+        books: current.books.map((book) =>
+          book.id === bookId && book.kind === "practice"
+            ? {
+                ...book,
+                currentPageId: pageId,
+                progress:
+                  patch.step === undefined
+                    ? book.progress
+                    : Math.round(
+                        ((Math.min(7, Math.max(1, practiceStep)) - 1) / 6) * 100,
+                      ),
+              }
+            : book,
+        ),
         navigation: {
-          currentBookId: patch.book ?? current.navigation.currentBookId,
-          currentPageId: patch.page ?? current.navigation.currentPageId,
+          currentBookId: bookId,
+          currentPageId: pageId,
           mode,
-          practiceStep: patch.step ?? current.navigation.practiceStep,
+          practiceStep,
         },
         workspace: Object.hasOwn(patch, "workspace")
           ? patch.workspace ?? null
@@ -385,7 +402,7 @@ export class AppRepository {
           },
         ],
         latestRunSummary: {
-          commandLabel: "PostControllerTest",
+          commandLabel: "Studymate tests",
           status: "passed",
           finishedAt: this.clock().toISOString(),
           summary: input.runSummary,

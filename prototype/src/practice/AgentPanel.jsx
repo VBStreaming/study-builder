@@ -15,8 +15,8 @@ function AgentContextSummary({ preview, file }) {
     <div className="agent-context">
       <strong>전송할 문맥 미리보기</strong>
       <dl>
-        <div><dt>현재 페이지</dt><dd>{manifest?.page ?? "04-2. Controller에서 요청 받기"}</dd></div>
-        <div><dt>현재 단계</dt><dd>{manifest?.step ?? "POST /posts 구현"}</dd></div>
+        <div><dt>현재 페이지</dt><dd>{manifest?.page ?? "선택된 챕터"}</dd></div>
+        <div><dt>현재 단계</dt><dd>{manifest?.step ?? "현재 실습"}</dd></div>
         <div>
           <dt>선택 파일</dt>
           <dd>{manifest?.file.relativePath ?? file?.relativePath ?? "선택된 파일 없음"}</dd>

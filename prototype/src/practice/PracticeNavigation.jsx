@@ -10,6 +10,7 @@ export function PracticeNavigation({
   workspace,
   environmentReport,
   currentStep,
+  onStepChange,
   onChangeWorkspace,
 }) {
   const javaVersion = environmentReport?.items.find((item) => item.id === "java")?.version;
@@ -26,7 +27,7 @@ export function PracticeNavigation({
       </div>
       <div className="practice-current-page">
         <BookOpen size={17} aria-hidden="true" />
-        <strong>04-2. Controller에서 요청 받기</strong>
+        <strong>{practiceSteps[currentStep - 1]?.title ?? practiceSteps[0].title}</strong>
         <span>현재 실습 · {currentStep} / {practiceSteps.length}</span>
       </div>
       <nav className="practice-step-list" aria-label="실습 단계">
@@ -39,6 +40,7 @@ export function PracticeNavigation({
             type="button"
             className={status}
             aria-current={status === "current" ? "step" : undefined}
+            onClick={() => onStepChange(step)}
           >
             <span className="step-number">
               {status === "complete" ? <Check size={12} /> : step.id}

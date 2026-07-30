@@ -16,7 +16,7 @@ import { useCommittedEnvironmentTransition } from "../hooks/useCommittedEnvironm
 import { usePracticeLayout } from "../hooks/usePracticeLayout.js";
 import { useSavePreview } from "../hooks/useSavePreview.js";
 import { useWorkspaceActions } from "../hooks/useWorkspaceActions.js";
-import { command, practiceNoteForRun } from "./practiceData.js";
+import { command, practiceNoteForRun, practiceStep } from "./practiceData.js";
 import { appendTerminalTail, terminalService } from "../services/terminal-service.js";
 import { environmentService } from "../services/environment-service.js";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
@@ -85,10 +85,13 @@ export function PracticeScreen({
     },
     onEnvironmentChange: changeEnvironment,
   });
+  const currentChapter = practiceStep(position.step);
   const agent = useAssistantSession({
     file: workspace.file,
     setContent: workspace.setContent,
     terminalSummary,
+    page: currentChapter.chapter,
+    step: currentChapter.title,
   });
   const layout = usePracticeLayout({
     initialLayout: position.layout,
@@ -120,7 +123,7 @@ export function PracticeScreen({
       });
       void positionChangeRef.current({
         run: {
-          commandLabel: "PostControllerTest",
+          commandLabel: "Studymate tests",
           status,
           finishedAt: new Date().toISOString(),
           summary: event.summary,
@@ -196,7 +199,7 @@ export function PracticeScreen({
       await environmentService.initializeSpringBoot();
       const nextEntries = await workspace.refreshTree();
       const controller = nextEntries.find((entry) =>
-        entry.kind === "file" && entry.relativePath.endsWith("/PostController.java")
+        entry.kind === "file" && entry.relativePath.endsWith("/StudyController.java")
       );
       const guide = nextEntries.find((entry) =>
         entry.kind === "file" && entry.relativePath === "docs/LEARNING.md"
@@ -378,6 +381,9 @@ export function PracticeScreen({
           workspace={workspace.grant}
           environmentReport={environmentReport}
           currentStep={position.step}
+          onStepChange={(step) =>
+            void onPositionChange({ step: step.id, page: step.pageId })
+          }
           onChangeWorkspace={() => void selectWorkspace()}
         />
         <ResizeHandle
@@ -393,9 +399,9 @@ export function PracticeScreen({
               currentStep={position.step}
               file={workspace.file}
               templateName={environmentReport?.template?.displayName}
-              onOpenFile={() => {
+              onOpenFile={(relativePath) => {
                 const controller = workspace.entries.find(
-                  (entry) => entry.name === "PostController.java",
+                  (entry) => entry.relativePath === relativePath,
                 );
                 if (controller) void workspace.selectEntry(controller);
               }}

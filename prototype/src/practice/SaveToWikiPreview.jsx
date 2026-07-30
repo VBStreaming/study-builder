@@ -37,7 +37,7 @@ export function SaveToWikiPreview({ note, onCancel, onSave, pending, error }) {
           <BookOpenText size={17} />
           <div>
             <span>삽입 위치</span>
-            <strong>04-2. Controller에서 요청 받기</strong>
+            <strong>현재 Studymate 학습 챕터</strong>
             <small>“요청 경로와 매핑” 설명 아래 · 사용자 노트</small>
           </div>
         </div>

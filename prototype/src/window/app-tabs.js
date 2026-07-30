@@ -4,7 +4,7 @@ export const HOME_APP_TAB = Object.freeze({
   id: HOME_TAB_ID,
   screen: "home",
   book: "spring",
-  page: "spring-controller",
+  page: "spring-chapter-00",
   title: "홈",
   kind: "home",
   closable: false,

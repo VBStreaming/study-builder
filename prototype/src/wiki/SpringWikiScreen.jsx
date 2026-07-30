@@ -42,7 +42,7 @@ function WikiHeader({
         <IconAction label="홈으로" onClick={onHome}>
           <ArrowLeft size={18} />
         </IconAction>
-        <BookIdentity title="Spring Boot로 REST API 만들기" compact />
+        <BookIdentity title="SpringBoot를 이용한 백엔드 서비스 만들기" compact />
       </div>
       <SegmentedControl
         value="wiki"
@@ -100,7 +100,7 @@ function WikiToc({
     <aside className="spring-wiki-toc" aria-label="학습서 목차">
       <div className="spring-toc-heading">
         <span>나의 학습서</span>
-        <strong>Spring Boot로 REST API 만들기</strong>
+        <strong>SpringBoot를 이용한 백엔드 서비스 만들기</strong>
       </div>
       <div className="spring-toc-label">
         <span>문서</span>
