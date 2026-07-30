@@ -1,6 +1,6 @@
 # Study Builder
 
-Study Builder는 사용자가 직접 선택한 로컬 Workspace에서 학습 자료를 읽고, 코드를 편집하고, 제한된 명령을 실행하며, 사용자가 제공한 OpenAI 호환 AI Provider의 도움을 받을 수 있는 Electron 기반 학습 애플리케이션입니다.
+Study Builder는 사용자가 직접 선택한 로컬 Workspace에서 학습 자료를 읽고, 코드를 편집하고, 제한된 명령을 실행하며, OpenAI·Gemini·OpenAI-compatible 또는 설치된 Codex CLI 인증을 연결할 수 있는 Electron 기반 학습 애플리케이션입니다.
 
 현재 저장소의 MVP는 **로컬 우선**, **사용자 승인 기반**, **BYOP(Bring Your Own Provider)** 원칙을 따릅니다. 클라우드 계정, 동기화, 협업, 결제, 자동 업데이트 기능은 포함하지 않습니다.
 
@@ -11,8 +11,10 @@ Study Builder는 사용자가 직접 선택한 로컬 Workspace에서 학습 자
 - 로컬 위키 문서, 학습 위치, 패널 크기, 최근 실행 결과 저장 및 재시작 복원
 - 사용자가 선택한 Workspace의 텍스트 파일 탐색, 생성, 편집, 충돌 감지, 이름 변경, 휴지통 이동
 - Workspace 외부 경로, 심볼릭 링크, 비밀 파일, 바이너리 파일, 과대 파일 차단
+- 빈 Workspace에 실제 실행 가능한 Java 21 Spring Boot REST 템플릿을 안전하게 생성
+- Java·javac·Python·Git·Homebrew·Codex·Gradle Wrapper 환경 진단
 - 정확히 승인된 Gradle 테스트 명령만 실행하는 PTY 터미널
-- OpenAI 호환 Provider 등록, 연결 검사, 기본 Provider 지정, 키 교체·삭제
+- OpenAI·Gemini·OpenAI-compatible·Codex CLI Provider 등록, 연결 검사, 기본값 지정
 - 승인 전 AI Context 미리보기, SSE 스트리밍, 수정안 검토·적용, 위키 노트 저장
 - Home, Wiki, Learning Mode 간 상태 보존과 1440px·1280px·1024px 반응형 레이아웃
 
@@ -28,8 +30,10 @@ Preload (contextBridge)
 Electron Main
     ├─ Local Repository ─ JSON 원자적 저장·백업·손상 보존
     ├─ Workspace Service ─ 사용자 승인 루트 내부 파일 작업·watch
+    ├─ Template Service ─ 검증된 Spring Boot ZIP의 충돌 없는 압축 해제
+    ├─ Environment Service ─ JDK·Python·Gradle·Codex 실행 환경 진단
     ├─ Terminal Service ─ 일회용 승인 토큰·node-pty·강제 정리
-    ├─ Provider Adapter ─ OpenAI-compatible SSE·취소·오류 정규화
+    ├─ Provider Adapter ─ OpenAI·Gemini·호환 API·Codex JSONL 통합
     └─ Assistant Context Builder ─ 승인된 최소 문맥·revision 재검증
 ```
 
@@ -55,11 +59,18 @@ React UI가 Home, Wiki, Learning Mode를 구성합니다. Monaco Editor와 xterm
 
 ### PTY Terminal
 
-MVP에서 실행 가능한 명령은 현재 `./gradlew test --tests PostControllerTest` 하나입니다. UI에 표시된 정확한 명령을 승인하면 Main이 60초 유효한 일회용 토큰을 발급하고, 시작 시 다시 Workspace와 실행 파일을 검증합니다. 취소는 SIGINT, SIGTERM, 최종 강제 종료 순으로 진행하고 자식 프로세스까지 정리합니다.
+MVP에서 실행 가능한 명령은 현재 `./gradlew test --tests '*PostControllerTest'` 하나입니다. UI에 표시된 정확한 명령을 승인하면 Main이 60초 유효한 일회용 토큰을 발급하고, 시작 시 다시 Workspace와 실행 파일을 검증합니다. 취소는 SIGINT, SIGTERM, 최종 강제 종료 순으로 진행하고 자식 프로세스까지 정리합니다.
 
 ### Provider Adapter
 
-현재 Provider 타입은 `openai-compatible` 하나입니다. HTTPS endpoint를 기본으로 허용하며 로컬 개발용 loopback 주소에 한해 HTTP를 허용합니다. Base URL은 `/v1` 형식으로 정규화되고, `/chat/completions` SSE 응답을 제한된 크기로 스트리밍합니다.
+Provider별 요청 형식을 Main에서 분리합니다.
+
+- `openai`: 앱이 공식 OpenAI API Base URL을 관리하고 사용자는 API Key와 model만 지정합니다.
+- `gemini`: Gemini 전용 `streamGenerateContent` SSE 요청과 응답을 변환합니다.
+- `openai-compatible`: Ollama, LM Studio, 사설 gateway처럼 OpenAI Chat Completions 호환 endpoint를 연결합니다. HTTPS를 기본으로 허용하고 loopback에 한해 HTTP를 허용합니다.
+- `codex`: API Key나 인증 파일을 앱에 복사하지 않고 설치된 Codex CLI의 로그인 상태와 `codex exec --json` 출력을 사용합니다.
+
+모든 스트림은 취소, timeout, 최대 응답 크기와 오류 종류를 공통 형식으로 정규화합니다.
 
 ### Assistant Context Builder
 
@@ -77,6 +88,19 @@ AI 요청 전 사용자가 문맥 manifest를 확인하고 승인해야 합니�
   - `make`와 C/C++ toolchain
 
 현재 배포 검증 대상은 macOS의 unsigned current-architecture build입니다. Windows와 Linux 패키지는 지원 대상으로 인증하지 않습니다.
+
+## Spring Boot 실습 환경 만들기
+
+1. Electron 앱에서 **실습 환경**을 엽니다.
+2. **실습 폴더 선택**으로 비어 있는 폴더를 지정합니다.
+3. 환경 점검에서 Java Runtime과 `javac`가 모두 21 이상인지 확인합니다.
+4. **Spring Boot 환경 만들기**를 누르고 생성 내용을 확인합니다.
+5. 앱이 내장된 `spring-boot-rest.zip`을 검증한 뒤 선택 폴더에 압축 해제합니다.
+6. 생성된 `PostController.java`, `docs/LEARNING.md`를 열고 승인된 테스트를 실행합니다.
+
+기존 파일이 하나라도 있는 폴더에는 템플릿을 생성하지 않습니다. ZIP의 절대 경로, `..`, symlink, 중복 경로, CRC 오류, 과대 파일을 차단하고 실패 시 이번 작업에서 만든 항목만 정리합니다. JDK나 Python은 앱이 자동 설치하지 않으며, 실제 실행 파일 경로와 버전 및 사용자가 검토할 설치 안내만 제공합니다.
+
+템플릿에는 Java 21, Spring Boot, Web, Data JPA, Validation, H2, CRUD Controller·Service·Repository·Entity·DTO, 예외 처리, Controller·Service 테스트와 Gradle bootstrap이 포함됩니다.
 
 ## 의존성 설치
 
@@ -190,23 +214,27 @@ Provider 키 원문은 JSON metadata, Renderer 상태, AI Context, 로그에 저
 ## BYOP Provider 설정
 
 1. 앱에서 **AI 제공자 설정**을 엽니다.
-2. Provider 이름, Base URL, model을 입력합니다.
-3. API Key의 영구 저장 또는 세션 전용 사용을 선택합니다.
+2. 유형을 선택합니다.
+   - OpenAI: API Key와 model
+   - Gemini: API Key와 model
+   - OpenAI-compatible: Base URL, API Key와 model
+   - Codex CLI Auth: 설치된 Codex CLI Provider를 저장한 뒤 로그인 상태 확인
+3. API Key Provider는 영구 암호화 저장 또는 명시적인 세션 전용 사용을 선택합니다.
 4. 연결 검사를 실행합니다.
 5. 사용할 Provider를 기본값으로 지정합니다.
 
-Base URL 예시는 문서에 고정된 실키를 포함하지 않습니다. HTTPS endpoint를 사용하고, 로컬 테스트 서버만 loopback HTTP를 사용하십시오. `/v1`은 앱이 정규화합니다.
+Codex Provider는 `codex --version`과 `codex login status`를 사용합니다. 미로그인 상태에서는 사용자 확인 뒤 공식 `codex login` 프로세스를 시작하며, 인증 파일과 access token을 Study Builder가 직접 읽거나 복사하지 않습니다.
 
 ## 지원 Provider 범위
 
-MVP는 OpenAI Chat Completions 호환 SSE endpoint만 지원합니다.
+| 유형 | 인증 | 전송 방식 |
+|---|---|---|
+| OpenAI | API Key | Chat Completions 호환 SSE |
+| Gemini | API Key | Gemini `streamGenerateContent` SSE |
+| OpenAI-compatible | API Key | 정규화된 `/v1/chat/completions` SSE |
+| Codex CLI Auth | 기존 Codex CLI 로그인 | read-only·ephemeral `codex exec --json` JSONL |
 
-- Provider type: `openai-compatible`
-- 요청 endpoint: 정규화된 Base URL의 `/chat/completions`
-- 인증: Bearer API Key
-- 응답: `text/event-stream`
-
-Anthropic 전용 Messages API, Gemini 전용 API, 로컬 모델 자동 탐색, OAuth, tool calling, 이미지 입력은 MVP 범위 밖입니다. 해당 서비스도 OpenAI 호환 gateway를 제공하는 경우에만 연결할 수 있습니다.
+Tool calling, 이미지 입력, 앱 내부 OAuth 토큰 보관, 임의 shell 실행, Provider가 생성한 명령의 자동 실행은 지원하지 않습니다.
 
 ## AI Context 포함·제외 정보
 
@@ -231,7 +259,7 @@ Anthropic 전용 Messages API, Gemini 전용 API, 로컬 모델 자동 탐색, O
 ## 터미널 승인 정책
 
 - 표시 문자열, 실행 파일, 인자 배열이 allowlist와 정확히 일치해야 합니다.
-- 현재 allowlist는 `./gradlew test --tests PostControllerTest`입니다.
+- 현재 allowlist는 `./gradlew test --tests '*PostControllerTest'`입니다.
 - 승인 토큰은 WebContents owner와 현재 Workspace에 묶인 60초 유효 일회용 값입니다.
 - 실행 직전에 `gradlew`가 일반 파일이며 심볼릭 링크가 아닌지 다시 검사합니다.
 - shell 문자열 실행이나 AI가 생성한 임의 명령은 허용하지 않습니다.
@@ -283,6 +311,14 @@ npm rebuild node-pty
 
 폴더 선택을 취소하지 않았는지, 파일이 승인된 root 내부인지, 심볼릭 링크가 아닌지, `.git`·`node_modules`·`dist`·비밀 파일 정책에 걸리지 않는지 확인합니다. 파일이 외부에서 변경됐다면 편집 내용을 보존한 채 reload 또는 충돌 해결 흐름을 사용합니다.
 
+### Spring Boot 환경 생성 오류
+
+선택한 폴더가 비어 있는지 확인합니다. 기존 프로젝트를 덮어쓰지 않으므로 `.DS_Store` 외 파일이 있으면 생성이 중단됩니다. Java와 `javac`가 모두 21 이상인지, `gradlew` 실행 권한이 있는지 환경 점검에서 확인합니다. 첫 Gradle 실행에는 네트워크가 필요할 수 있습니다.
+
+### Codex 연결 오류
+
+환경 점검에서 Codex CLI 경로와 버전을 확인한 뒤 Provider 설정의 **상태 새로고침**을 실행합니다. 로그인되지 않았다면 명시적으로 **Codex 로그인**을 시작하고 완료 후 다시 상태를 확인합니다. Study Builder는 Codex 인증 파일을 대신 수정하지 않습니다.
+
 ### Provider 연결 오류
 
 Base URL이 HTTPS인지 확인하고, 로컬 서버만 loopback HTTP를 사용합니다. endpoint에 query·fragment·내장 credential을 넣지 마십시오. API Key가 존재하고 기본 Provider가 지정됐는지 확인한 뒤 연결 검사를 다시 실행합니다. 인증, rate limit, server, timeout, network, protocol 오류는 서로 다른 상태로 표시됩니다.
@@ -295,7 +331,8 @@ Unit, Integration, Electron E2E, 패키지 Smoke Test는 로컬 fake Provider를
 
 - unsigned, not-notarized macOS current-architecture package만 대상
 - Windows·Linux package 인증 없음
-- Provider는 OpenAI-compatible Chat Completions SSE 한 종류
+- Provider는 OpenAI·Gemini·OpenAI-compatible·Codex CLI Auth만 지원
+- Spring Boot 템플릿은 Java 21과 최초 Gradle dependency 다운로드가 필요
 - 터미널 명령은 단일 Gradle 테스트 allowlist
 - Git GUI, language server, debugger, plugin marketplace 없음
 - 로그인, cloud sync, collaboration, telemetry, auto-update 없음
@@ -317,9 +354,13 @@ study-builder/
    │  ├─ ipc/
    │  ├─ storage/
    │  ├─ workspace/
+   │  ├─ environment/
    │  ├─ terminal/
    │  ├─ provider/
    │  └─ assistant/
+   ├─ resources/
+   │  ├─ template-sources/spring-boot-rest/
+   │  └─ templates/spring-boot-rest.zip
    ├─ src/                  # React Renderer
    ├─ tests/
    │  ├─ unit/

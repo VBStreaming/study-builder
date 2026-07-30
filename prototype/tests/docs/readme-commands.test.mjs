@@ -122,7 +122,7 @@ for (const requiredPolicy of [
   "contextIsolation: true",
   "sandbox: true",
   "nodeIntegration: false",
-  "./gradlew test --tests PostControllerTest",
+  "./gradlew test --tests '*PostControllerTest'",
   "openai-compatible",
   "safeStorage",
   "실제 API Key가 필요하지 않습니다",

@@ -8,6 +8,7 @@
 - Node.js `22.23.1`
 - npm
 - Xcode Command Line Tools, Python 3, `make`
+- Spring Boot 실습 실행 시 Java/JDK 21
 - unsigned current-architecture package
 
 Windows와 Linux package는 인증하지 않으며 macOS 산출물은 서명되지 않았고 공증되지 않았습니다.
@@ -25,7 +26,22 @@ npm run dev:desktop
 npm run dev
 ```
 
-브라우저 fallback은 UI 검토용이며 실제 Workspace, PTY, `safeStorage`, Electron IPC 검증을 대체하지 않습니다.
+브라우저 fallback은 UI 검토용이며 실제 Workspace, 템플릿 생성, PTY, `safeStorage`, Electron IPC 검증을 대체하지 않습니다.
+
+## 실습 Workspace 초기화
+
+Electron 앱에서 빈 폴더를 선택하고 **환경 점검 → Spring Boot 환경 만들기**를 실행합니다. 내장 템플릿은 `resources/templates/spring-boot-rest.zip`이며 `npm run build:templates`로 source에서 결정적으로 다시 생성할 수 있습니다. 기존 파일이 있는 폴더는 덮어쓰지 않습니다.
+
+환경 점검은 Java Runtime, `javac`, Python 3, Git, Homebrew, Codex CLI와 Gradle Wrapper를 실제 실행 파일 경로 기준으로 확인합니다. JDK와 Python은 앱이 자동 설치하지 않습니다.
+
+## Provider 유형
+
+- OpenAI API Key
+- Gemini API Key
+- OpenAI-compatible Base URL/API Key
+- 설치된 Codex CLI의 기존 로그인 상태
+
+Codex Provider는 인증 파일을 복사하지 않고 `codex login status`와 read-only·ephemeral `codex exec --json` 흐름만 사용합니다.
 
 ## 전체 검증
 
@@ -73,7 +89,7 @@ Provider metadata에는 키 원문이 없습니다. 키는 macOS `safeStorage`�
 - Workspace는 사용자가 승인한 canonical root 내부의 허용된 텍스트 파일만 접근합니다.
 - AI Context는 승인된 질문, 현재 페이지·단계, 선택 파일, 제한된 터미널 요약만 포함합니다.
 - AI 출력은 파일이나 터미널 capability를 직접 호출하지 못합니다.
-- 터미널은 `./gradlew test --tests PostControllerTest`의 정확한 승인만 실행합니다.
+- 터미널은 `./gradlew test --tests '*PostControllerTest'`의 정확한 승인만 실행합니다.
 - 테스트 주입은 Main의 `NODE_ENV=test` 분기이며 preload API에 노출되지 않습니다.
 
 ## 복구 체크리스트
@@ -102,7 +118,7 @@ Node.js와 macOS architecture가 맞는지 확인하고 다른 플랫폼에서 �
 
 ### Workspace 또는 Provider 오류
 
-Workspace root, 심볼릭 링크, 비밀 파일 정책, 외부 수정 revision을 확인합니다. Provider는 HTTPS 또는 loopback HTTP, OpenAI-compatible `/v1/chat/completions` SSE, 기본 Provider와 키 존재 여부를 확인합니다.
+Workspace root, 심볼릭 링크, 비밀 파일 정책, 외부 수정 revision을 확인합니다. Provider 유형에 맞는 인증과 endpoint를 확인합니다. OpenAI-compatible은 HTTPS 또는 loopback HTTP를 사용하고, Codex는 CLI 설치·로그인 상태를 확인합니다.
 
 ## 테스트 자격 증명
 
