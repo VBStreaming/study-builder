@@ -3,10 +3,10 @@ import { join } from "node:path"
 
 export const practiceTemplateMarker = {
   id: "spring-boot-rest",
-  version: 2,
-  displayName: "Studymate Spring Boot 전체 과정",
+  version: 3,
+  displayName: "Studymate Spring Boot 시작 프로젝트",
   requiredJavaMajor: 21,
-  entryFile: "src/main/java/com/ducami/studymate/domain/study/controller/StudyController.java",
+  entryFile: "src/main/java/com/ducami/studymate/StudymateApplication.java",
   guideFile: "docs/LEARNING.md",
   testCommand: "./gradlew test",
 } as const

@@ -40,15 +40,21 @@ describe("WorkspaceTemplateService", () => {
     if (!result.ok) return
     expect(result.value).toMatchObject({
       templateId: "spring-boot-rest",
-      templateVersion: 2,
-      entryFile: "src/main/java/com/ducami/studymate/domain/study/controller/StudyController.java",
+      templateVersion: 3,
+      entryFile: "src/main/java/com/ducami/studymate/StudymateApplication.java",
       guideFile: "docs/LEARNING.md",
       testCommand: "./gradlew test",
     })
-    expect(result.value.createdFiles).toBeGreaterThan(60)
+    expect(result.value.createdFiles).toBe(15)
     expect(result.value.archiveSha256).toMatch(/^[a-f0-9]{64}$/u)
     expect(await readFile(join(root, "build.gradle"), "utf8")).toContain("JavaLanguageVersion.of(21)")
-    expect(await readFile(join(root, result.value.entryFile), "utf8")).toContain("@RequestMapping(\"/api/v1/studies\")")
+    expect(await readFile(join(root, result.value.entryFile), "utf8")).toContain("@SpringBootApplication")
+    await expect(
+      readFile(
+        join(root, "src/main/java/com/ducami/studymate/domain/study/controller/StudyController.java"),
+        "utf8",
+      ),
+    ).rejects.toMatchObject({ code: "ENOENT" })
     expect(await readFile(join(root, "gradlew"), "utf8")).toContain("gradle-wrapper.jar")
   })
 
