@@ -40,6 +40,7 @@ export function createServices(
       "wiki.remove": appHandlers?.["wiki.remove"] ?? handler,
       "wiki.savePracticeNote": appHandlers?.["wiki.savePracticeNote"] ?? handler,
       "workspace.pick": workspaceHandlers?.handlers["workspace.pick"] ?? handler,
+      "workspace.restore": workspaceHandlers?.handlers["workspace.restore"] ?? handler,
       "workspace.tree": workspaceHandlers?.handlers["workspace.tree"] ?? handler,
       "file.read": workspaceHandlers?.handlers["file.read"] ?? handler,
       "file.create": workspaceHandlers?.handlers["file.create"] ?? handler,

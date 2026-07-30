@@ -145,6 +145,7 @@ interface StudyBuilderApi {
   }
   readonly workspace: {
     readonly pick: () => Promise<IpcResult<{ readonly id: string; readonly name: string; readonly rootName: string } | null>>
+    readonly restore: () => Promise<IpcResult<{ readonly id: string; readonly name: string; readonly rootName: string } | null>>
     readonly tree: (input: { readonly relativePath: string; readonly maxDepth: 20 }) => Promise<IpcResult<readonly WorkspaceTreeEntry[]>>
     readonly createDirectory: (input: { readonly relativePath: string }) => Promise<IpcResult<{ readonly relativePath: string; readonly revision: number }>>
     readonly rename: (input: { readonly fromRelativePath: string; readonly toRelativePath: string; readonly expectedRevision: number }) => Promise<IpcResult<{ readonly fromRelativePath: string; readonly relativePath: string; readonly revision: number }>>

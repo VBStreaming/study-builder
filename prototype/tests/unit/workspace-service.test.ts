@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rename, stat, symlink, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readFile, realpath, rename, stat, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -46,6 +46,33 @@ describe("WorkspaceService", () => {
     )
     expect(selected.ok && selected.value?.id).toMatch(/^[a-f0-9]{64}$/u)
     expect(selected.ok && selected.value?.id).not.toContain(root)
+  })
+
+  it("restores the last approved workspace without exposing its absolute path", async () => {
+    // Given: a selected workspace and a private recent-workspace file.
+    const { root, trash } = await fixture()
+    const recentWorkspaceFile = join(root, "state", "recent-workspace.json")
+    const first = new WorkspaceService({
+      showOpenDialog: async () => ({ canceled: false, filePaths: [root] }),
+      trashItem: async (target) => {
+        await rename(target, join(trash, target.split("/").at(-1) ?? "entry"))
+      },
+      recentWorkspaceFile,
+    })
+    const selected = await first.pick()
+
+    // When: a new Main-process service starts with the same private state file.
+    const restarted = new WorkspaceService({
+      showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+      trashItem: first.options.trashItem,
+      recentWorkspaceFile,
+    })
+    const restored = await restarted.restore()
+
+    // Then: the same opaque grant is restored and the Renderer-facing value has no host path.
+    expect(restored).toEqual(selected)
+    expect(JSON.stringify(restored)).not.toContain(root)
+    expect(restarted.currentRoot()).toBe(await realpath(root))
   })
 
   it("creates reads writes and lists bounded workspace text files", async () => {

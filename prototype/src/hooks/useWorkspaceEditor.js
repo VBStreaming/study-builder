@@ -14,6 +14,7 @@ function touchesPath(change, relativePath) {
 
 export function useWorkspaceEditor({
   initialPath,
+  restorePrevious = false,
   onDirtyChange,
   onSelectPath,
   onEnvironmentChange,
@@ -39,6 +40,7 @@ export function useWorkspaceEditor({
   const environmentChangeRef = useRef(onEnvironmentChange)
   const workspaceChangeRef = useRef(onWorkspaceChange)
   const connectionAbortRef = useRef(null)
+  const restoreAttemptedRef = useRef(false)
   fileRef.current = file
   dirtyRef.current = dirty
   dirtyChangeRef.current = onDirtyChange
@@ -83,7 +85,11 @@ export function useWorkspaceEditor({
     return loaded
   }, [])
 
-  const connect = useCallback(async (confirmed = false) => {
+  const connectUsing = useCallback(async (
+    selectWorkspace,
+    confirmed = false,
+    restoring = false,
+  ) => {
     if (
       dirtyRef.current
       && !confirmed
@@ -97,10 +103,14 @@ export function useWorkspaceEditor({
     setPending(true)
     setError(null)
     try {
-      const selected = await workspaceService.pick()
+      const selected = await selectWorkspace()
       if (connection.signal.aborted) return null
       if (selected === null) {
-        setMessage("폴더 선택을 취소했습니다.")
+        setMessage(
+          restoring
+            ? "이전에 사용한 실습 폴더를 찾지 못했습니다. 폴더를 다시 선택해 주세요."
+            : "폴더 선택을 취소했습니다.",
+        )
         return null
       }
       if (
@@ -148,6 +158,20 @@ export function useWorkspaceEditor({
       }
     }
   }, [initialPath, loadFile, refreshTree])
+
+  const connect = useCallback(
+    (confirmed = false) => {
+      restoreAttemptedRef.current = true
+      return connectUsing(() => workspaceService.pick(), confirmed, false)
+    },
+    [connectUsing],
+  )
+
+  useEffect(() => {
+    if (!restorePrevious || restoreAttemptedRef.current) return
+    restoreAttemptedRef.current = true
+    void connectUsing(() => workspaceService.restore(), true, true)
+  }, [connectUsing, restorePrevious])
 
   useEffect(() => {
     if (grant === null) return undefined

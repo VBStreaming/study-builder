@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto"
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { dirname } from "node:path"
 import type { IpcResult } from "../ipc/errors.js"
 import { failure } from "../ipc/errors.js"
 import {
@@ -10,7 +12,7 @@ import {
   writeWorkspaceFile,
 } from "./workspace-files.js"
 import type { WorkspaceTreeEntry } from "./workspace-files.js"
-import { pickWorkspace } from "./workspace-picker.js"
+import { grantWorkspacePath, pickWorkspace } from "./workspace-picker.js"
 import type { NativeDirectoryPicker } from "./workspace-picker.js"
 import type { WorkspaceGrant } from "./workspace-policy.js"
 import {
@@ -35,6 +37,7 @@ type WorkspaceServiceOptions = {
   readonly copyFileExclusive?: (source: string, destination: string) => Promise<void>
   readonly copyDirectoryExclusive?: (source: string, destination: string) => Promise<void>
   readonly retireFile?: (source: string) => Promise<void>
+  readonly recentWorkspaceFile?: string
 }
 
 type ActiveWatch = {
@@ -66,18 +69,77 @@ export class WorkspaceService {
     const selected = await pickWorkspace(this.options.showOpenDialog)
     if (!selected.ok) return selected
     if (selected.value === null) return { ok: true, value: null }
+    await this.remember(selected.value.canonicalRoot)
+    return this.activate(selected.value)
+  }
+
+  async restore(): Promise<IpcResult<{
+    readonly id: string
+    readonly name: string
+    readonly rootName: string
+  } | null>> {
+    const file = this.options.recentWorkspaceFile
+    if (file === undefined) return { ok: true, value: null }
+    try {
+      const parsed: unknown = JSON.parse(await readFile(file, "utf8"))
+      if (
+        typeof parsed !== "object"
+        || parsed === null
+        || Array.isArray(parsed)
+        || Object.keys(parsed).length !== 1
+        || !("path" in parsed)
+        || typeof parsed.path !== "string"
+      ) {
+        return { ok: true, value: null }
+      }
+      const granted = await grantWorkspacePath(parsed.path)
+      return granted.ok ? this.activate(granted.value) : { ok: true, value: null }
+    } catch (error) {
+      if (
+        error instanceof Error
+        && "code" in error
+        && error.code === "ENOENT"
+      ) {
+        return { ok: true, value: null }
+      }
+      return { ok: true, value: null }
+    }
+  }
+
+  private activate(selected: WorkspaceGrant): IpcResult<{
+    readonly id: string
+    readonly name: string
+    readonly rootName: string
+  }> {
     this.stopActiveWatch()
-    this.grant = selected.value
+    this.grant = selected
     this.grantId = createHash("sha256")
-      .update(selected.value.canonicalRoot)
+      .update(selected.canonicalRoot)
       .digest("hex")
     return {
       ok: true,
       value: {
         id: this.grantId,
-        name: selected.value.displayName,
-        rootName: selected.value.displayName,
+        name: selected.displayName,
+        rootName: selected.displayName,
       },
+    }
+  }
+
+  private async remember(canonicalRoot: string): Promise<void> {
+    const file = this.options.recentWorkspaceFile
+    if (file === undefined) return
+    const temporary = `${file}.${randomUUID()}.tmp`
+    try {
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(temporary, JSON.stringify({ path: canonicalRoot }), {
+        encoding: "utf8",
+        mode: 0o600,
+      })
+      await rename(temporary, file)
+    } catch {
+      // A recent-folder shortcut must never block the currently approved workspace.
+      await rm(temporary, { force: true }).catch(() => undefined)
     }
   }
 

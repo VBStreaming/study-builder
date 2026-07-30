@@ -54,6 +54,7 @@ const EXPECTED_ROWS = [
   ["wiki.remove", "sb:wiki:remove", ["documentId", "expectedRevision", "confirmed"], ["documentId"]],
   ["wiki.savePracticeNote", "sb:wiki:save-practice-note", ["documentId", "expectedRevision", "anchorId", "note", "runSummary"], ["revision", "document"]],
   ["workspace.pick", "sb:workspace:pick", [], ["grant|null"]],
+  ["workspace.restore", "sb:workspace:restore", [], ["grant|null"]],
   ["workspace.tree", "sb:workspace:tree", ["relativePath", "maxDepth"], ["entries"]],
   ["file.read", "sb:file:read", ["relativePath"], ["relativePath", "content", "revision"]],
   ["file.create", "sb:file:create", ["relativePath", "content?"], ["relativePath", "revision"]],
@@ -99,6 +100,7 @@ const EXPECTED_POLICIES = [
   ["wiki.remove", "loaded document and explicit delete confirmation", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
   ["wiki.savePracticeNote", "Save-to-Wiki preview confirmed", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
   ["workspace.pick", "no dirty-buffer/process/stream transition", ["IO_ERROR"], "dialog cancel returns null"],
+  ["workspace.restore", "previously approved canonical workspace still exists", [], "missing or invalid recent workspace returns null"],
   ["workspace.tree", "canonical workspace grant", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "IO_ERROR"], "none"],
   ["file.read", "canonical workspace grant", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "IO_ERROR"], "none"],
   ["file.create", "canonical workspace grant, existing canonical parent, and absent destination", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
@@ -164,8 +166,8 @@ describe("IPC contracts", () => {
 
     // Then: every row and fixed channel is exact and unique.
     expect(publicRows).toEqual(EXPECTED_ROWS)
-    expect(new Set(channels).size).toBe(42)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(37)
+    expect(new Set(channels).size).toBe(43)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(38)
     expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(5)
   })
 
@@ -184,7 +186,7 @@ describe("IPC contracts", () => {
     const policyCount = policies.length
 
     // Then: every policy and shared bound is pinned exactly.
-    expect(policyCount).toBe(42)
+    expect(policyCount).toBe(43)
     expect(policies).toEqual(EXPECTED_POLICIES)
     expect(Contracts.ERROR_CODES).toEqual([
       "INVALID_INPUT",
@@ -262,8 +264,8 @@ describe("IPC contracts", () => {
       ]
     })
 
-    // Then: all 168 mutations are observable contract failures.
-    expect(mutations).toHaveLength(42 * 4)
+    // Then: all 172 mutations are observable contract failures.
+    expect(mutations).toHaveLength(43 * 4)
     expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 

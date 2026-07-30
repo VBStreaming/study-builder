@@ -19,6 +19,7 @@ function unavailableApi() {
   return {
     workspace: {
       pick: failure,
+      restore: failure,
       tree: failure,
       createDirectory: failure,
       rename: failure,
@@ -46,6 +47,7 @@ const api = window.studyBuilder ?? unavailableApi()
 export const workspaceService = {
   isDesktop: window.studyBuilder !== undefined,
   pick: async () => unwrap(await api.workspace.pick()),
+  restore: async () => unwrap(await api.workspace.restore()),
   tree: async () => unwrap(await api.workspace.tree({ relativePath: "", maxDepth: 20 })),
   read: async (relativePath) => unwrap(await api.file.read({ relativePath })),
   createFile: async (relativePath, content = "") =>

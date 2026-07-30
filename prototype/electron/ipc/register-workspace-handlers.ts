@@ -14,6 +14,7 @@ import type { WorkspaceService } from "../workspace/workspace-service.js"
 
 type WorkspaceMember =
   | "workspace.pick"
+  | "workspace.restore"
   | "workspace.tree"
   | "file.read"
   | "file.create"
@@ -36,6 +37,7 @@ export function createWorkspaceHandlers(options: {
   return {
     handlers: {
       "workspace.pick": async () => options.service.pick(),
+      "workspace.restore": async () => options.service.restore(),
       "workspace.tree": async (input) => {
         const parsed = validateWorkspaceTree(input)
         return parsed.ok ? options.service.tree(parsed.value) : parsed

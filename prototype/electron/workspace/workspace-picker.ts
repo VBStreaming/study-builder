@@ -31,10 +31,22 @@ export async function pickWorkspace(
     ) {
       return ioFailure();
     }
-    const canonicalRoot = await realpath(selectedPath);
-    if (!(await lstat(canonicalRoot)).isDirectory()) {
+    return grantWorkspacePath(selectedPath);
+  } catch (error) {
+    if (error instanceof Error) {
       return ioFailure();
     }
+    throw error;
+  }
+}
+
+export async function grantWorkspacePath(
+  selectedPath: string,
+): Promise<WorkspaceResult<WorkspaceGrant>> {
+  try {
+    if (!path.isAbsolute(selectedPath)) return ioFailure();
+    const canonicalRoot = await realpath(selectedPath);
+    if (!(await lstat(canonicalRoot)).isDirectory()) return ioFailure();
     return {
       ok: true,
       value: {
@@ -43,9 +55,7 @@ export async function pickWorkspace(
       },
     };
   } catch (error) {
-    if (error instanceof Error) {
-      return ioFailure();
-    }
+    if (error instanceof Error) return ioFailure();
     throw error;
   }
 }

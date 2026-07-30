@@ -151,6 +151,19 @@ async function pickWorkspace(): Promise<unknown> {
   return result
 }
 
+async function restoreWorkspace(): Promise<unknown> {
+  const result = await ipcRenderer.invoke("sb:workspace:restore")
+  if (
+    isRecord(result)
+    && result["ok"] === true
+    && Object.hasOwn(result, "value")
+    && result["value"] !== null
+  ) {
+    ownedWatchId = null
+  }
+  return result
+}
+
 async function watchWorkspace(): Promise<unknown> {
   const result = await ipcRenderer.invoke("sb:workspace:watch")
   if (isRecord(result) && result["ok"] === true && isRecord(result["value"])) {
@@ -251,6 +264,7 @@ const studyBuilder = {
   },
   workspace: {
     pick: pickWorkspace,
+    restore: restoreWorkspace,
     tree: (input: unknown) => ipcRenderer.invoke("sb:workspace:tree", input),
     createDirectory: (input: unknown) =>
       ipcRenderer.invoke("sb:workspace:create-directory", input),

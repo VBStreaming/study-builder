@@ -90,6 +90,11 @@ function createMainWindow(): BrowserWindow {
   const workspaceService = new WorkspaceService({
     showOpenDialog: workspacePicker(window),
     trashItem: workspaceTrashItem(),
+    recentWorkspaceFile: join(
+      app.getPath("userData"),
+      "study-builder",
+      "recent-workspace.json",
+    ),
     ...workspaceRenameFailureInjection(),
   })
   const templateArchivePath = app.isPackaged
