@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   CircleHelp,
+  FileUp,
   GripVertical,
   History,
   Link2,
@@ -10,7 +11,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActionButton,
   BookIdentity,
@@ -18,6 +19,9 @@ import {
   SearchField,
   SegmentedControl,
 } from "../ui/UiPrimitives.jsx";
+import { parseMarkdownDocument } from "./markdown.js";
+
+const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
 function WikiHeader({
   editMode,
@@ -74,8 +78,11 @@ function WikiToc({
   documentId,
   onSelect,
   onCreate,
+  onImport,
+  importMessage,
 }) {
   const [query, setQuery] = useState("");
+  const importInput = useRef(null);
   const filtered = documents.filter((document) =>
     document.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -97,10 +104,28 @@ function WikiToc({
       </label>
       <div className="spring-toc-label">
         <span>문서</span>
+        <IconAction
+          label="Markdown 가져오기"
+          onClick={() => importInput.current?.click()}
+        >
+          <FileUp size={15} />
+        </IconAction>
         <IconAction label="새 위키 문서" onClick={onCreate}>
           <Plus size={15} />
         </IconAction>
+        <input
+          ref={importInput}
+          hidden
+          type="file"
+          accept=".md,text/markdown"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void onImport(file);
+          }}
+        />
       </div>
+      {importMessage ? <p role="status">{importMessage}</p> : null}
       <nav className="spring-document-list">
         {filtered.map((document) => (
           <button
@@ -285,6 +310,7 @@ export function SpringWikiScreen({
   const [blocks, setBlocks] = useState(document?.blocks ?? []);
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState("idle");
+  const [importMessage, setImportMessage] = useState("");
   const editMode = documentMode === "edit";
 
   useEffect(() => {
@@ -322,6 +348,33 @@ export function SpringWikiScreen({
     if (!confirmDiscard()) return;
     const created = await onCreateDocument();
     if (created) onDocumentModeChange("edit");
+  };
+
+  const importMarkdown = async (file) => {
+    if (!confirmDiscard()) return;
+    if (!file.name.toLowerCase().endsWith(".md") || file.size > MAX_MARKDOWN_BYTES) {
+      setImportMessage("1MB 이하의 Markdown(.md) 파일만 가져올 수 있습니다.");
+      return;
+    }
+    try {
+      const source = new TextDecoder("utf-8", { fatal: true }).decode(
+        await file.arrayBuffer(),
+      );
+      const parsed = parseMarkdownDocument(file.name, source);
+      if (parsed.blocks.length === 0) {
+        setImportMessage("가져올 내용이 없는 Markdown 파일입니다.");
+        return;
+      }
+      const created = await onCreateDocument(parsed.title, parsed.blocks);
+      setImportMessage(
+        created
+          ? "Markdown 문서를 가져왔습니다."
+          : "Markdown 문서를 저장하지 못했습니다. 파일 내용을 확인해 주세요.",
+      );
+      if (created) onDocumentModeChange("read");
+    } catch {
+      setImportMessage("Markdown 파일을 읽지 못했습니다.");
+    }
   };
 
   const save = async () => {
@@ -381,6 +434,8 @@ export function SpringWikiScreen({
         documentId={document?.id}
         onSelect={select}
         onCreate={create}
+        onImport={importMarkdown}
+        importMessage={importMessage}
       />
       <main className="spring-wiki-canvas">
         {!document ? (

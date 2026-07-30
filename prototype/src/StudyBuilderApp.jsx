@@ -324,8 +324,8 @@ export function StudyBuilderApp() {
     return selected;
   };
 
-  const createDocument = async () => {
-    const created = await builder.createDocument();
+  const createDocument = async (title, blocks) => {
+    const created = await builder.createDocument(title, blocks);
     if (created) {
       replaceTabSession(
         openAppTab(

@@ -222,6 +222,62 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
   }
 });
 
+test("imports a user-selected Markdown file and restores its blocks", async ({}, testInfo) => {
+  const userData = testInfo.outputPath("user-data");
+  let app = await launch(userData);
+
+  try {
+    const page = await app.firstWindow();
+    await page.getByRole("button", { name: "위키로 이어보기" }).click();
+    await expect(page.getByLabel("Markdown 가져오기")).toBeVisible();
+    const importInput = page.locator('input[type="file"][accept=".md,text/markdown"]');
+    await importInput.setInputFiles({
+      name: "not-markdown.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("text"),
+    });
+    await expect(page.getByRole("status")).toHaveText(
+      "1MB 이하의 Markdown(.md) 파일만 가져올 수 있습니다.",
+    );
+    await importInput.setInputFiles({
+      name: "too-large.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.alloc(1024 * 1024 + 1, "a"),
+    });
+    await expect(page.getByRole("status")).toHaveText(
+      "1MB 이하의 Markdown(.md) 파일만 가져올 수 있습니다.",
+    );
+    await importInput.setInputFiles({
+      name: "invalid.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from([0xff]),
+    });
+    await expect(page.getByRole("status")).toHaveText(
+      "Markdown 파일을 읽지 못했습니다.",
+    );
+    await importInput.setInputFiles({
+      name: "real-notes.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# 실제 노트\n\n## 확인할 내용\n사용자가 고른 파일입니다.\n\n```ts\nconst real = true\n```"),
+    });
+    await expect(page.getByRole("status")).toHaveText("Markdown 문서를 가져왔습니다.");
+    await expect(page.getByRole("heading", { name: "실제 노트" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "확인할 내용" })).toBeVisible();
+    await expect(page.getByText("const real = true")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+
+  app = await launch(userData);
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByRole("heading", { name: "실제 노트" })).toBeVisible();
+    await expect(page.getByText("사용자가 고른 파일입니다.")).toBeVisible();
+  } finally {
+    await app.close();
+  }
+});
+
 test("cancel saves nothing and confirm persists one practice note", async ({}, testInfo) => {
   // Given
   const userData = testInfo.outputPath("user-data");

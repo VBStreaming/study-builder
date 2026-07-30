@@ -105,37 +105,43 @@ export function useStudyBuilderState() {
     [fail],
   );
 
-  const createDocument = useCallback(async () => {
-    setModel((current) => ({ ...current, operation: "pending", error: null }));
-    try {
-      const created = await appService.createDocument(
-        model.state.book,
-        "새 문서",
-        [{ id: crypto.randomUUID(), type: "paragraph", content: "" }],
-      );
-      const position = await appService.updateState(created.revision, {
-        page: created.document.id,
-      });
-      setModel((current) => ({
-        ...current,
-        operation: "success",
-        revision: position.revision,
-        state: position.state,
-        documents: [
-          ...current.documents,
-          {
-            id: created.document.id,
-            bookId: created.document.bookId,
-            title: created.document.title,
-          },
-        ],
-        document: created.document,
-      }));
-      return created.document;
-    } catch (error) {
-      return fail(error);
-    }
-  }, [fail, model.state]);
+  const createDocument = useCallback(
+    async (
+      title = "새 문서",
+      blocks = [{ id: crypto.randomUUID(), type: "paragraph", content: "" }],
+    ) => {
+      setModel((current) => ({ ...current, operation: "pending", error: null }));
+      try {
+        const created = await appService.createDocument(
+          model.state.book,
+          title,
+          blocks,
+        );
+        const position = await appService.updateState(created.revision, {
+          page: created.document.id,
+        });
+        setModel((current) => ({
+          ...current,
+          operation: "success",
+          revision: position.revision,
+          state: position.state,
+          documents: [
+            ...current.documents,
+            {
+              id: created.document.id,
+              bookId: created.document.bookId,
+              title: created.document.title,
+            },
+          ],
+          document: created.document,
+        }));
+        return created.document;
+      } catch (error) {
+        return fail(error);
+      }
+    },
+    [fail, model.state],
+  );
 
   const saveDocument = useCallback(
     async (title, blocks) => {
