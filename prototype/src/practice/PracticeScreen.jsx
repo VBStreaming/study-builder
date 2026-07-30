@@ -146,7 +146,7 @@ export function PracticeScreen({
     try {
       const report = await environmentService.inspect();
       setEnvironmentReport(report);
-      if (open || !report.ready) setEnvironmentOpen(true);
+      if (open) setEnvironmentOpen(true);
       return report;
     } catch (error) {
       setEnvironmentError(error instanceof Error ? error.message : "환경을 점검하지 못했습니다.");
@@ -161,7 +161,8 @@ export function PracticeScreen({
     if (!(await onBeforeWorkspaceChange())) return null;
     const selected = await workspace.connect(true);
     if (selected === null) return null;
-    await inspectEnvironment({ open: true });
+    const report = await inspectEnvironment();
+    if (report && !report.ready) setEnvironmentOpen(true);
     return selected;
   };
 
