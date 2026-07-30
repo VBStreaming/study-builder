@@ -17,3 +17,4 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Learning Mode panel boundaries must be mouse-resizable: practice navigation, learning guide, file tree, and terminal. Keep keyboard arrow resizing and a visible layout-reset action as accessible equivalents.
 - In learning mode, keep the project file tree visible at 1440px, 1280px, and 1024px. Reclaim editor width by collapsing the learning navigation and compressing the guide before hiding the file tree.
 - Keep Home, Wiki, and Learning Mode inside one shared visual system and preserve the current book, page, practice state, and saved notes while switching between them.
+- Runtime UI must come from persisted, imported, workspace, or user-entered data. Hardcoded content is allowed only as an explicitly labeled, replaceable first-run sample and must never masquerade as user data.

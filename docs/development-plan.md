@@ -1,12 +1,41 @@
 # Study Builder Electron MVP 개발 계획
 
-> 상태: **계획 בלבד — 아직 Electron, 실제 로컬 파일 편집, PTY, 공급자 연동, 영구 저장소는 구현되지 않았다.**
+> 상태: **Electron MVP 구현 완료, 상용화 P0 진행 중**
 >
-> 기준일: 2026-07-29 · 대상: macOS 우선의 로컬 Electron MVP
+> 기준일: 2026-07-30 · 대상: macOS 우선의 로컬 Electron 제품
+
+## 0. 상용화 기준선과 피드백 반영
+
+2026-07-30에 `study-builder-operational-providers.zip`의 20개 선행 커밋을 현재
+`main`에 fast-forward로 반영했다. ZIP 원본의 마지막 커밋은 `03e796c`이며,
+가져온 뒤 macOS 경로 및 운영 흐름 회귀를 `ca74cbe`, `797dafb`에서 보정했다.
+기준선 검증 결과는 Vitest 190개, Electron E2E 40개, TypeScript 검사,
+desktop production build 통과다. 사용자 소유 `.omo` 변경과 ZIP 원본은
+커밋에서 제외했다.
+
+상용화 요구사항의 출처는 Notion 피드백
+`3ad6e559a650802984bde7a33d2645c5`와 기존 Figma/감사 이미지다. 다음 순서로
+진행한다.
+
+| 우선순위 | 목표 | 완료 조건 |
+| --- | --- | --- |
+| P0 | 하드코딩 런타임 제거 | Wiki와 Learning 화면이 저장 문서·선택 workspace·명시적 초기 샘플만 사용한다. 특수 문서 ID에 따른 고정 렌더링과 선택하지 않은 문맥/팝업을 제거한다. |
+| P0 | 실제 Wiki 데이터 흐름 | 모든 문서를 같은 block renderer로 표시하고 목차를 block에서 생성한다. Markdown 가져오기는 사용자가 고른 UTF-8 `.md`만 허용하고 크기 제한·오류 처리를 둔다. |
+| P0 | 기존 조작 완결 | 표시된 버튼은 실제 동작하거나 비활성 이유를 제공한다. 저장 실패, 미저장 변경, 삭제 확인, 빈 상태를 실제 저장소 흐름으로 검증한다. |
+| P0 | 창·탭·탐색 일관성 | 중복 로고를 제거하고 title bar 전체 drag 영역, 탭 재정렬, Wiki/Practice 공통 탐색을 하나의 규칙으로 맞춘다. |
+| P0 | 디자인 기준 합의 | 현재 ZIP Wiki와 기존 승인 이미지의 8.4% 차이를 임계값 완화로 숨기지 않는다. Figma/최신 승인 화면 중 기준을 확정한 뒤 baseline을 갱신한다. |
+| P1 | block 편집 완결 | heading/paragraph/code/table별 생성·편집, drag reorder, table 행·열 조작, source 연결을 저장 데이터로 제공한다. |
+| P1 | Provider 확대 | 현재 OpenAI-compatible adapter를 기준으로 Gemini API-key adapter와 로컬 provider를 추가하되 renderer 계약은 유지한다. |
+| P2 | 배포 운영 | 서명·공증, 자동 업데이트, crash/privacy 정책, 릴리스 채널과 지원 문서를 마련한다. |
+
+P0 단계에서는 새 상태 프레임워크나 데이터베이스를 도입하지 않는다. 이미
+구현된 versioned JSON repository, typed IPC, workspace grant, `safeStorage`,
+OpenAI-compatible adapter를 재사용한다.
 
 ## 1. 근거와 현재 상태
 
-이 문서는 현재 작업 트리와 다음 근거를 기준으로 한다. `.omo/plans/electron-mvp.md`는 상세 실행 원본이고, 이 문서는 구현자가 바로 실행할 수 있게 그 결정을 저장소 상태에 연결한 한국어 계획이다.
+이 문서는 현재 작업 트리와 다음 근거를 기준으로 한다. 아래 표의 2026-07-29
+항목은 구현 전 기준선 기록이며, 실제 현재 상태는 위 상용화 기준선을 우선한다.
 
 | 근거 | 현재 확인한 사실 | 계획에 반영한 결정 |
 | --- | --- | --- |
