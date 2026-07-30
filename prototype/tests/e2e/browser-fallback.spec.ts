@@ -23,7 +23,7 @@ test.afterAll(async () => {
   await server.close();
 });
 
-test("browser fallback keeps command approval local and reports desktop-only execution", async ({ page }) => {
+test("browser fallback refuses privileged practice execution instead of faking it", async ({ page }) => {
   // Given
   await page.goto(baseUrl);
   await expect(
@@ -35,15 +35,15 @@ test("browser fallback keeps command approval local and reports desktop-only exe
     .getByRole("tablist", { name: "작업공간 모드" })
     .getByRole("tab", { name: "학습" })
     .click();
-  await page.getByRole("button", { name: "테스트 실행" }).last().click();
-  await expect(page.getByText("실행 파일")).toBeVisible();
 
   // When
-  await page.getByRole("button", { name: "실행", exact: true }).click();
+  await page.getByRole("button", { name: "테스트 실행" }).last().click();
 
   // Then
-  await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
-  await expect(
-    page.getByText("데스크톱 앱에서만 터미널을 실행할 수 있습니다."),
-  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Spring Boot 실행 준비" })).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText(
+    "Electron 데스크톱 앱에서만 사용할 수 있습니다.",
+  );
+  await expect(page.getByText("명령 실행 승인")).toHaveCount(0);
 });

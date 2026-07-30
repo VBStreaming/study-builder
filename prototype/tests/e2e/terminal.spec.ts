@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { _electron as electron, expect, test } from "@playwright/test"
 import type { TestInfo } from "@playwright/test"
+import { markPracticeWorkspace } from "./helpers/practice-template"
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
 const mainPath = join(projectRoot, "dist/electron/main.mjs")
@@ -15,6 +16,7 @@ async function launchTerminal(testInfo: TestInfo, script: string) {
   await mkdir(workspace, { recursive: true })
   await writeFile(join(workspace, "gradlew"), script.replaceAll("$RECEIPT", receipt))
   await chmod(join(workspace, "gradlew"), 0o755)
+  await markPracticeWorkspace(workspace)
   const app = await electron.launch({
     args: [mainPath, `--user-data-dir=${testInfo.outputPath("user-data")}`],
     cwd: projectRoot,

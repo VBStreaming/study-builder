@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 import type { Page, TestInfo } from "@playwright/test"
 import type {} from "../../src/electron-api.d.ts"
+import { markPracticeWorkspace } from "./helpers/practice-template"
 import { startFakeProvider } from "./assistant-fixture"
 import {
   createElectronSandbox,
@@ -316,6 +317,7 @@ async function prepareWorkspace(workspace: string): Promise<void> {
     ].join("\n")),
   ])
   await chmod(join(workspace, "gradlew"), 0o755)
+  await markPracticeWorkspace(workspace)
 }
 
 async function launchVisualApp(testInfo: TestInfo): Promise<ElectronFixture> {

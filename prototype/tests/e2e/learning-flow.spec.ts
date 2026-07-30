@@ -6,6 +6,7 @@ import { _electron as electron, expect, test } from "@playwright/test";
 import type { Page, TestInfo } from "@playwright/test";
 import type {} from "../../src/electron-api.d.ts";
 import { closeApp, startFakeProvider } from "./assistant-fixture";
+import { markPracticeWorkspace } from "./helpers/practice-template";
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const mainPath = join(projectRoot, "dist/electron/main.mjs");
@@ -37,6 +38,7 @@ async function createWorkspace(testInfo: TestInfo) {
     ].join("\n"),
   );
   await chmod(join(workspace, "gradlew"), 0o755);
+  await markPracticeWorkspace(workspace);
   return workspace;
 }
 

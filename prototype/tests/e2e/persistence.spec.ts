@@ -4,6 +4,7 @@ import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { _electron as electron, expect, test } from "@playwright/test";
 import type {} from "../../src/electron-api.d.ts";
+import { markPracticeWorkspace } from "./helpers/practice-template";
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url));
 const mainPath = join(projectRoot, "dist/electron/main.mjs");
@@ -105,6 +106,7 @@ async function createTerminalWorkspace(root: string) {
     join(root, "PostController.java"),
     '@PostMapping("/post")\n',
   );
+  await markPracticeWorkspace(root);
   return root;
 }
 

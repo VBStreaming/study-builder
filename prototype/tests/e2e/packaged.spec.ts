@@ -9,6 +9,7 @@ import { _electron as electron, expect, test } from "@playwright/test"
 import type { ElectronApplication, Page } from "@playwright/test"
 import type {} from "../../src/electron-api.d.ts"
 import { startFakeProvider } from "./assistant-fixture"
+import { markPracticeWorkspace } from "./helpers/practice-template"
 
 const execFileAsync = promisify(execFile)
 const projectRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)))
@@ -83,6 +84,7 @@ async function prepareWorkspace(workspace: string): Promise<void> {
     "",
   ].join("\n"))
   await chmod(join(workspace, "gradlew"), 0o755)
+  await markPracticeWorkspace(workspace)
 }
 
 async function descendants(rootPid: number): Promise<number[]> {
