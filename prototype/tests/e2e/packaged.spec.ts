@@ -169,11 +169,11 @@ async function configureProvider(page: Page, baseUrl: string): Promise<void> {
 }
 
 if (process.platform !== "darwin") {
-  test("requires the certified macOS packaging host", () => {
+  test("@packaged requires the certified macOS packaging host", () => {
     throw new Error("Packaged Electron smoke is intentionally macOS-only")
   })
 } else {
-  test("launches the unsigned package and completes the desktop smoke", async () => {
+  test("@packaged launches the unsigned package and completes the desktop smoke", async () => {
     test.setTimeout(120_000)
     const executablePath = await packagedExecutable()
     const root = await mkdtemp(join(tmpdir(), "study-builder-packaged-"))

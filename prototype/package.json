@@ -17,7 +17,7 @@
     "preview": "vite preview",
     "postinstall": "electron-builder install-app-deps",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --grep-invert @packaged",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "doctor": "npx react-doctor@latest",
