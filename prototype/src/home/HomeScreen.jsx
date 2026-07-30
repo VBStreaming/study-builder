@@ -6,6 +6,7 @@ import {
   ActionButton,
   StatusLabel,
 } from "../ui/UiPrimitives.jsx";
+import { practiceSteps } from "../practice/practiceData.js";
 
 function relativeTime(occurredAt) {
   const elapsed = Date.now() - new Date(occurredAt).getTime();
@@ -32,7 +33,7 @@ function ContinueLearning({ book, state, recent, onOpenWiki, onOpenPractice }) {
           </div>
           <div>
             <span>현재 실습 단계</span>
-            <strong>{state.step} / 5 단계</strong>
+            <strong>{state.step} / {practiceSteps.length} 단계</strong>
           </div>
         </div>
         <div className="continue-actions">

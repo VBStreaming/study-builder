@@ -48,20 +48,20 @@ describe("browser app service fallback", () => {
   it("keeps preview cancellation unchanged and saves one approved note", async () => {
     // Given
     const { appService } = await import("../../src/services/app-service.js");
-    const current = await appService.getDocument("spring-controller");
+    const current = await appService.getDocument("spring-chapter-00");
     const noteCount = (document: FallbackDocument) =>
       document.blocks.filter((block) =>
         block.id.startsWith("practice-note-"),
       ).length;
 
     // When: cancelling the preview does not call the write boundary.
-    const afterCancel = await appService.getDocument("spring-controller");
+    const afterCancel = await appService.getDocument("spring-chapter-00");
     const approved = await appService.savePracticeNote(
-      "spring-controller",
+      "spring-chapter-00",
       current.revision,
-      "spring-controller-mapping",
+      "spring-chapter-00-content",
       "경로를 고친 뒤 테스트가 통과했다.",
-      "PostControllerTest passed",
+      "BUILD SUCCESSFUL",
     );
 
     // Then
@@ -69,11 +69,11 @@ describe("browser app service fallback", () => {
     expect(noteCount(approved.document)).toBe(noteCount(current.document) + 1);
     await expect(
       appService.savePracticeNote(
-        "spring-controller",
+        "spring-chapter-00",
         current.revision,
-        "spring-controller-mapping",
+        "spring-chapter-00-content",
         "경로를 고친 뒤 테스트가 통과했다.",
-        "PostControllerTest passed",
+        "BUILD SUCCESSFUL",
       ),
     ).rejects.toMatchObject({ code: "CONFLICT" });
   });

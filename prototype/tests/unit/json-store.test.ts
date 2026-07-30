@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 describe("JsonStore", () => {
-  it("seeds schema v1 Spring and economics data on first load", async () => {
+  it("seeds schema v1 with the seven-page Studymate course on first load", async () => {
     // Given
     const root = await temporaryRoot();
     const store = new JsonStore({ userDataRoot: root, clock });
@@ -38,14 +38,10 @@ describe("JsonStore", () => {
 
     // Then
     expect(data.schemaVersion).toBe(1);
-    expect(data.books.map((book) => book.id)).toEqual([
-      "economics",
-      "spring",
-    ]);
-    expect(data.wikiDocuments.map((document) => document.bookId)).toEqual([
-      "economics",
-      "spring",
-    ]);
+    expect(data.books.map((book) => book.id)).toEqual(["spring"]);
+    expect(data.wikiDocuments).toHaveLength(7);
+    expect(data.wikiDocuments.every((document) => document.bookId === "spring")).toBe(true);
+    expect(data.navigation.currentPageId).toBe("spring-chapter-00");
     expect(store.dataPath.startsWith(root)).toBe(true);
   });
 
@@ -59,7 +55,7 @@ describe("JsonStore", () => {
       notes: [
         {
           id: "note-restart",
-          documentId: "spring-controller",
+          documentId: "spring-chapter-02",
           practiceStep: 3,
           content: "재시작 뒤에도 남는 노트",
           createdAt: clock().toISOString(),
@@ -67,7 +63,7 @@ describe("JsonStore", () => {
       ],
       navigation: {
         currentBookId: "spring",
-        currentPageId: "spring-controller",
+        currentPageId: "spring-chapter-03",
         mode: "practice",
         practiceStep: 4,
       },
@@ -238,7 +234,7 @@ describe("JsonStore", () => {
       notes: [
         {
           id: "note-boundary",
-          documentId: "spring-controller",
+          documentId: "spring-chapter-02",
           practiceStep: 3,
           content: "검증용 노트",
           createdAt: clock().toISOString(),
@@ -248,14 +244,23 @@ describe("JsonStore", () => {
         name: "spring-study-board",
         canonicalPath: "/tmp/spring-study-board",
       },
-      selectedFile: "src/main/PostController.java",
+      selectedFile: "src/main/java/com/ducami/studymate/StudymateApplication.java",
       latestRunSummary: {
-        commandLabel: "PostControllerTest",
+        commandLabel: "Studymate tests",
         status: "passed",
         finishedAt: clock().toISOString(),
-        summary: "1 test passed",
+        summary: "BUILD SUCCESSFUL",
         truncated: false,
       },
+      recentLearning: [
+        {
+          id: "recent-boundary",
+          bookId: "spring",
+          pageId: "spring-chapter-02",
+          title: "Chapter 02. Study CRUD와 Validation",
+          occurredAt: clock().toISOString(),
+        },
+      ],
     } as const;
     const candidates: readonly unknown[] = [
       withExtra(complete, "apiKey"),

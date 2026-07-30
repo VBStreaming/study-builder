@@ -41,12 +41,12 @@ describe("AppRepository", () => {
     await first.updateAppState(loaded.revision, {
       screen: "practice",
       book: "spring",
-      page: "spring-controller",
+      page: "spring-chapter-03",
       mode: "practice",
       step: 4,
       layout: { navigationWidth: 208, terminalHeight: 260 },
       run: {
-        commandLabel: "PostControllerTest",
+        commandLabel: "Studymate tests",
         status: "passed",
         finishedAt: clock().toISOString(),
         summary: "1 test passed",
@@ -62,7 +62,7 @@ describe("AppRepository", () => {
     expect(restored.state).toMatchObject({
       screen: "practice",
       book: "spring",
-      page: "spring-controller",
+      page: "spring-chapter-03",
       mode: "practice",
       step: 4,
       layout: { navigationWidth: 208, terminalHeight: 260 },
@@ -109,7 +109,7 @@ describe("AppRepository", () => {
   it("rejects stale writes without changing the current document", async () => {
     // Given
     const { repository: subject } = await repository();
-    const current = await subject.getWikiDocument("spring-controller");
+    const current = await subject.getWikiDocument("spring-chapter-00");
 
     // When
     const staleWrite = subject.updateWikiDocument({
@@ -129,22 +129,22 @@ describe("AppRepository", () => {
   it("saves one linked practice note after its anchor", async () => {
     // Given
     const { repository: subject } = await repository();
-    const current = await subject.getWikiDocument("spring-controller");
+    const current = await subject.getWikiDocument("spring-chapter-00");
 
     // When
     const saved = await subject.savePracticeNote({
       documentId: current.document.id,
       expectedRevision: current.revision,
-      anchorId: "spring-controller-mapping",
+      anchorId: "spring-chapter-00-practice",
       note: "경로를 고친 뒤 테스트가 통과했다.",
-      runSummary: "PostControllerTest passed",
+      runSummary: "BUILD SUCCESSFUL",
     });
     const duplicate = subject.savePracticeNote({
       documentId: current.document.id,
       expectedRevision: current.revision,
-      anchorId: "spring-controller-mapping",
+      anchorId: "spring-chapter-00-practice",
       note: "경로를 고친 뒤 테스트가 통과했다.",
-      runSummary: "PostControllerTest passed",
+      runSummary: "BUILD SUCCESSFUL",
     });
 
     // Then

@@ -10,10 +10,10 @@ import type {
 } from "../../electron/terminal/terminal-service.js"
 
 const COMMAND = {
-  commandId: "post-controller-test",
-  display: "./gradlew test --tests '*PostControllerTest'",
+  commandId: "studymate-test",
+  display: "./gradlew test",
   executable: "./gradlew",
-  args: ["test", "--tests", "*PostControllerTest"],
+  args: ["test"],
 } as const
 
 async function fixture(exitCode = 0): Promise<string> {
@@ -101,7 +101,7 @@ describe("TerminalService", () => {
     })
 
     // Then: argv reaches the fixture in order and the real exit is emitted.
-    expect(data.join("")).toContain("fixture:test --tests *PostControllerTest")
+    expect(data.join("")).toContain("fixture:test")
     expect(exits).toEqual([
       expect.objectContaining({ exitCode }),
     ])
@@ -125,7 +125,7 @@ describe("TerminalService", () => {
     })
     const mismatchedArgs = await service.approve(7, {
       ...COMMAND,
-      args: ["test"],
+      args: ["test", "--info"],
     })
 
     // Then: neither command receives a token.
@@ -204,7 +204,7 @@ describe("TerminalService", () => {
     expect(duplicate).toMatchObject({ ok: false, error: { code: "CONFLICT" } })
     expect(receipt).toEqual([
       join(root, "gradlew"),
-      ["test", "--tests", "*PostControllerTest"],
+      ["test"],
       {
         name: "xterm-256color",
         cols: 120,

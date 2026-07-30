@@ -58,7 +58,7 @@ npm run test:packaged
 
 학습 화면에서 빈 폴더를 선택한 뒤 환경 점검을 실행합니다. Java Runtime과 `javac` 21 이상이 확인되면 Spring Boot 템플릿을 생성할 수 있습니다. 생성기는 기존 파일을 덮어쓰지 않으며 template ZIP의 경로, 압축 방식, CRC32와 크기 제한을 검증합니다.
 
-현재 승인 명령은 `./gradlew test --tests '*PostControllerTest'`입니다. 첫 실행에는 Gradle 8.14.5와 Spring dependency 다운로드를 위한 네트워크가 필요합니다. 배포 ZIP은 SHA-256 검증 후 사용됩니다.
+현재 승인 명령은 `./gradlew test`입니다. 첫 실행에는 Gradle 8.14.4와 Spring dependency 다운로드를 위한 네트워크가 필요합니다. Gradle 배포 ZIP은 공식 SHA-256으로 검증됩니다.
 
 ## Provider
 
@@ -93,7 +93,7 @@ Provider metadata에는 API Key 원문이 없습니다. key는 macOS `safeStorag
 - 템플릿은 빈 Workspace에만 생성하고 실패 시 생성 파일을 롤백합니다.
 - AI Context는 승인된 질문, 현재 페이지·단계, 선택 파일과 제한된 터미널 요약만 포함합니다.
 - AI 출력은 파일이나 터미널 capability를 직접 호출할 수 없습니다.
-- 터미널은 `./gradlew test --tests '*PostControllerTest'`의 정확한 승인만 실행합니다.
+- 터미널은 `./gradlew test`의 정확한 승인만 실행합니다.
 - 테스트 주입은 Main의 `NODE_ENV=test` 분기이며 preload API에 노출되지 않습니다.
 
 ## 복구 체크리스트

@@ -3,7 +3,7 @@ import {
   FileCode2,
   Play,
 } from "lucide-react";
-import { command, practiceStep } from "./practiceData.js";
+import { command, practiceStep, practiceSteps } from "./practiceData.js";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
 
 export function LearningGuide({
@@ -27,7 +27,7 @@ export function LearningGuide({
           {current.objective}
         </p>
         <div className="guide-divider" />
-        <span className="guide-current">현재 단계 · {currentStep} / 5</span>
+        <span className="guide-current">현재 단계 · {currentStep} / {practiceSteps.length}</span>
         <h2>{current.heading}</h2>
         <p>{fileName}에서 이번 챕터의 요청 흐름을 확인합니다.</p>
         <div className="task-box">
