@@ -37,7 +37,7 @@ const TYPE_DETAILS = {
 
 const EMPTY_FORM = {
   id: "",
-  name: "OpenAI",
+  name: "OpenAI API",
   type: "openai",
   baseUrl: "",
   model: TYPE_DETAILS.openai.model,
