@@ -1,8 +1,25 @@
 # Study Builder Electron MVP 개발 계획
 
-> 상태: **Electron MVP 구현 완료, 상용화 P0 진행 중**
+> 상태: **Electron MVP 및 상용화 P0/P1 구현 완료, unsigned macOS 릴리스 검증 중**
 >
-> 기준일: 2026-07-30 · 대상: macOS 우선의 로컬 Electron 제품
+> 기준일: 2026-07-31 · 대상: macOS 우선의 로컬 Electron 제품
+
+### 2026-07-31 실행 결과
+
+Notion 피드백과 Figma `125:2`(Wiki), `118:2`(Learning)를 다시 대조한 뒤 다음 작업을 완료했다.
+
+| 영역 | 현재 결과 |
+| --- | --- |
+| 창·탭 | 중복 브랜드를 제거하고 빈 title bar drag, 닫을 수 있는 탭 drag 재정렬, 고정 Home 탭을 구현했다. |
+| 탐색 | `Cmd/Ctrl+K`가 현재 보이는 검색창을 열고 Wiki 문서와 Workspace 파일을 실제 데이터로 필터링한다. |
+| Home | 고정 사용자·서가·최근 활동을 제거하고 로컬 repository의 학습서, 진행률, 최근 학습, Workspace 상태를 표시한다. |
+| Wiki | 모든 문서를 공통 block renderer로 표시하고 UTF-8 Markdown 가져오기, heading/paragraph/code/table/source 편집, block 재정렬과 출처 이동·복사를 제공한다. |
+| Learning | 선택 Workspace, 환경 진단, 현재 단계와 파일을 표시하며 위키 저장 노트는 고정 문구가 아닌 실제 터미널 실행 요약을 사용한다. |
+| Provider | OpenAI, Gemini, OpenAI-compatible(로컬 loopback 포함), Codex CLI Auth와 공통 redacted renderer 계약을 제공한다. |
+| 배포 | package 이름·버전·설명·작성자와 Figma 책 glyph 기반 macOS 아이콘을 추가했다. unsigned `.app`의 metadata, icon, native PTY와 template 포함을 확인했다. |
+| 운영 정책 | `docs/privacy.md`, `docs/release.md`에 로컬 저장·AI 외부 전송·crash 정책·채널·서명/공증 전환·롤백을 기록했다. |
+
+남은 외부 의존 작업은 Apple Developer 자격 증명이 필요한 Developer ID 서명과 notarization이다. 자동 업데이트는 서명된 공개 릴리스와 HTTPS 업데이트 저장소가 준비될 때 함께 도입하며 현재 MVP 제외 범위를 유지한다.
 
 ## 0. 상용화 기준선과 피드백 반영
 
@@ -26,7 +43,7 @@ desktop production build 통과다. 사용자 소유 `.omo` 변경과 ZIP 원본
 | P0 | 디자인 기준 합의 | 현재 ZIP Wiki와 기존 승인 이미지의 8.4% 차이를 임계값 완화로 숨기지 않는다. Figma/최신 승인 화면 중 기준을 확정한 뒤 baseline을 갱신한다. |
 | P1 | block 편집 완결 | heading/paragraph/code/table별 생성·편집, drag reorder, table 행·열 조작, source 연결을 저장 데이터로 제공한다. |
 | P1 | Provider 확대 | 현재 OpenAI-compatible adapter를 기준으로 Gemini API-key adapter와 로컬 provider를 추가하되 renderer 계약은 유지한다. |
-| P2 | 배포 운영 | 서명·공증, 자동 업데이트, crash/privacy 정책, 릴리스 채널과 지원 문서를 마련한다. |
+| P2 | 배포 운영 | package metadata·아이콘·crash/privacy·릴리스 문서는 완료했다. 서명·공증은 Apple 자격 증명 준비 뒤 수행하며 자동 업데이트는 공개 배포 인프라와 함께 도입한다. |
 
 P0 단계에서는 새 상태 프레임워크나 데이터베이스를 도입하지 않는다. 이미
 구현된 versioned JSON repository, typed IPC, workspace grant, `safeStorage`,
