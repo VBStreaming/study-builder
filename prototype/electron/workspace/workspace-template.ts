@@ -19,7 +19,7 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024
 const MAX_TOTAL_BYTES = 48 * 1024 * 1024
 const TEMPLATE_ID = "spring-boot-rest" as const
 const MARKER_FILE = ".study-builder-template.json"
-const TEST_COMMAND = "./gradlew test --tests '*PostControllerTest'"
+const TEST_COMMAND = "./gradlew test"
 
 export type WorkspaceTemplateMarker = {
   readonly id: typeof TEMPLATE_ID

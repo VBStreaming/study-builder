@@ -94,7 +94,9 @@ function createMainWindow(): BrowserWindow {
   })
   const templateArchivePath = app.isPackaged
     ? join(process.resourcesPath, "templates", "spring-boot-rest.zip")
-    : join(app.getAppPath(), "resources", "templates", "spring-boot-rest.zip")
+    : fileURLToPath(
+        new URL("../../resources/templates/spring-boot-rest.zip", import.meta.url),
+      )
   const environmentService = new EnvironmentService({
     workspaceRoot: () => workspaceService.currentRoot(),
   })

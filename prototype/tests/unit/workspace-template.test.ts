@@ -40,16 +40,16 @@ describe("WorkspaceTemplateService", () => {
     if (!result.ok) return
     expect(result.value).toMatchObject({
       templateId: "spring-boot-rest",
-      templateVersion: 1,
-      entryFile: "src/main/java/com/studybuilder/practice/post/controller/PostController.java",
+      templateVersion: 2,
+      entryFile: "src/main/java/com/ducami/studymate/domain/study/controller/StudyController.java",
       guideFile: "docs/LEARNING.md",
-      testCommand: "./gradlew test --tests '*PostControllerTest'",
+      testCommand: "./gradlew test",
     })
-    expect(result.value.createdFiles).toBeGreaterThan(20)
+    expect(result.value.createdFiles).toBeGreaterThan(60)
     expect(result.value.archiveSha256).toMatch(/^[a-f0-9]{64}$/u)
     expect(await readFile(join(root, "build.gradle"), "utf8")).toContain("JavaLanguageVersion.of(21)")
-    expect(await readFile(join(root, result.value.entryFile), "utf8")).toContain("@RequestMapping(\"/api/posts\")")
-    expect(await readFile(join(root, "gradlew"), "utf8")).toContain("GRADLE_SHA256")
+    expect(await readFile(join(root, result.value.entryFile), "utf8")).toContain("@RequestMapping(\"/api/v1/studies\")")
+    expect(await readFile(join(root, "gradlew"), "utf8")).toContain("gradle-wrapper.jar")
   })
 
   it("refuses a non-empty workspace and preserves every existing file", async () => {

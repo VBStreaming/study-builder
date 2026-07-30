@@ -1,37 +1,63 @@
-# Spring Boot REST API 실습 가이드
+# SpringBoot를 이용한 백엔드 서비스 만들기
 
-이 프로젝트는 화면만 흉내 내는 예제가 아니라 실제로 빌드하고 테스트할 수 있는 Spring Boot 프로젝트입니다.
+이 Workspace는 DUCAMI 강의의 Studymate 프로젝트를 실제로 실행하고 수정할 수 있는 완성형 Spring Boot 프로젝트입니다.
 
-## 1. 먼저 확인할 것
+- 강의 원문: https://app.notion.com/p/SpringBoot-3aa6e559a65080b8ace0f98e381cd264
+- 기준 코드: https://github.com/DUCAMI-10th/studymate-sample
+- 반영 커밋: `119725eb152997e0f517d431fae844c21b864328`
 
-Study Builder의 **환경 점검**에서 Java와 `javac`가 모두 21 이상인지 확인합니다. Gradle은 프로젝트의 `gradlew`가 처음 실행될 때 공식 배포 파일을 내려받습니다.
+## 실행
 
 ```bash
 ./gradlew test
 ./gradlew bootRun
 ```
 
-서버가 시작되면 `http://localhost:8080/api/posts`를 사용합니다.
+기본 데이터베이스는 Workspace의 `data/`에 저장되는 H2입니다. 별도 MySQL을 사용하려면 `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_DRIVER_CLASS_NAME`을 설정합니다.
 
-## 2. 요청 흐름
+서버 실행 후 Swagger UI는 `http://localhost:8080/swagger-ui/index.html`에서 확인합니다.
 
-`PostController`가 HTTP 요청을 받고 `PostService`에 기능 처리를 요청합니다. `PostService`는 규칙과 트랜잭션을 관리하고 `PostRepository`가 데이터베이스 접근을 담당합니다. `Post`는 테이블과 연결되는 Entity이며, `PostRequest`와 `PostResponse`는 API 입출력 형식을 분리합니다.
+## Chapter 00. Spring Boot 시작과 프로젝트 생성
 
-## 3. 학습 순서
+- Java 21, Gradle, HTTP, JSON, DB, JPA 기초를 확인합니다.
+- `StudymateApplication`과 도메인 중심 패키지 구조를 읽습니다.
+- `./gradlew test`로 프로젝트 기준 상태를 검증합니다.
 
-1. `PostControllerTest`를 실행해 현재 기준 동작을 확인합니다.
-2. Controller의 URL과 HTTP 메서드를 확인합니다.
-3. Service에서 Entity와 DTO가 변환되는 위치를 확인합니다.
-4. Validation 오류와 404 오류 응답을 확인합니다.
-5. 코드를 수정한 뒤 다시 테스트합니다.
+## Chapter 01. Study 조회 API
 
-## 4. 실습 과제
+- `StudyController → StudyService → StudyRepository → StudyEntity` 흐름을 따라갑니다.
+- 목록과 상세 조회 응답 DTO가 Entity를 외부 계약에서 분리하는 이유를 확인합니다.
 
-- 게시글 제목 검색 API를 추가합니다.
-- 생성일과 수정일을 Entity 및 응답에 추가합니다.
-- 동일한 제목을 허용할지 규칙을 정하고 Service에서 검증합니다.
-- Controller Test를 먼저 작성한 뒤 기능을 구현합니다.
+## Chapter 02. Study CRUD와 Validation
 
-## 5. 데이터 정책
+- Study 생성, 수정, 삭제를 실행합니다.
+- `@RequestBody`, `@Valid`, 트랜잭션과 Dirty Checking을 확인합니다.
+- `StudyControllerTest`로 정상·검증 실패·권한 실패를 함께 검증합니다.
 
-H2 인메모리 데이터베이스를 사용하므로 애플리케이션을 종료하면 실습 데이터가 사라집니다. 사용자가 수정한 Java 코드와 문서는 선택한 Workspace에 그대로 남습니다.
+## Chapter 03. Study와 Todo 관계
+
+- `TodoEntity`의 `@ManyToOne`과 외래 키를 확인합니다.
+- Study별 Todo 생성, 조회, 수정, 상태 변경, 삭제를 실행합니다.
+- `TodoControllerTest`로 다른 Study와 사용자의 경계를 검증합니다.
+
+## Chapter 04. 공통 응답과 예외 처리
+
+- `ApiResponse<T>`, `ErrorResponse`, `ApplicationException`을 확인합니다.
+- `GlobalExceptionHandler`가 도메인 예외와 Validation 오류를 HTTP 응답으로 바꾸는 흐름을 추적합니다.
+
+## Chapter 05. 회원가입과 로그인
+
+- `UserEntity`, 이메일 Unique 제약, `PasswordEncoder`, BCrypt를 확인합니다.
+- 회원가입과 로그인 요청에서 평문 비밀번호가 저장되지 않는지 테스트합니다.
+
+## Chapter 06. JWT와 Spring Security
+
+- `JwtProvider`가 Access Token을 만들고 검증하는 흐름을 확인합니다.
+- `JwtAuthenticationFilter → Authentication → SecurityContext` 흐름을 추적합니다.
+- 로그인 응답의 토큰을 `Authorization: Bearer <token>`으로 전달해 보호된 API를 호출합니다.
+
+## 실습 데이터 정책
+
+- 프로젝트 파일과 H2 데이터는 선택한 Workspace 안에만 저장됩니다.
+- Study Builder는 전체 Workspace를 AI Provider로 자동 전송하지 않습니다.
+- `.env`, 개인 키, 인증서와 Credential 파일은 AI Context에 자동으로 포함되지 않습니다.

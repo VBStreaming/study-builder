@@ -20,12 +20,12 @@ async function fixture(javaVersion = 21) {
   }
   await writeFile(join(workspace, ".study-builder-template.json"), JSON.stringify({
     id: "spring-boot-rest",
-    version: 1,
-    displayName: "Spring Boot REST API 실습",
+    version: 2,
+    displayName: "Studymate Spring Boot 전체 과정",
     requiredJavaMajor: 21,
-    entryFile: "src/main/java/com/studybuilder/practice/post/controller/PostController.java",
+    entryFile: "src/main/java/com/ducami/studymate/domain/study/controller/StudyController.java",
     guideFile: "docs/LEARNING.md",
-    testCommand: "./gradlew test --tests '*PostControllerTest'",
+    testCommand: "./gradlew test",
   }))
   const gradlew = join(workspace, "gradlew")
   await writeFile(gradlew, "#!/bin/sh\nexit 0\n", "utf8")
@@ -68,7 +68,7 @@ describe("EnvironmentService", () => {
       workspacePath: workspace,
       ready: true,
       canInitializeTemplate: false,
-      template: { id: "spring-boot-rest", version: 1, requiredJavaMajor: 21 },
+      template: { id: "spring-boot-rest", version: 2, requiredJavaMajor: 21 },
     })
     expect(result.value.items.filter((item) => item.required)).toEqual(
       expect.arrayContaining([
