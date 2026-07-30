@@ -35,6 +35,7 @@ const evidenceRoot = resolve(
 )
 const pixelThreshold = 0.15
 const maximumDiffPixelRatio = 0.02
+const updateVisualBaselines = process.env["UPDATE_VISUAL_BASELINES"] === "1"
 const dynamicSelectors = [
   ".monaco-editor .cursor",
   ".xterm-cursor-layer",
@@ -225,7 +226,10 @@ async function compareWithReference(
     caret: "hide",
   })
   const referencePath = join(repositoryRoot, referenceRelativePath)
-  const referenceBuffer = await readFile(referencePath)
+  if (updateVisualBaselines) await writeFile(referencePath, actualBuffer)
+  const referenceBuffer = updateVisualBaselines
+    ? actualBuffer
+    : await readFile(referencePath)
   const actual = decodeImage(actualBuffer, `${name}.png`)
   const reference = decodeImage(referenceBuffer, referencePath)
   const masks = await collectMasks(page, visualRoot)
