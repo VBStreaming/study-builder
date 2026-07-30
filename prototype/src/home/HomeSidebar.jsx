@@ -1,21 +1,8 @@
-import {
-  Archive,
-  BookOpen,
-  CircleHelp,
-  FileText,
-  FolderOpen,
-  Home,
-  MessageCircleQuestion,
-  Settings,
-} from "lucide-react";
+import { BookOpen, Home } from "lucide-react";
 
 const primaryItems = [
   { id: "home", label: "홈", icon: Home },
   { id: "books", label: "내 학습서", icon: BookOpen },
-  { id: "questions", label: "질문", icon: MessageCircleQuestion },
-  { id: "notes", label: "노트", icon: FileText },
-  { id: "sources", label: "자료", icon: FolderOpen },
-  { id: "archive", label: "보관함", icon: Archive },
 ];
 
 export function HomeSidebar({ selected, onSelect }) {
@@ -35,16 +22,6 @@ export function HomeSidebar({ selected, onSelect }) {
           </button>
         ))}
       </nav>
-      <div className="home-sidebar-footer">
-        <button type="button">
-          <CircleHelp size={18} aria-hidden="true" />
-          <span>도움말</span>
-        </button>
-        <button type="button">
-          <Settings size={18} aria-hidden="true" />
-          <span>설정</span>
-        </button>
-      </div>
     </aside>
   );
 }

@@ -26,6 +26,42 @@ const memory = {
       fileTreeWidth: null,
       terminalHeight: null,
     },
+    library: {
+      books: [
+        {
+          id: "economics",
+          title: "경제 뉴스를 읽기 위한 기초 경제학",
+          goal: "경제 개념을 이해하고 뉴스에 적용하기",
+          currentPageId: "economics-inflation",
+          currentPageTitle: "03-1. 물가와 인플레이션",
+          progress: 45,
+          kind: "wiki",
+        },
+        {
+          id: "spring",
+          title: "Spring Boot로 REST API 만들기",
+          goal: "REST API를 직접 설계하고 구현하기",
+          currentPageId: "spring-controller",
+          currentPageTitle: "04-2. Controller에서 요청 받기",
+          progress: 60,
+          kind: "practice",
+        },
+      ],
+      recentLearning: [
+        {
+          id: "spring-answer",
+          bookId: "spring",
+          title: "질문 답변을 본문에 추가",
+          occurredAt: "2026-07-30T00:50:00.000Z",
+        },
+        {
+          id: "economics-edit",
+          bookId: "economics",
+          title: "기준금리 페이지 편집",
+          occurredAt: "2026-07-29T00:00:00.000Z",
+        },
+      ],
+    },
   },
   documents: [
     {

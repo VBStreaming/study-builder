@@ -37,6 +37,18 @@ export type AppState = {
   readonly file: string | null;
   readonly run: RunSummary | null;
   readonly layout: PanelLayout;
+  readonly library: {
+    readonly books: readonly {
+      readonly id: string;
+      readonly title: string;
+      readonly goal: string;
+      readonly currentPageId: string;
+      readonly currentPageTitle: string;
+      readonly progress: number;
+      readonly kind: "wiki" | "practice";
+    }[];
+    readonly recentLearning: AppData["recentLearning"];
+  };
 };
 
 export type AppStatePatch = {
@@ -173,6 +185,15 @@ function appState(data: AppData): AppState {
     file: data.selectedFile,
     run: data.latestRunSummary,
     layout: data.panelLayout,
+    library: {
+      books: data.books.map((book) => ({
+        ...book,
+        currentPageTitle:
+          data.wikiDocuments.find((document) => document.id === book.currentPageId)
+            ?.title ?? book.currentPageId,
+      })),
+      recentLearning: data.recentLearning,
+    },
   };
 }
 

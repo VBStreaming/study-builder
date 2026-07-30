@@ -389,6 +389,8 @@ export function StudyBuilderApp() {
       <div className="study-builder-content" data-testid="study-builder-content">
         {screen === "home" ? (
           <HomeScreen
+            library={builder.state.library}
+            state={builder.state}
             onOpenLegacyWiki={() =>
               void open("legacy", "economics", "economics-inflation")
             }

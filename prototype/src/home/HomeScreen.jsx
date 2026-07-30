@@ -1,46 +1,38 @@
 import { useMemo, useState } from "react";
-import {
-  ArrowRight,
-  BookOpen,
-  Edit3,
-  FileQuestion,
-  Filter,
-  FlaskConical,
-  MoreHorizontal,
-} from "lucide-react";
-import { books, recentLearning } from "./homeData.js";
+import { BookOpen, Edit3, FlaskConical } from "lucide-react";
 import { HomeHeader } from "./HomeHeader.jsx";
 import { HomeSidebar } from "./HomeSidebar.jsx";
 import {
   ActionButton,
-  IconAction,
-  SelectButton,
   StatusLabel,
 } from "../ui/UiPrimitives.jsx";
 
-const activityIcons = {
-  answer: FileQuestion,
-  test: FlaskConical,
-  edit: Edit3,
-};
+function relativeTime(occurredAt) {
+  const elapsed = Date.now() - new Date(occurredAt).getTime();
+  const minutes = Math.max(0, Math.floor(elapsed / 60_000));
+  if (minutes < 60) return `${minutes}분 전`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}시간 전`;
+  return `${Math.floor(hours / 24)}일 전`;
+}
 
-function ContinueLearning({ onOpenWiki, onOpenPractice }) {
+function ContinueLearning({ book, state, recent, onOpenWiki, onOpenPractice }) {
   return (
     <section className="continue-section" aria-labelledby="continue-title">
       <h2 id="continue-title">계속 학습하기</h2>
       <div className="continue-row">
         <div className="book-cover book-cover-green">
-          <strong>Spring Boot로<br />REST API<br />만들기</strong>
+          <strong>{book.title}</strong>
           <span><FlaskConical size={14} /> 실습형 학습서</span>
         </div>
         <div className="continue-context">
           <div>
             <span>현재 페이지</span>
-            <strong>04-2. Controller에서 요청 받기</strong>
+            <strong>{book.currentPageTitle}</strong>
           </div>
           <div>
             <span>현재 실습 단계</span>
-            <strong>POST /posts 구현 · 3/5</strong>
+            <strong>{state.step} / 5 단계</strong>
           </div>
         </div>
         <div className="continue-actions">
@@ -50,12 +42,22 @@ function ContinueLearning({ onOpenWiki, onOpenPractice }) {
           </ActionButton>
         </div>
         <div className="continue-progress">
-          <span style={{ "--book-progress": "60%" }} />
-          <small>60% 진행</small>
+          <span
+            role="progressbar"
+            aria-label={`${book.title} 진행률`}
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={book.progress}
+            style={{ "--book-progress": `${book.progress}%` }}
+          />
+          <small>{book.progress}% 진행</small>
         </div>
         <p>
-          <StatusLabel tone="success" compact>연결됨</StatusLabel>
-          spring-study-board · 12분 전
+          <StatusLabel tone={state.workspace ? "success" : "neutral"} compact>
+            {state.workspace ? "연결됨" : "폴더 미선택"}
+          </StatusLabel>
+          {state.workspace?.name ?? "실습 폴더를 선택하세요"}
+          {recent ? ` · ${relativeTime(recent.occurredAt)}` : ""}
         </p>
       </div>
     </section>
@@ -63,58 +65,54 @@ function ContinueLearning({ onOpenWiki, onOpenPractice }) {
 }
 
 function BookItem({ book, onOpen }) {
+  const practiceEnabled = book.kind === "practice";
   return (
     <article className="library-item">
       <button type="button" className="library-main" onClick={() => onOpen(book)}>
-        <span className={`book-cover book-cover-${book.tone}`}>
+        <span className={`book-cover book-cover-${practiceEnabled ? "green" : "blue"}`}>
           <strong>{book.title}</strong>
           <small>
-            {book.practiceEnabled ? (
+            {practiceEnabled ? (
               <FlaskConical size={13} aria-hidden="true" />
             ) : (
               <BookOpen size={13} aria-hidden="true" />
             )}
-            {book.typeLabel}
+            {practiceEnabled ? "실습형 학습서" : "위키형 학습서"}
           </small>
         </span>
         <span className="book-details">
           <span><small>목표</small>{book.goal}</span>
-          <span><small>마지막 페이지</small>{book.page}</span>
-          <span><small>최근 학습</small>{book.recent}</span>
+          <span><small>마지막 페이지</small>{book.currentPageTitle}</span>
           <span className="book-progress">
             <i style={{ "--book-progress": `${book.progress}%` }} />
             <small>{book.progress}%</small>
           </span>
         </span>
       </button>
-      <IconAction label={`${book.title} 메뉴`} className="library-menu">
-        <MoreHorizontal size={17} />
-      </IconAction>
     </article>
   );
 }
 
-function RecentRail({ onOpenPractice, onOpenWiki }) {
+function RecentRail({ items, books, onOpenPractice, onOpenWiki }) {
   return (
     <aside className="recent-rail" aria-label="최근 학습 기록">
       <div className="recent-heading">
         <h2>최근 학습 기록</h2>
-        <button type="button">모두 보기</button>
       </div>
       <div className="recent-list">
-        {recentLearning.map((item) => {
-          const Icon = activityIcons[item.id];
+        {items.map((item) => {
+          const book = books.find((candidate) => candidate.id === item.bookId);
           return (
             <button
               key={item.id}
               type="button"
-              onClick={item.id === "edit" ? onOpenWiki : onOpenPractice}
+              onClick={book?.kind === "practice" ? onOpenPractice : onOpenWiki}
             >
-              <Icon size={18} aria-hidden="true" />
+              <Edit3 size={18} aria-hidden="true" />
               <span>
                 <strong>{item.title}</strong>
-                <small>{item.book}</small>
-                <time>{item.time}</time>
+                <small>{book?.title ?? item.bookId}</small>
+                <time dateTime={item.occurredAt}>{relativeTime(item.occurredAt)}</time>
               </span>
             </button>
           );
@@ -124,22 +122,31 @@ function RecentRail({ onOpenPractice, onOpenWiki }) {
   );
 }
 
-export function HomeScreen({ onOpenLegacyWiki, onOpenSpringWiki, onOpenPractice }) {
+export function HomeScreen({
+  library,
+  state,
+  onOpenLegacyWiki,
+  onOpenSpringWiki,
+  onOpenPractice,
+}) {
   const [query, setQuery] = useState("");
   const [navigation, setNavigation] = useState("home");
+  const books = library?.books ?? [];
+  const recentLearning = library?.recentLearning ?? [];
+  const practiceBook = books.find((book) => book.kind === "practice");
   const filteredBooks = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     if (!normalized) return books;
     return books.filter((book) =>
-      `${book.title} ${book.goal} ${book.page} ${book.typeLabel}`
+      `${book.title} ${book.goal} ${book.currentPageTitle}`
         .toLowerCase()
         .includes(normalized),
     );
   }, [query]);
 
   const openBook = (book) => {
-    if (book.id === "economics") onOpenLegacyWiki();
-    else if (book.id === "spring") onOpenSpringWiki();
+    if (book.kind === "practice") onOpenSpringWiki();
+    else onOpenLegacyWiki();
   };
 
   return (
@@ -149,11 +156,14 @@ export function HomeScreen({ onOpenLegacyWiki, onOpenSpringWiki, onOpenPractice 
       <main className="home-main">
         <div className="home-content">
           <header className="home-greeting">
-            <p>좋은 오후예요, 승민님.</p>
+            <p>로컬 학습 기록을 이어서 확인하세요.</p>
             <h1>{navigation === "books" ? "내 학습서" : "오늘 이어서 배울까요?"}</h1>
           </header>
-          {navigation === "home" ? (
+          {navigation === "home" && practiceBook ? (
             <ContinueLearning
+              book={practiceBook}
+              state={state}
+              recent={recentLearning.find((item) => item.bookId === practiceBook.id)}
               onOpenWiki={onOpenSpringWiki}
               onOpenPractice={onOpenPractice}
             />
@@ -161,22 +171,17 @@ export function HomeScreen({ onOpenLegacyWiki, onOpenSpringWiki, onOpenPractice 
           <section className="library-section" aria-labelledby="library-title">
             <div className="library-heading">
               <h2 id="library-title">내 학습서</h2>
-              <div>
-                <SelectButton>최근 학습 순</SelectButton>
-                <ActionButton icon={Filter}>필터</ActionButton>
-              </div>
             </div>
             <div className="library-grid">
               {filteredBooks.map((book) => (
                 <BookItem key={book.id} book={book} onOpen={openBook} />
               ))}
             </div>
-            <button type="button" className="all-books-button">
-              내 학습서 모두 보기 <ArrowRight size={15} />
-            </button>
           </section>
         </div>
         <RecentRail
+          items={recentLearning}
+          books={books}
           onOpenPractice={onOpenPractice}
           onOpenWiki={onOpenLegacyWiki}
         />
