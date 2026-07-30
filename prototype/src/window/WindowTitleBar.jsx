@@ -171,7 +171,7 @@ export function WindowTitleBar({
         type="button"
         className="window-new-tab"
         aria-label="새 위키 문서 탭 열기"
-        title="새 위키 문서"
+        title="새 위키 문서 탭 열기"
         onClick={onNewTab}
       >
         <Plus size={17} />
