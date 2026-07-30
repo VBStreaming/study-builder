@@ -6,7 +6,7 @@ Study Builder는 “차분한 개인 학습서 서가와 실행 가능한 책상
 
 학습서는 `위키형 학습서`와 `실습형 학습서`로 구분한다. 금리·경제·글쓰기처럼 읽기와 문서 편집이 중심인 위키형 학습서는 학습 모드 진입점을 노출하지 않는다. Spring Boot처럼 연결된 프로젝트에서 실행할 실습이 정의된 학습서만 위키/학습 작업공간 전환과 실습 폴더를 제공한다.
 
-시각적 기준은 기존 위키 프로토타입, Figma 학습 모드 `audit/learning-mode/desktop-default.png`, 생성한 홈 시안 `/Users/wars/.codex/generated_images/019fac18-fbca-7a40-aed2-10185f220efd/call_VeH4i3ayFrPhuB32MwDhmOhZ.png`이다. Notion은 편집 마찰과 Library/Recents 정보 구조만, Figma는 최근 파일 탐색 밀도만, GitBook은 문서 계층만, Readwise는 이어 읽기와 개인 서가 구조만 참고한다.
+시각적 기준은 기존 위키 프로토타입, Figma 학습 모드 `audit/learning-mode/desktop-default.png`, 프로젝트에 보존된 홈 기준 시안이다. Notion은 편집 마찰과 Library/Recents 정보 구조만, Figma는 최근 파일 탐색 밀도만, GitBook은 문서 계층만, Readwise는 이어 읽기와 개인 서가 구조만 참고한다.
 
 ## 2. Color
 
@@ -199,6 +199,6 @@ Study Builder는 “차분한 개인 학습서 서가와 실행 가능한 책상
 
 | Item | Location | Why accepted | Owner / Exit |
 |---|---|---|---|
-| 실제 파일시스템 연동 없음 | 학습 모드 전체 | 로컬 목 상태를 검증하는 프로토타입 범위 | 백엔드/데스크톱 통합 단계 |
-| 실제 코드 편집기 엔진 없음 | CodeEditorFrame | Monaco 통합 전 인터랙션 설계 검증이 우선 | 기술 프로토타입 단계 |
-| 브라우저 새로고침 후 상태 초기화 | 전체 | 서버·영구 저장소를 구현하지 않는 범위 | 상태 저장 설계 이후 |
+| 브라우저 fallback의 privileged 기능 없음 | `npm run dev` | Sites/UI 검토 계약을 유지하며 실제 파일·PTY 권한은 Electron에만 둔다 | desktop E2E를 완료 기준으로 사용 |
+| 브라우저 fallback 새로고침 후 로컬 상태 초기화 | 브라우저 검토 화면 | 영구 저장소는 Electron `userData`에만 존재한다 | desktop 재시작 복구 검증 유지 |
+| unsigned·not-notarized macOS 산출물 | 배포 | MVP는 로컬 개발·검증용 current-architecture package만 대상이다 | Developer ID 서명·공증 단계 |
