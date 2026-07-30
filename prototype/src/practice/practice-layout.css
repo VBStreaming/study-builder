@@ -373,8 +373,7 @@ body.resizing-y * {
     grid-template-columns: 204px 160px minmax(180px, 1fr) auto;
   }
 
-  .practice-header-actions > .sb-icon-action:nth-child(-n + 2),
-  .practice-header-actions > .sb-icon-action:last-child {
+  .practice-header-actions > .sb-icon-action:nth-child(-n + 2) {
     display: none;
   }
 
