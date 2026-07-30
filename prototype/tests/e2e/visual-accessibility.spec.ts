@@ -1,6 +1,6 @@
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
-import { extname, join, resolve } from "node:path"
+import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
 import type { Page, TestInfo } from "@playwright/test"
@@ -91,14 +91,26 @@ const visualResults: VisualResult[] = []
 const activeRoots = new Set<string>()
 
 function decodeImage(buffer: Buffer, path: string): MutableImage {
-  const decoded = extname(path).toLowerCase() === ".png"
-    ? PNG.sync.read(buffer)
-    : jpegjs.decode(buffer, { useTArray: true })
+  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8
+  const decoded = isJpeg
+    ? jpegjs.decode(buffer, { useTArray: true })
+    : PNG.sync.read(pngPayload(buffer))
   return {
     width: decoded.width,
     height: decoded.height,
     data: new Uint8Array(decoded.data),
   }
+}
+
+function pngPayload(buffer: Buffer): Buffer {
+  let offset = 8
+  while (offset + 12 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset)
+    const type = buffer.toString("ascii", offset + 4, offset + 8)
+    offset += length + 12
+    if (type === "IEND") return buffer.subarray(0, offset)
+  }
+  throw new Error("PNG IEND chunk is missing")
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {
@@ -370,7 +382,7 @@ async function openPractice(page: Page): Promise<void> {
     "data-environment-state",
     "ready",
   )
-  await expect(page.getByRole("textbox", { name: /PostController.java 코드 편집기/u })).toBeVisible()
+  await expect(page.locator(".code-editor .monaco-editor")).toBeVisible()
 }
 
 async function configureProvider(page: Page, baseUrl: string): Promise<void> {
@@ -381,7 +393,6 @@ async function configureProvider(page: Page, baseUrl: string): Promise<void> {
   await page.getByLabel("모델").fill("fixture-model")
   await page.getByLabel("API 키").fill("visual-fixture-key")
   await page.getByRole("button", { name: "추가", exact: true }).last().click()
-  await page.getByRole("button", { name: "기본값으로 설정" }).click()
   await page.getByRole("button", { name: "제공자 설정 닫기" }).click()
 }
 

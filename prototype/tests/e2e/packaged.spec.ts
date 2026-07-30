@@ -167,7 +167,6 @@ async function configureProvider(page: Page, baseUrl: string): Promise<void> {
   await page.getByLabel("모델").fill("fixture-model")
   await page.getByLabel("API 키").fill("packaged-smoke-key")
   await page.getByRole("button", { name: "추가", exact: true }).last().click()
-  await page.getByRole("button", { name: "기본값으로 설정" }).click()
   await page.getByRole("button", { name: "제공자 설정 닫기" }).click()
 }
 

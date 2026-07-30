@@ -350,6 +350,7 @@ test("keeps Node and test injections outside the renderer and denies popups", as
       topLevelApi: [
         "appState",
         "assistant",
+        "environment",
         "file",
         "provider",
         "terminal",

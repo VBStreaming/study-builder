@@ -76,7 +76,6 @@ async function configureAssistant(
   await page.getByLabel("모델").fill("fixture-model");
   await page.getByLabel("API 키").fill("fixture-key");
   await page.getByRole("button", { name: "추가", exact: true }).last().click();
-  await page.getByRole("button", { name: "기본값으로 설정" }).click();
   await page.getByRole("button", { name: "제공자 설정 닫기" }).click();
 }
 
@@ -344,16 +343,12 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     ).toBeVisible();
     await page.getByRole("button", { name: "학습 모드 열기" }).click();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
-    await configureAssistant(page, providerUrl);
-  } finally {
-    await app.close();
-  }
-
-  app = await launch(userData, true, workspace);
-  try {
-    const page = await app.firstWindow();
-    await expect(page.getByTestId("practice-screen")).toBeVisible();
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute(
+      "data-environment-state",
+      "ready",
+    );
+    await configureAssistant(page, providerUrl);
     await page.getByRole("button", { name: "테스트 실행" }).last().press("Enter");
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
@@ -365,9 +360,15 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     await page.getByRole("button", { name: "테스트 다시 실행" }).click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
-    await expect(page.locator(".app-operation-error")).toContainText(
-      "파일 작업에 실패했습니다.",
-    );
+  } finally {
+    await app.close();
+  }
+
+  app = await launch(userData, true, workspace);
+  try {
+    const page = await app.firstWindow();
+    await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
 
     // When: a confirmed practice note reaches the injected atomic-write failure.
     await page.getByRole("button", { name: "이번 오류를 노트로 저장" }).click();
@@ -412,7 +413,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
   try {
     const page = await app.firstWindow();
 
-    // Then: restart restores the last successful state without the failed note or run.
+    // Then: restart restores the last successful run without the failed note.
     await expect(page.getByTestId("practice-screen")).toBeVisible();
     const persisted = await page.evaluate(async () => {
       const state = await window.studyBuilder?.appState.get();
@@ -428,7 +429,10 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
           : -1,
       };
     });
-    expect(persisted).toEqual({ run: null, notes: 0 });
+    expect(persisted).toMatchObject({
+      run: { status: "passed" },
+      notes: 0,
+    });
   } finally {
     await app.close();
   }

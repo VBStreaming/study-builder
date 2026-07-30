@@ -162,7 +162,7 @@ export function PracticeScreen({
     const selected = await workspace.connect(true);
     if (selected === null) return null;
     const report = await inspectEnvironment();
-    if (report && !report.ready) setEnvironmentOpen(true);
+    if (report?.canInitializeTemplate) setEnvironmentOpen(true);
     return selected;
   };
 

@@ -99,8 +99,9 @@ test("adds tests defaults replaces clears and deletes an encrypted provider", as
     await expect(running.window.getByText("제공자를 추가했습니다.")).toBeVisible()
     await running.window.getByRole("button", { name: "연결 테스트" }).click()
     await expect(running.window.getByText("연결 테스트에 성공했습니다.")).toBeVisible()
-    await running.window.getByRole("button", { name: "기본값으로 설정" }).click()
-    await expect(running.window.getByText("기본값으로 설정했습니다.")).toBeVisible()
+    await expect(
+      running.window.getByRole("button", { name: "기본값으로 설정" }),
+    ).toBeDisabled()
     await running.window.screenshot({
       path: join(evidence, "task-11-provider-settings.png"),
     })
@@ -159,7 +160,6 @@ test("rejects unsafe settings and requires session-only confirmation", async () 
     // When unsafe and unconfirmed persistent settings are submitted
     await running.window.getByRole("button", { name: "추가", exact: true }).last().click()
     await expect(running.window.getByText("입력값이 올바르지 않습니다.")).toBeVisible()
-    await running.window.getByLabel("유형").selectOption("openai-compatible")
     await running.window.getByLabel("Base URL").fill("http://127.0.0.1:8765")
     await running.window.getByRole("button", { name: "추가", exact: true }).last().click()
     await expect(running.window.getByText("이 기능을 사용할 수 없습니다.")).toBeVisible()
@@ -205,7 +205,9 @@ test("promotes the first remaining provider after deleting the default", async (
       await expect(running.window.getByText("제공자를 추가했습니다.")).toBeVisible()
     }
     await running.window.getByRole("button", { name: /첫 번째/ }).click()
-    await running.window.getByRole("button", { name: "기본값으로 설정" }).click()
+    await expect(
+      running.window.getByRole("button", { name: "기본값으로 설정" }),
+    ).toBeDisabled()
 
     // When the current default is deleted and the app restarts
     running.window.once("dialog", (dialog) => dialog.accept())

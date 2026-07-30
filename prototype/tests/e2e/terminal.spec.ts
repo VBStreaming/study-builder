@@ -29,6 +29,11 @@ async function launchTerminal(testInfo: TestInfo, script: string) {
   const page = await app.firstWindow()
   await page.getByRole("button", { name: "학습 모드 열기" }).click()
   await page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
+  await expect(page.getByTestId("practice-screen")).toHaveAttribute(
+    "data-environment-state",
+    "ready",
+  )
+  await expect(page.getByText("환경 준비됨")).toBeVisible()
   await page.locator(".bottom-panel").getByRole("button", {
     name: "테스트 실행",
     exact: true,

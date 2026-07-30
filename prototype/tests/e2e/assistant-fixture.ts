@@ -93,7 +93,6 @@ export async function launchAssistant(
   await page.getByLabel("모델").fill("fixture-model")
   await page.getByLabel("API 키").fill(secret)
   await page.getByRole("button", { name: "추가", exact: true }).last().click()
-  await page.getByRole("button", { name: "기본값으로 설정" }).click()
   await page.getByRole("button", { name: "제공자 설정 닫기" }).click()
   return { app, page, workspace, fake }
 }
