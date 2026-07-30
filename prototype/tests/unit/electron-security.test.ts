@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { describe, expect, it, vi } from "vitest"
 import {
   createRendererTarget,
@@ -50,6 +53,56 @@ describe("Electron security boundary", () => {
         createRendererTarget(candidate, "file:///app/dist/client/index.html"),
       ).toThrow()
     }
+  })
+
+  it("permits only Vite's pinned React refresh preamble during development", () => {
+    // Given: the exact preamble emitted by the pinned @vitejs/plugin-react release.
+    const preamble = [
+      'import { injectIntoGlobalHook } from "/@react-refresh";',
+      "injectIntoGlobalHook(window);",
+      "window.$RefreshReg$ = () => {};",
+      "window.$RefreshSig$ = () => (type) => type;",
+    ].join("\n")
+    const source = readFileSync(
+      resolve(process.cwd(), "node_modules/@vitejs/plugin-react/dist/index.js"),
+      "utf8",
+    )
+    const html = readFileSync(resolve(process.cwd(), "index.html"), "utf8")
+    const hash = createHash("sha256").update(preamble).digest("base64")
+    const setCspHandler = vi.fn()
+    const dispose = installWebContentsGuards(
+      {
+        onWillNavigate: () => undefined,
+        removeWillNavigate: () => undefined,
+        setWindowOpenHandler: () => undefined,
+        onWillDownload: () => undefined,
+        removeWillDownload: () => undefined,
+        setCspHandler,
+      },
+      createRendererTarget(
+        "http://127.0.0.1:5173/",
+        "file:///app/dist/client/index.html",
+      ),
+    )
+    const cspHandler = setCspHandler.mock.calls[0]?.[0]
+
+    // When: Electron applies the development response headers.
+    const responseHeaders = typeof cspHandler === "function" ? cspHandler({}) : {}
+    const policy = responseHeaders["Content-Security-Policy"]?.[0] ?? ""
+    dispose()
+
+    // Then: the policy matches the installed plugin and does not admit arbitrary scripts.
+    expect(source).toContain(
+      'const preambleCode = `import { injectIntoGlobalHook } from "__BASE__${runtimePublicPath.slice(1)}";',
+    )
+    expect(source).toContain(
+      'const getPreambleCode = (base) => preambleCode.replace("__BASE__", base);',
+    )
+    expect(hash).toBe("Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk=")
+    expect(policy).toContain(`script-src 'self' 'sha256-${hash}'`)
+    expect(html).toContain(`script-src 'self' 'sha256-${hash}'`)
+    expect(policy).not.toMatch(/script-src[^;]*'unsafe-inline'/)
+    expect(html).not.toMatch(/script-src[^;]*'unsafe-inline'/)
   })
 
   it("rejects subframes, other web contents, and unexpected origins", () => {

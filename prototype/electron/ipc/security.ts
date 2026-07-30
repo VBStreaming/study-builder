@@ -35,7 +35,7 @@ const DEVELOPMENT_ORIGIN = DEVELOPMENT_URL.slice(0, -1)
 const PACKAGED_CSP =
   "default-src 'self'; base-uri 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'"
 const DEVELOPMENT_CSP =
-  `${PACKAGED_CSP} http://127.0.0.1:5173 ws://127.0.0.1:5173`
+  `${PACKAGED_CSP.replace("script-src 'self'", "script-src 'self' 'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='")} http://127.0.0.1:5173 ws://127.0.0.1:5173`
 
 export function hardenWebPreferences(preload: string): {
   readonly preload: string
