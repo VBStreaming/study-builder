@@ -273,11 +273,6 @@ export class CodexCliService {
           }
         })
         child?.stderr.on("data", (chunk: Buffer) => { stderr = boundedAppend(stderr, chunk) })
-        child?.stdin.on("error", (error: NodeJS.ErrnoException) => {
-          if (error.code === "EPIPE") return
-          child?.kill("SIGKILL")
-          emitTerminal({ kind: "error", failureKind: "protocol" })
-        })
         child?.once("error", () => {
           clearTimeout(timeout)
           emitTerminal({ kind: "error", failureKind: "network" })
