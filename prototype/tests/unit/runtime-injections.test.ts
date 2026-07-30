@@ -1,24 +1,38 @@
 import { resolve } from "node:path"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-const native = vi.hoisted(() => ({ showOpenDialog: vi.fn() }))
+const native = vi.hoisted(() => ({
+  showOpenDialog: vi.fn(),
+  trashItem: vi.fn(),
+  safeStorage: {
+    isEncryptionAvailable: vi.fn(() => true),
+    encryptString: vi.fn((value: string) => Buffer.from(value)),
+    decryptString: vi.fn((value: Buffer) => value.toString("utf8")),
+  },
+}))
 
 vi.mock("electron", () => ({
   dialog: { showOpenDialog: native.showOpenDialog },
-  safeStorage: {
-    isEncryptionAvailable: () => true,
-    encryptString: (value: string) => Buffer.from(value),
-    decryptString: (value: Buffer) => value.toString("utf8"),
-  },
-  shell: { trashItem: vi.fn() },
+  safeStorage: native.safeStorage,
+  shell: { trashItem: native.trashItem },
 }))
 
-import { workspacePicker } from "../../electron/runtime-injections.js"
+import {
+  providerEncryption,
+  storageFailureInjection,
+  workspacePicker,
+  workspaceRenameFailureInjection,
+  workspaceTrashItem,
+} from "../../electron/runtime-injections.js"
 
 const MANAGED_ENVIRONMENT_KEYS = [
   "NODE_ENV",
   "STUDY_BUILDER_TEST_PICKER_RESULT",
   "STUDY_BUILDER_TEST_WORKSPACE",
+  "STUDY_BUILDER_TEST_FAIL_WRITES",
+  "STUDY_BUILDER_TEST_DISABLE_ENCRYPTION",
+  "STUDY_BUILDER_TEST_RENAME_FAILURE",
+  "STUDY_BUILDER_TEST_TRASH_DIR",
 ] as const
 const originalEnvironment: Readonly<Record<
   (typeof MANAGED_ENVIRONMENT_KEYS)[number],
@@ -29,10 +43,18 @@ const originalEnvironment: Readonly<Record<
     process.env["STUDY_BUILDER_TEST_PICKER_RESULT"],
   STUDY_BUILDER_TEST_WORKSPACE:
     process.env["STUDY_BUILDER_TEST_WORKSPACE"],
+  STUDY_BUILDER_TEST_FAIL_WRITES:
+    process.env["STUDY_BUILDER_TEST_FAIL_WRITES"],
+  STUDY_BUILDER_TEST_DISABLE_ENCRYPTION:
+    process.env["STUDY_BUILDER_TEST_DISABLE_ENCRYPTION"],
+  STUDY_BUILDER_TEST_RENAME_FAILURE:
+    process.env["STUDY_BUILDER_TEST_RENAME_FAILURE"],
+  STUDY_BUILDER_TEST_TRASH_DIR:
+    process.env["STUDY_BUILDER_TEST_TRASH_DIR"],
 }
 
 function setEnvironment(
-  values: Readonly<Record<(typeof MANAGED_ENVIRONMENT_KEYS)[number], string | undefined>>,
+  values: Readonly<Partial<Record<(typeof MANAGED_ENVIRONMENT_KEYS)[number], string | undefined>>>,
 ): void {
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) delete process.env[key]
@@ -43,6 +65,10 @@ function setEnvironment(
 afterEach(() => {
   setEnvironment(originalEnvironment)
   native.showOpenDialog.mockReset()
+  native.trashItem.mockReset()
+  native.safeStorage.isEncryptionAvailable.mockClear()
+  native.safeStorage.encryptString.mockClear()
+  native.safeStorage.decryptString.mockClear()
 })
 
 describe("workspace picker runtime injection", () => {
@@ -113,4 +139,31 @@ describe("workspace picker runtime injection", () => {
     expect(relative).toEqual({ canceled: true, filePaths: [] })
     expect(native.showOpenDialog).toHaveBeenCalledTimes(2)
   })
+
+  it("keeps every main-only failure hook disabled in production", async () => {
+    // Given: all test injection variables are present in a production process.
+    native.trashItem.mockResolvedValue(undefined)
+    setEnvironment({
+      NODE_ENV: "production",
+      STUDY_BUILDER_TEST_PICKER_RESULT: "denied",
+      STUDY_BUILDER_TEST_WORKSPACE: "/tmp/production-bypass",
+      STUDY_BUILDER_TEST_FAIL_WRITES: "1",
+      STUDY_BUILDER_TEST_DISABLE_ENCRYPTION: "1",
+      STUDY_BUILDER_TEST_RENAME_FAILURE: "directory-trash",
+      STUDY_BUILDER_TEST_TRASH_DIR: "/tmp/production-trash",
+    })
+
+    // When: storage, encryption, rename and trash dependencies are created.
+    const storage = storageFailureInjection()
+    const encryption = providerEncryption()
+    const rename = workspaceRenameFailureInjection()
+    await workspaceTrashItem()("/tmp/approved-target")
+
+    // Then: production uses only native dependencies and exposes no injected hook.
+    expect(storage).toEqual({})
+    expect(rename).toEqual({})
+    expect(encryption).toBe(native.safeStorage)
+    expect(native.trashItem).toHaveBeenCalledWith("/tmp/approved-target")
+  })
+
 })

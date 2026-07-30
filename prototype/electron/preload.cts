@@ -19,12 +19,6 @@ type WorkspaceDidChange = {
 let ownedWatchId: string | null = null
 let ownedTerminalSessionId: string | null = null
 
-function invoke(channel: string, input?: unknown): Promise<unknown> {
-  return input === undefined
-    ? ipcRenderer.invoke(channel)
-    : ipcRenderer.invoke(channel, input)
-}
-
 function subscribe<T>(channel: string, listener: Listener<T>): Unsubscribe {
   const wrapped = (_event: Electron.IpcRendererEvent, payload: T): void =>
     listener(payload)
@@ -145,7 +139,7 @@ function subscribeWorkspace(listener: Listener<WorkspaceDidChange>): Unsubscribe
 }
 
 async function pickWorkspace(): Promise<unknown> {
-  const result = await invoke("sb:workspace:pick")
+  const result = await ipcRenderer.invoke("sb:workspace:pick")
   if (
     isRecord(result)
     && result["ok"] === true
@@ -158,7 +152,7 @@ async function pickWorkspace(): Promise<unknown> {
 }
 
 async function watchWorkspace(): Promise<unknown> {
-  const result = await invoke("sb:workspace:watch")
+  const result = await ipcRenderer.invoke("sb:workspace:watch")
   if (isRecord(result) && result["ok"] === true && isRecord(result["value"])) {
     const watchId = result["value"]["watchId"]
     if (validIdentifier(watchId)) ownedWatchId = watchId
@@ -167,7 +161,7 @@ async function watchWorkspace(): Promise<unknown> {
 }
 
 async function unwatchWorkspace(input: unknown): Promise<unknown> {
-  const result = await invoke("sb:workspace:unwatch", input)
+  const result = await ipcRenderer.invoke("sb:workspace:unwatch", input)
   if (
     isRecord(result)
     && result["ok"] === true
@@ -180,7 +174,7 @@ async function unwatchWorkspace(input: unknown): Promise<unknown> {
 }
 
 async function startTerminal(input: unknown): Promise<unknown> {
-  const result = await invoke("sb:terminal:start", input)
+  const result = await ipcRenderer.invoke("sb:terminal:start", input)
   if (isRecord(result) && result["ok"] === true && isRecord(result["value"])) {
     const sessionId = result["value"]["sessionId"]
     if (validIdentifier(sessionId)) ownedTerminalSessionId = sessionId
@@ -243,57 +237,57 @@ function subscribeTerminalExit(
 
 const studyBuilder = {
   appState: {
-    get: () => invoke("sb:app-state:get"),
-    update: (input: unknown) => invoke("sb:app-state:update", input),
+    get: () => ipcRenderer.invoke("sb:app-state:get"),
+    update: (input: unknown) => ipcRenderer.invoke("sb:app-state:update", input),
   },
   wiki: {
-    list: (input: unknown) => invoke("sb:wiki:list", input),
-    get: (input: unknown) => invoke("sb:wiki:get", input),
-    create: (input: unknown) => invoke("sb:wiki:create", input),
-    update: (input: unknown) => invoke("sb:wiki:update", input),
-    remove: (input: unknown) => invoke("sb:wiki:remove", input),
+    list: (input: unknown) => ipcRenderer.invoke("sb:wiki:list", input),
+    get: (input: unknown) => ipcRenderer.invoke("sb:wiki:get", input),
+    create: (input: unknown) => ipcRenderer.invoke("sb:wiki:create", input),
+    update: (input: unknown) => ipcRenderer.invoke("sb:wiki:update", input),
+    remove: (input: unknown) => ipcRenderer.invoke("sb:wiki:remove", input),
     savePracticeNote: (input: unknown) =>
-      invoke("sb:wiki:save-practice-note", input),
+      ipcRenderer.invoke("sb:wiki:save-practice-note", input),
   },
   workspace: {
     pick: pickWorkspace,
-    tree: (input: unknown) => invoke("sb:workspace:tree", input),
+    tree: (input: unknown) => ipcRenderer.invoke("sb:workspace:tree", input),
     createDirectory: (input: unknown) =>
-      invoke("sb:workspace:create-directory", input),
-    rename: (input: unknown) => invoke("sb:workspace:rename", input),
-    trash: (input: unknown) => invoke("sb:workspace:trash", input),
+      ipcRenderer.invoke("sb:workspace:create-directory", input),
+    rename: (input: unknown) => ipcRenderer.invoke("sb:workspace:rename", input),
+    trash: (input: unknown) => ipcRenderer.invoke("sb:workspace:trash", input),
     watch: watchWorkspace,
     unwatch: unwatchWorkspace,
     onDidChange: (listener: Listener<WorkspaceDidChange>) =>
       subscribeWorkspace(listener),
   },
   file: {
-    read: (input: unknown) => invoke("sb:file:read", input),
-    create: (input: unknown) => invoke("sb:file:create", input),
-    write: (input: unknown) => invoke("sb:file:write", input),
+    read: (input: unknown) => ipcRenderer.invoke("sb:file:read", input),
+    create: (input: unknown) => ipcRenderer.invoke("sb:file:create", input),
+    write: (input: unknown) => ipcRenderer.invoke("sb:file:write", input),
   },
   terminal: {
-    approve: (input: unknown) => invoke("sb:terminal:approve", input),
+    approve: (input: unknown) => ipcRenderer.invoke("sb:terminal:approve", input),
     start: startTerminal,
-    resize: (input: unknown) => invoke("sb:terminal:resize", input),
-    cancel: (input: unknown) => invoke("sb:terminal:cancel", input),
+    resize: (input: unknown) => ipcRenderer.invoke("sb:terminal:resize", input),
+    cancel: (input: unknown) => ipcRenderer.invoke("sb:terminal:cancel", input),
     onData: subscribeTerminalData,
     onExit: subscribeTerminalExit,
   },
   provider: {
-    list: () => invoke("sb:provider:list"),
-    save: (input: unknown) => invoke("sb:provider:save", input),
-    test: (input: unknown) => invoke("sb:provider:test", input),
-    cancelTest: (input: unknown) => invoke("sb:provider:cancel-test", input),
-    setDefault: (input: unknown) => invoke("sb:provider:set-default", input),
-    remove: (input: unknown) => invoke("sb:provider:remove", input),
-    replaceKey: (input: unknown) => invoke("sb:provider:replace-key", input),
-    clearKey: (input: unknown) => invoke("sb:provider:clear-key", input),
+    list: () => ipcRenderer.invoke("sb:provider:list"),
+    save: (input: unknown) => ipcRenderer.invoke("sb:provider:save", input),
+    test: (input: unknown) => ipcRenderer.invoke("sb:provider:test", input),
+    cancelTest: (input: unknown) => ipcRenderer.invoke("sb:provider:cancel-test", input),
+    setDefault: (input: unknown) => ipcRenderer.invoke("sb:provider:set-default", input),
+    remove: (input: unknown) => ipcRenderer.invoke("sb:provider:remove", input),
+    replaceKey: (input: unknown) => ipcRenderer.invoke("sb:provider:replace-key", input),
+    clearKey: (input: unknown) => ipcRenderer.invoke("sb:provider:clear-key", input),
   },
   assistant: {
-    preview: (input: unknown) => invoke("sb:assistant:preview", input),
-    start: (input: unknown) => invoke("sb:assistant:start", input),
-    cancel: (input: unknown) => invoke("sb:assistant:cancel", input),
+    preview: (input: unknown) => ipcRenderer.invoke("sb:assistant:preview", input),
+    start: (input: unknown) => ipcRenderer.invoke("sb:assistant:start", input),
+    cancel: (input: unknown) => ipcRenderer.invoke("sb:assistant:cancel", input),
     onChunk: <T,>(listener: Listener<T>) =>
       subscribe("sb:assistant:chunk", listener),
     onEnd: <T,>(listener: Listener<T>) =>
