@@ -1,6 +1,6 @@
 # Study Builder Electron MVP 개발 계획
 
-> 상태: **Electron MVP 및 상용화 P0/P1 구현 완료, unsigned macOS 릴리스 검증 중**
+> 상태: **Electron MVP 및 상용화 P0/P1 구현 완료, unsigned macOS 릴리스 검증 완료**
 >
 > 기준일: 2026-07-31 · 대상: macOS 우선의 로컬 Electron 제품
 
@@ -20,6 +20,26 @@ Notion 피드백과 Figma `125:2`(Wiki), `118:2`(Learning)를 다시 대조한 �
 | 운영 정책 | `docs/privacy.md`, `docs/release.md`에 로컬 저장·AI 외부 전송·crash 정책·채널·서명/공증 전환·롤백을 기록했다. |
 
 남은 외부 의존 작업은 Apple Developer 자격 증명이 필요한 Developer ID 서명과 notarization이다. 자동 업데이트는 서명된 공개 릴리스와 HTTPS 업데이트 저장소가 준비될 때 함께 도입하며 현재 MVP 제외 범위를 유지한다.
+
+### 최종 검증
+
+2026-07-31 현재 작업 트리의 추적 파일을 기준으로 재실행한 결과다.
+
+| 검증 | 결과 |
+| --- | --- |
+| 개발 실행 | `npm run dev:desktop` 성공, Vite `127.0.0.1:5173` 응답과 Electron Main process를 확인한 뒤 정상 정리 |
+| TypeScript | `npm run typecheck` 통과 |
+| Unit·Integration | Vitest 34 files, 193 tests 통과 |
+| Sites 계약 | Node test 4개 통과 |
+| Electron E2E | Playwright 42 tests 통과, retry 0 |
+| 시각·접근성 | 1440×900, 1280×800, 1024×768 baseline과 geometry·keyboard·status 검증 통과 |
+| Production build | `npm run build:desktop` 통과. Monaco 중심의 500 kB 초과 chunk 경고는 남음 |
+| Packaging | `npm run package:mac`으로 macOS arm64 DMG·ZIP 생성 성공 |
+| Package audit | ASAR 6,515 entries, native `node-pty`, Spring template, metadata와 icon 확인. 금지 파일 없음 |
+| Packaged smoke | unsigned `.app` 직접 실행, 위키·Workspace·Provider·터미널·재시작 복원 흐름 1 test 통과 |
+| Lint | 저장소에 lint script가 없어 실행 대상 없음. TypeScript·테스트·`git diff --check`로 대체 |
+
+패키지는 의도적으로 unsigned/notarized 상태이며 공개 배포 준비 완료로 간주하지 않는다.
 
 ## 0. 상용화 기준선과 피드백 반영
 
