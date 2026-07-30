@@ -84,7 +84,16 @@ function BookItem({ book, onOpen }) {
           <span><small>목표</small>{book.goal}</span>
           <span><small>마지막 페이지</small>{book.currentPageTitle}</span>
           <span className="book-progress">
-            <i style={{ "--book-progress": `${book.progress}%` }} />
+            <span
+              className="book-progress-track"
+              role="progressbar"
+              aria-label={`${book.title} 진행률`}
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow={book.progress}
+            >
+              <i style={{ "--book-progress": `${book.progress}%` }} />
+            </span>
             <small>{book.progress}%</small>
           </span>
         </span>

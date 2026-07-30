@@ -109,6 +109,7 @@
 }
 
 .book-details .book-progress {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) 32px;
   align-items: center;
   height: auto;
@@ -117,13 +118,7 @@
   background: transparent;
 }
 
-.book-progress::before {
-  content: "";
-  height: 3px;
-  background: var(--line);
-}
-
-.book-progress i {
+.book-progress-track i {
   height: 3px;
 }
 

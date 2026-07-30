@@ -234,7 +234,7 @@
 }
 
 .continue-progress > span,
-.book-progress {
+.book-progress-track {
   position: relative;
   height: 3px;
   overflow: hidden;
@@ -242,7 +242,7 @@
 }
 
 .continue-progress > span::before,
-.book-progress i {
+.book-progress-track i {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
