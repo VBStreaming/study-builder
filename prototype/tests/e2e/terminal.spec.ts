@@ -33,7 +33,9 @@ async function launchTerminal(testInfo: TestInfo, script: string) {
     "data-environment-state",
     "ready",
   )
-  await expect(page.getByText("환경 준비됨")).toBeVisible()
+  await expect(
+    page.locator(".practice-header").getByText("환경 준비됨"),
+  ).toBeVisible()
   await page.locator(".bottom-panel").getByRole("button", {
     name: "테스트 실행",
     exact: true,

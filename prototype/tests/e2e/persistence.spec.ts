@@ -420,7 +420,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
       run: {
         commandLabel: "PostControllerTest",
         status: "passed",
-        summary: "PostControllerTest passed",
+        summary: expect.stringContaining("PostControllerTest run 2"),
       },
     });
   } finally {
