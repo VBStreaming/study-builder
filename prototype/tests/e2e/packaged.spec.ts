@@ -197,7 +197,11 @@ if (process.platform !== "darwin") {
       await expect(page.getByRole("heading", { name: "오늘 이어서 배울까요?" })).toBeVisible()
       await page.getByRole("button", { name: "학습 모드 열기" }).click()
       await page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
-      await expect(page.getByRole("textbox", { name: /PostController.java 코드 편집기/u })).toBeVisible()
+      await expect(page.getByTestId("practice-screen")).toHaveAttribute(
+        "data-environment-state",
+        "ready",
+      )
+      await expect(page.locator(".code-editor .monaco-editor")).toBeVisible()
       await configureProvider(page, fake.baseUrl)
 
       await page.getByRole("button", { name: "테스트 실행" }).last().click()
