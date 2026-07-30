@@ -65,6 +65,7 @@ for (const script of new Set(documents.flatMap(npmScripts))) {
 
 const requiredScripts = [
   "dev",
+  "build:templates",
   "dev:desktop",
   "typecheck",
   "test",
@@ -90,6 +91,8 @@ requireText(builderConfig, "identity: null", "unsigned package configuration")
 requireText(builderConfig, "target: dmg", "DMG target")
 requireText(builderConfig, "target: zip", "ZIP target")
 requireText(builderConfig, "node_modules/node-pty/**/*", "native PTY unpack rule")
+requireText(builderConfig, "resources/templates", "practice template resource")
+requireText(builderConfig, "*.zip", "practice template archive filter")
 
 for (const section of [
   "## 현재 MVP 기능",
