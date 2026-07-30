@@ -9,7 +9,7 @@ test("creates the real Studymate project and persists chapter progress", async (
 
   try {
     await fixture.page.getByRole("button", { name: "학습 모드 열기" }).click()
-    await fixture.page.getByRole("button", { name: "실습 폴더 선택" }).click()
+    await fixture.page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
     await expect(
       fixture.page.getByRole("button", { name: "Spring Boot 환경 만들기" }),
     ).toBeVisible()

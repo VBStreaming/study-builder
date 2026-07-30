@@ -370,7 +370,12 @@ export function PracticeScreen({
             <ActionButton icon={BookOpenText} onClick={onOpenWiki}>
               강의 먼저 보기
             </ActionButton>
-            <ActionButton tone="primary" icon={FolderGit2} onClick={() => void selectWorkspace()}>
+            <ActionButton
+              tone="primary"
+              icon={FolderGit2}
+              aria-label="작업공간 폴더 선택"
+              onClick={() => void selectWorkspace()}
+            >
               실습 폴더 선택
             </ActionButton>
           </div>
