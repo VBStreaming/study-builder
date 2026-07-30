@@ -1,9 +1,5 @@
 import {
   ArrowLeft,
-  CircleHelp,
-  History,
-  Link2,
-  MoreHorizontal,
   PanelTop,
   Settings,
   Wrench,
@@ -27,6 +23,8 @@ export function PracticeHeader({
   onFocusModeChange,
   environmentStatus,
   onOpenEnvironment,
+  query,
+  onQueryChange,
 }) {
   const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
   const statusTone =
@@ -64,12 +62,11 @@ export function PracticeHeader({
         ]}
       />
       <SearchField
-        value=""
-        onChange={() => {}}
+        value={query}
+        onChange={onQueryChange}
         label="책에서 검색"
-        placeholder="책에서 검색"
+        placeholder="프로젝트 파일 검색"
         shortcut="⌘ K"
-        disabled
       />
       <SegmentedControl
         value={focusMode}
@@ -82,8 +79,6 @@ export function PracticeHeader({
         ]}
       />
       <nav className="practice-header-actions" aria-label="학습서 도구">
-        <IconAction label="출처 기능은 준비 중입니다" disabled><Link2 size={17} /></IconAction>
-        <IconAction label="질문 기능은 AI 제공자 연결 후 사용할 수 있습니다" disabled><CircleHelp size={17} /></IconAction>
         <StatusLabel tone={environmentStatus === "ready" ? statusTone : "neutral"}>
           {statusText}
         </StatusLabel>
@@ -93,14 +88,12 @@ export function PracticeHeader({
         <IconAction label="패널 구성 초기화" onClick={onResetLayout}>
           <PanelTop size={17} />
         </IconAction>
-        <IconAction label="수정 기록 기능은 준비 중입니다" disabled><History size={17} /></IconAction>
         <IconAction
           label="AI 제공자 설정"
           onClick={() => setProviderSettingsOpen(true)}
         >
           <Settings size={17} />
         </IconAction>
-        <IconAction label="추가 기능은 준비 중입니다" disabled><MoreHorizontal size={18} /></IconAction>
       </nav>
       {providerSettingsOpen ? (
         <ProviderSettingsDialog onClose={() => setProviderSettingsOpen(false)} />

@@ -29,8 +29,15 @@ export function ProjectFileTree({
   onCreateDirectory,
   onRename,
   onTrash,
+  query = "",
 }) {
   const selectedEntry = entries.find((entry) => entry.relativePath === selectedPath)
+  const normalizedQuery = query.trim().toLowerCase()
+  const visibleEntries = normalizedQuery
+    ? entries.filter((entry) =>
+        entry.relativePath.toLowerCase().includes(normalizedQuery)
+      )
+    : entries
 
   return (
     <aside className="project-file-tree" aria-label="프로젝트 파일">
@@ -64,7 +71,10 @@ export function ProjectFileTree({
         {grant && entries.length === 0 ? (
           <p className="file-tree-message">폴더가 비어 있습니다.</p>
         ) : null}
-        {entries.map((entry) => {
+        {grant && entries.length > 0 && visibleEntries.length === 0 ? (
+          <p className="file-tree-message">일치하는 파일이 없습니다.</p>
+        ) : null}
+        {visibleEntries.map((entry) => {
           const Icon = fileIcon(entry)
           return (
             <button

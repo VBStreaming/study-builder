@@ -76,6 +76,18 @@ test("creates renames edits saves and moves entries to OS trash", async ({}, tes
   // Given: a real Electron window with a picker-derived temporary workspace and injected OS Trash.
   const { app, page, workspace, trash } = await launchWorkspace(testInfo)
   try {
+    const practice = page.getByTestId("practice-screen")
+    const fileSearch = practice.getByLabel("책에서 검색")
+    await page.keyboard.press("Meta+k")
+    await expect(fileSearch).toBeFocused()
+    await fileSearch.fill("main.ts")
+    await expect(page.getByLabel("프로젝트 파일 트리").getByRole("button", {
+      name: "main.ts",
+    })).toBeVisible()
+    await fileSearch.fill("missing-file")
+    await expect(page.getByText("일치하는 파일이 없습니다.")).toBeVisible()
+    await fileSearch.fill("")
+
     // When: the user creates and saves a file, creates and renames a folder, then confirms trash.
     await page.getByRole("button", { name: "새 파일" }).click()
     await page.getByLabel("상대 경로").fill("src/NewFile.ts")

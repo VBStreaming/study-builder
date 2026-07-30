@@ -123,6 +123,12 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     await expect(
       page.getByRole("heading", { name: "Controller에서 요청 받기" }),
     ).toBeVisible();
+    const wikiSearch = page.locator(".spring-wiki-shell").getByLabel("책에서 검색");
+    await page.keyboard.press("Meta+k");
+    await expect(wikiSearch).toBeFocused();
+    await wikiSearch.fill("없는 문서");
+    await expect(page.getByText("일치하는 문서가 없습니다.")).toBeVisible();
+    await wikiSearch.fill("");
 
     // When: an existing document is edited and a dirty mode change is cancelled.
     await page

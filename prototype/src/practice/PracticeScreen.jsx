@@ -42,6 +42,7 @@ export function PracticeScreen({
   const [environmentOpen, setEnvironmentOpen] = useState(false);
   const [environmentPending, setEnvironmentPending] = useState(false);
   const [environmentError, setEnvironmentError] = useState(null);
+  const [fileQuery, setFileQuery] = useState("");
   const positionChangeRef = useRef(onPositionChange);
   const learningStateRef = useRef(learningState);
   const terminalSessionRef = useRef(terminalSessionId);
@@ -341,9 +342,16 @@ export function PracticeScreen({
               : "missing"
         }
         onOpenEnvironment={() => void inspectEnvironment({ open: true })}
+        query={fileQuery}
+        onQueryChange={setFileQuery}
       />
       <div className="practice-body">
-        <PracticeNavigation />
+        <PracticeNavigation
+          workspace={workspace.grant}
+          environmentReport={environmentReport}
+          currentStep={position.step}
+          onChangeWorkspace={() => void selectWorkspace()}
+        />
         <ResizeHandle
           label="실습 목록 너비 조절"
           value={layout.values.nav}
@@ -385,6 +393,7 @@ export function PracticeScreen({
             onCreateDirectory={workspaceActions.createDirectory}
             onRename={workspaceActions.rename}
             onTrash={workspaceActions.trash}
+            query={fileQuery}
           />
           <ResizeHandle
             label="파일 목록 너비 조절"

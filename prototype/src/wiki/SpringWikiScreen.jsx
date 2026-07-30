@@ -1,14 +1,9 @@
 import {
   ArrowLeft,
   CheckCircle2,
-  CircleHelp,
   FileUp,
   GripVertical,
-  History,
-  Link2,
-  MoreHorizontal,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -25,6 +20,8 @@ const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
 function WikiHeader({
   editMode,
+  query,
+  onQueryChange,
   onEditModeChange,
   onHome,
   onOpenPractice,
@@ -47,17 +44,13 @@ function WikiHeader({
         ]}
       />
       <SearchField
-        value=""
-        onChange={() => {}}
+        value={query}
+        onChange={onQueryChange}
         label="책에서 검색"
         placeholder="책에서 검색"
         shortcut="⌘ K"
-        disabled
       />
       <nav className="spring-wiki-actions" aria-label="학습서 도구">
-        <IconAction label="출처 기능은 준비 중입니다" disabled><Link2 size={17} /></IconAction>
-        <IconAction label="질문 기능은 AI 제공자 연결 후 사용할 수 있습니다" disabled><CircleHelp size={17} /></IconAction>
-        <IconAction label="수정 기록 기능은 준비 중입니다" disabled><History size={17} /></IconAction>
         <SegmentedControl
           value={editMode ? "edit" : "read"}
           onChange={(value) => onEditModeChange(value === "edit")}
@@ -67,7 +60,6 @@ function WikiHeader({
             { value: "edit", label: "편집" },
           ]}
         />
-        <IconAction label="추가 기능은 준비 중입니다" disabled><MoreHorizontal size={18} /></IconAction>
       </nav>
     </header>
   );
@@ -80,8 +72,8 @@ function WikiToc({
   onCreate,
   onImport,
   importMessage,
+  query,
 }) {
-  const [query, setQuery] = useState("");
   const importInput = useRef(null);
   const filtered = documents.filter((document) =>
     document.title.toLowerCase().includes(query.trim().toLowerCase()),
@@ -93,15 +85,6 @@ function WikiToc({
         <span>나의 학습서</span>
         <strong>Spring Boot로 REST API 만들기</strong>
       </div>
-      <label className="spring-toc-search">
-        <Search size={15} />
-        <input
-          aria-label="목차 검색"
-          placeholder="목차 검색"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
       <div className="spring-toc-label">
         <span>문서</span>
         <IconAction
@@ -311,6 +294,7 @@ export function SpringWikiScreen({
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState("idle");
   const [importMessage, setImportMessage] = useState("");
+  const [query, setQuery] = useState("");
   const editMode = documentMode === "edit";
 
   useEffect(() => {
@@ -425,6 +409,8 @@ export function SpringWikiScreen({
     <div className="spring-wiki-shell">
       <WikiHeader
         editMode={editMode}
+        query={query}
+        onQueryChange={setQuery}
         onEditModeChange={changeEditMode}
         onHome={onHome}
         onOpenPractice={onOpenPractice}
@@ -436,6 +422,7 @@ export function SpringWikiScreen({
         onCreate={create}
         onImport={importMarkdown}
         importMessage={importMessage}
+        query={query}
       />
       <main className="spring-wiki-canvas">
         {!document ? (

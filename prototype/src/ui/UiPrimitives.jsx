@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Search,
 } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 export function IconAction({ label, children, className = "", ...props }) {
   return (
@@ -58,11 +59,30 @@ export function SegmentedControl({ value, options, onChange, label }) {
 }
 
 export function SearchField({ value, onChange, placeholder, label, shortcut, disabled = false }) {
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (disabled || !shortcut) return undefined;
+    const focusSearch = (event) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "k" &&
+        inputRef.current?.offsetParent !== null
+      ) {
+        event.preventDefault();
+        inputRef.current.focus();
+      }
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, [disabled, shortcut]);
+
   return (
     <label className="sb-search-field">
       <Search size={15} aria-hidden="true" />
       <span className="sr-only">{label}</span>
       <input
+        ref={inputRef}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
