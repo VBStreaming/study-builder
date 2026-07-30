@@ -12,31 +12,17 @@
     "build": "vite build && node scripts/prepare-sites-build.mjs",
     "build:desktop": "npm run build && tsc -p tsconfig.electron.json",
     "dev:desktop": "node scripts/dev-electron.mjs",
-    "package:dir": "npm run build:desktop && electron-builder --dir",
-    "package:mac": "npm run build:desktop && electron-builder --mac dmg zip",
+    "package:dir": "npm run build:desktop && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --dir --config electron-builder.yml",
+    "package:mac": "npm run build:desktop && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --config electron-builder.yml",
     "preview": "vite preview",
     "postinstall": "electron-builder install-app-deps",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:sites": "node --test tests/sites-worker.test.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "doctor": "npx react-doctor@latest"
-  },
-  "build": {
-    "appId": "com.studybuilder.app",
-    "productName": "Study Builder",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/client/**",
-      "dist/electron/**",
-      "package.json"
-    ],
-    "asarUnpack": [
-      "node_modules/node-pty/**"
-    ],
-    "npmRebuild": true
+    "doctor": "npx react-doctor@latest",
+    "inspect:package": "node scripts/inspect-package.mjs",
+    "test:packaged": "playwright test tests/e2e/packaged.spec.ts --workers=1 --retries=0"
   },
   "dependencies": {
     "@monaco-editor/react": "4.7.0",

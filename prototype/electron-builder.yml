@@ -1,0 +1,36 @@
+appId: com.studybuilder.desktop
+productName: Study Builder
+asar: true
+npmRebuild: true
+directories:
+  output: release
+files:
+  - from: dist/client
+    to: dist/client
+    filter:
+      - "**/*"
+      - "!**/*.map"
+  - from: dist/electron
+    to: dist/electron
+    filter:
+      - "**/*"
+      - "!**/*.map"
+  - package.json
+  - "!**/.env"
+  - "!**/.env.*"
+  - "!**/.DS_Store"
+  - "!**/{test,tests,__tests__,audit,research,.figma-state,user-data,userdata}/**/*"
+  - "!node_modules/**/{test,tests,__tests__,examples,example,docs,doc,src}/**/*"
+  - "!node_modules/**/*.map"
+asarUnpack:
+  - node_modules/node-pty/**/*
+mac:
+  identity: null
+  category: public.app-category.education
+  target:
+    - target: dir
+    - target: dmg
+    - target: zip
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+dmg:
+  sign: false
