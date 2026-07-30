@@ -89,7 +89,7 @@ Python은 Gradle ZIP 압축 해제의 보조 수단이며 `unzip`이 있으면 �
 - **OpenAI-compatible**: 사용자가 HTTPS Base URL 또는 loopback HTTP URL, API Key와 model을 지정합니다.
 - **Codex CLI Auth**: 설치된 `codex`의 로그인 상태를 재사용하고 `codex exec --json --ephemeral --sandbox read-only`를 격리된 임시 디렉터리에서 실행합니다.
 
-Codex 인증 파일이나 access token은 Study Builder가 읽거나 복사해 저장하지 않습니다.
+내부 Provider type은 `openai`, `gemini`, `openai-compatible`, `codex`를 사용합니다. Codex 인증 파일이나 access token은 Study Builder가 읽거나 복사해 저장하지 않습니다.
 
 ### Assistant Context Builder
 
