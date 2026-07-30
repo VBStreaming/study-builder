@@ -12,21 +12,24 @@ import { createProviderHandlers } from "./ipc/register-provider-handlers.js"
 import { createAssistantHandlers } from "./ipc/register-assistant-handlers.js"
 import { createWorkspaceHandlers } from "./ipc/register-workspace-handlers.js"
 import { createTerminalHandlers } from "./ipc/register-terminal-handlers.js"
+import { createEnvironmentHandlers } from "./ipc/register-environment-handlers.js"
 import {
   createRendererTarget,
   hardenWebPreferences,
   installWebContentsGuards,
 } from "./ipc/security.js"
 import { createServices } from "./services/create-services.js"
-import { ProviderConfigStore } from "./provider/provider-config.js"
+import { ProviderConfigStore, providerRequiresApiKey } from "./provider/provider-config.js"
 import { SecretVault } from "./provider/secret-vault.js"
+import { CodexCliService } from "./provider/codex-cli.js"
 import { AppRepository } from "./storage/app-repository.js"
 import { JsonStore } from "./storage/json-store.js"
 import { WorkspaceService } from "./workspace/workspace-service.js"
+import { WorkspaceTemplateService } from "./workspace/workspace-template.js"
+import { EnvironmentService } from "./environment/environment-service.js"
 import { ApprovalStore } from "./terminal/approval-store.js"
 import { TerminalService } from "./terminal/terminal-service.js"
 import { AssistantService } from "./assistant/assistant-service.js"
-import { IpcContractError } from "./ipc/errors.js"
 import { installShutdownGuard } from "./lifecycle/shutdown-guard.js"
 import { createWindowChromeOptions } from "./window-chrome.js"
 import {
@@ -79,10 +82,27 @@ function createMainWindow(): BrowserWindow {
     directory: providerDirectory,
     vault,
   })
+  const codexService = new CodexCliService({
+    runtimeDirectory: join(providerDirectory, "codex-runtime"),
+  })
   const workspaceService = new WorkspaceService({
     showOpenDialog: workspacePicker(window),
     trashItem: workspaceTrashItem(),
     ...workspaceRenameFailureInjection(),
+  })
+  const templateArchivePath = app.isPackaged
+    ? join(process.resourcesPath, "templates", "spring-boot-rest.zip")
+    : join(app.getAppPath(), "resources", "templates", "spring-boot-rest.zip")
+  const environmentService = new EnvironmentService({
+    workspaceRoot: () => workspaceService.currentRoot(),
+  })
+  const templateService = new WorkspaceTemplateService({
+    workspaceRoot: () => workspaceService.currentRoot(),
+    archivePath: templateArchivePath,
+  })
+  const environmentHandlers = createEnvironmentHandlers({
+    environment: environmentService,
+    templates: templateService,
   })
   const workspaceHandlers = createWorkspaceHandlers({
     service: workspaceService,
@@ -109,17 +129,18 @@ function createMainWindow(): BrowserWindow {
   })
   const terminalHandlers = createTerminalHandlers(terminalService)
   const assistantService = new AssistantService({
+    codex: codexService,
     readFile: (input) => workspaceService.readFile(input),
     terminalSummary: (ownerId) => terminalService.latestSummary(ownerId),
     provider: async () => {
-      const selected = (await providerStore.list()).find(
-        (provider) => provider.isDefault,
-      )
-      if (selected === undefined) throw new IpcContractError("UNAVAILABLE")
+      const selected = await providerStore.getDefault()
       return {
+        type: selected.type,
         baseUrl: selected.baseUrl,
         model: selected.model,
-        key: await providerStore.getKey(selected.id),
+        ...(providerRequiresApiKey(selected.type)
+          ? { key: await providerStore.getKey(selected.id) }
+          : {}),
       }
     },
     emitChunk: (ownerId, event) => {
@@ -136,10 +157,11 @@ function createMainWindow(): BrowserWindow {
   const services = createServices(
     undefined,
     createAppHandlers(repository),
-    createProviderHandlers({ store: providerStore }),
+    createProviderHandlers({ store: providerStore, codex: codexService }),
     workspaceHandlers,
     terminalHandlers,
     createAssistantHandlers(assistantService),
+    environmentHandlers,
   )
   const removeHandlers = registerIpcHandlers({
     ipcMain,
@@ -180,6 +202,7 @@ function createMainWindow(): BrowserWindow {
       removeGuards()
       vault.clearSession()
       assistantService.dispose()
+      codexService.dispose()
     }
     return services.dispose()
   }

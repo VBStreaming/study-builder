@@ -63,6 +63,8 @@ const EXPECTED_ROWS = [
   ["workspace.trash", "sb:workspace:trash", ["relativePath", "expectedRevision", "confirmed"], ["relativePath", "trashed"]],
   ["workspace.watch", "sb:workspace:watch", [], ["watchId"]],
   ["workspace.unwatch", "sb:workspace:unwatch", ["watchId"], ["watchId", "stopped"]],
+  ["workspace.initializeTemplate", "sb:workspace:initialize-template", ["templateId", "confirmed"], ["templateId", "templateVersion", "createdFiles", "archiveSha256"]],
+  ["environment.inspect", "sb:environment:inspect", [], ["ready", "items", "workspacePath", "template"]],
   ["workspace.onDidChange", "sb:workspace:did-change", ["watchId", "sequence", "changes"], ["unsubscribe"]],
   ["terminal.approve", "sb:terminal:approve", ["commandId", "display", "executable", "args"], ["approvalToken", "expiresAt"]],
   ["terminal.start", "sb:terminal:start", ["approvalToken", "cols", "rows"], ["sessionId"]],
@@ -78,6 +80,8 @@ const EXPECTED_ROWS = [
   ["provider.remove", "sb:provider:remove", ["providerId", "confirmed"], ["providerId"]],
   ["provider.replaceKey", "sb:provider:replace-key", ["providerId", "apiKey", "persistKey", "sessionOnlyConfirmed"], ["provider"]],
   ["provider.clearKey", "sb:provider:clear-key", ["providerId", "confirmed"], ["provider"]],
+  ["provider.authStatus", "sb:provider:auth-status", ["providerId"], ["installed", "loggedIn", "executablePath", "version", "detail"]],
+  ["provider.login", "sb:provider:login", ["providerId", "confirmed"], ["started"]],
   ["assistant.preview", "sb:assistant:preview", ["relativePath", "prompt"], ["previewToken", "expiresAt", "manifest", "byteCount"]],
   ["assistant.start", "sb:assistant:start", ["previewToken", "requestId"], ["requestId"]],
   ["assistant.cancel", "sb:assistant:cancel", ["requestId"], ["requestId", "cancelled"]],
@@ -104,6 +108,8 @@ const EXPECTED_POLICIES = [
   ["workspace.trash", "canonical source, current revision, and explicit trash confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
   ["workspace.watch", "canonical workspace grant and no active owned watcher", ["PERMISSION_DENIED", "CONFLICT", "IO_ERROR", "UNAVAILABLE"], "none"],
   ["workspace.unwatch", "owned watcher or already stopped", ["INVALID_INPUT"], "idempotent"],
+  ["workspace.initializeTemplate", "canonical empty workspace and explicit confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "IO_ERROR"], "none"],
+  ["environment.inspect", "app ready", ["IO_ERROR", "PROCESS_ERROR", "UNAVAILABLE"], "bounded per-command timeout"],
   ["workspace.onDidChange", "owned watch ID and monotonic sequence", [], "synchronous idempotent listener unsubscribe; watcher remains active"],
   ["terminal.approve", "selected workspace, no active PTY, CommandApproval confirmed", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT"], "none"],
   ["terminal.start", "matching unexpired one-use approval", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROCESS_ERROR"], "none"],
@@ -119,6 +125,8 @@ const EXPECTED_POLICIES = [
   ["provider.remove", "delete confirmation and replacement default when needed", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "IO_ERROR"], "none"],
   ["provider.replaceKey", "replace-key confirmation", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR", "UNAVAILABLE"], "none"],
   ["provider.clearKey", "clear-key confirmation", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], "none"],
+  ["provider.authStatus", "saved Codex provider", ["INVALID_INPUT", "NOT_FOUND", "UNAVAILABLE"], "10 second timeout"],
+  ["provider.login", "saved Codex provider and explicit confirmation", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "UNAVAILABLE"], "app shutdown terminates the owned login process"],
   ["assistant.preview", "supported text file and latest bounded run state", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "UNAVAILABLE"], "none"],
   ["assistant.start", "unchanged context, provider/key, context confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROVIDER_ERROR", "UNAVAILABLE"], "none"],
   ["assistant.cancel", "owned request or already ended", ["INVALID_INPUT"], "idempotent"],
@@ -141,7 +149,7 @@ describe("IPC contracts", () => {
   })
 
   it("defines exactly every public method and event", () => {
-    // Given: the authoritative 38-row preload table.
+    // Given: the authoritative 42-row preload table.
     const publicRows = Contracts.IPC_CONTRACTS.map(
       ({ member, channel, payload, success }) => [
         member,
@@ -156,8 +164,8 @@ describe("IPC contracts", () => {
 
     // Then: every row and fixed channel is exact and unique.
     expect(publicRows).toEqual(EXPECTED_ROWS)
-    expect(new Set(channels).size).toBe(38)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(33)
+    expect(new Set(channels).size).toBe(42)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(37)
     expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(5)
   })
 
@@ -176,7 +184,7 @@ describe("IPC contracts", () => {
     const policyCount = policies.length
 
     // Then: every policy and shared bound is pinned exactly.
-    expect(policyCount).toBe(38)
+    expect(policyCount).toBe(42)
     expect(policies).toEqual(EXPECTED_POLICIES)
     expect(Contracts.ERROR_CODES).toEqual([
       "INVALID_INPUT",
@@ -254,8 +262,8 @@ describe("IPC contracts", () => {
       ]
     })
 
-    // Then: all 152 mutations are observable contract failures.
-    expect(mutations).toHaveLength(38 * 4)
+    // Then: all 168 mutations are observable contract failures.
+    expect(mutations).toHaveLength(42 * 4)
     expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 
@@ -278,6 +286,7 @@ describe("IPC contracts", () => {
       [INPUT_VALIDATORS["workspace.rename"], { fromRelativePath: "src/main.ts", toRelativePath: "src/index.ts", expectedRevision: 1 }],
       [INPUT_VALIDATORS["workspace.trash"], { relativePath: "src/index.ts", expectedRevision: 1, confirmed: true }],
       [INPUT_VALIDATORS["workspace.unwatch"], { watchId: "watch_1" }],
+      [INPUT_VALIDATORS["workspace.initializeTemplate"], { templateId: "spring-boot-rest", confirmed: true }],
       [INPUT_VALIDATORS["terminal.approve"], { commandId: "cmd_1", display: "npm test", executable: "npm", args: ["test"] }],
       [INPUT_VALIDATORS["terminal.start"], { approvalToken: "approval_1", cols: 80, rows: 24 }],
       [INPUT_VALIDATORS["terminal.resize"], { sessionId: "session_1", cols: 400, rows: 200 }],
@@ -289,6 +298,8 @@ describe("IPC contracts", () => {
       [INPUT_VALIDATORS["provider.remove"], { providerId: "provider_1", confirmed: true }],
       [INPUT_VALIDATORS["provider.replaceKey"], { providerId: "provider_1", apiKey: "secret", persistKey: true, sessionOnlyConfirmed: false }],
       [INPUT_VALIDATORS["provider.clearKey"], { providerId: "provider_1", confirmed: true }],
+      [INPUT_VALIDATORS["provider.authStatus"], { providerId: "provider_1" }],
+      [INPUT_VALIDATORS["provider.login"], { providerId: "provider_1", confirmed: true }],
       [INPUT_VALIDATORS["assistant.preview"], { relativePath: "src/main.ts", prompt: "수정해줘" }],
       [INPUT_VALIDATORS["assistant.start"], { previewToken: "preview_1", requestId: "request_1" }],
       [INPUT_VALIDATORS["assistant.cancel"], { requestId: "request_1" }],
@@ -299,7 +310,14 @@ describe("IPC contracts", () => {
 
     // Then: every payload returns a normalized success envelope.
     expect(results.every(({ ok }) => ok)).toBe(true)
-    expect(validateProviderSave(cases[19][1])).toEqual({
+    expect(validateProviderSave({
+      name: "로컬",
+      type: "openai-compatible",
+      baseUrl: "http://localhost:11434/v1",
+      model: "model",
+      persistKey: false,
+      sessionOnlyConfirmed: true,
+    })).toEqual({
       ok: true,
       value: {
         name: "로컬",

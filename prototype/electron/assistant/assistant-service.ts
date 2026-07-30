@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { failure, type IpcResult } from "../ipc/errors.js"
-import { streamOpenAiCompatible } from "../provider/openai-compatible.js"
+import { streamProvider, type ProviderConnection } from "../provider/provider-adapter.js"
+import type { CodexCliService } from "../provider/codex-cli.js"
 import {
   buildApprovedContext,
   type ApprovedContext,
@@ -20,15 +21,10 @@ export type {
 const PREVIEW_TTL_MS = 60_000
 const MAX_RESPONSE_BYTES = 2 * 1_024 * 1_024
 
-type ProviderConnection = {
-  readonly baseUrl: string
-  readonly model: string
-  readonly key: string
-}
-
 type AssistantOptions = {
   readonly readFile: ContextFileReader
   readonly provider: () => Promise<ProviderConnection>
+  readonly codex?: CodexCliService
   readonly terminalSummary?: (ownerId: number) => string
   readonly emitChunk: (ownerId: number, event: AssistantChunkEvent) => void
   readonly emitEnd: (ownerId: number, event: AssistantEndEvent) => void
@@ -184,8 +180,9 @@ export class AssistantService {
   private async run(request: Request): Promise<void> {
     try {
       const provider = await this.options.provider()
-      await streamOpenAiCompatible({
-        ...provider,
+      await streamProvider({
+        connection: provider,
+        ...(this.options.codex === undefined ? {} : { codex: this.options.codex }),
         messages: [{ role: "user", content: request.context.snapshot }],
         timeoutMs: 30_000,
         maxBytes: 1_024 * 1_024,

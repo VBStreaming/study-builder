@@ -91,6 +91,7 @@ test("adds tests defaults replaces clears and deletes an encrypted provider", as
     // When a provider completes its full settings lifecycle
     await openSettings(running.window)
     await running.window.getByLabel("제공자 이름").fill("로컬 테스트")
+    await running.window.getByLabel("유형").selectOption("openai-compatible")
     await running.window.getByLabel("Base URL").fill(fake.baseUrl)
     await running.window.getByLabel("모델").fill("fixture-model")
     await running.window.getByLabel("API 키").fill(SECRET)
@@ -150,6 +151,7 @@ test("rejects unsafe settings and requires session-only confirmation", async () 
   try {
     await openSettings(running.window)
     await running.window.getByLabel("제공자 이름").fill("세션 테스트")
+    await running.window.getByLabel("유형").selectOption("openai-compatible")
     await running.window.getByLabel("Base URL").fill("http://example.test")
     await running.window.getByLabel("모델").fill("fixture-model")
     await running.window.getByLabel("API 키").fill(SECRET)
@@ -157,6 +159,7 @@ test("rejects unsafe settings and requires session-only confirmation", async () 
     // When unsafe and unconfirmed persistent settings are submitted
     await running.window.getByRole("button", { name: "추가", exact: true }).last().click()
     await expect(running.window.getByText("입력값이 올바르지 않습니다.")).toBeVisible()
+    await running.window.getByLabel("유형").selectOption("openai-compatible")
     await running.window.getByLabel("Base URL").fill("http://127.0.0.1:8765")
     await running.window.getByRole("button", { name: "추가", exact: true }).last().click()
     await expect(running.window.getByText("이 기능을 사용할 수 없습니다.")).toBeVisible()
@@ -195,6 +198,7 @@ test("promotes the first remaining provider after deleting the default", async (
     ] as const) {
       await running.window.getByRole("button", { name: "추가", exact: true }).first().click()
       await running.window.getByLabel("제공자 이름").fill(name)
+      await running.window.getByLabel("유형").selectOption("openai-compatible")
       await running.window.getByLabel("Base URL").fill(baseUrl)
       await running.window.getByLabel("모델").fill(model)
       await running.window.getByRole("button", { name: "추가", exact: true }).last().click()

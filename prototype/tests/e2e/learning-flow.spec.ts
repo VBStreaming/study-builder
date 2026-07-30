@@ -56,6 +56,7 @@ async function launch(testInfo: TestInfo, workspace: string) {
 async function configureProvider(page: Page, baseUrl: string) {
   await page.getByRole("button", { name: "AI 제공자 설정" }).click();
   await page.getByLabel("제공자 이름").fill("Learning flow fixture");
+  await page.getByLabel("유형").selectOption("openai-compatible")
   await page.getByLabel("Base URL").fill(baseUrl);
   await page.getByLabel("모델").fill("fixture-model");
   await page.getByLabel("API 키").fill("learning-flow-key");

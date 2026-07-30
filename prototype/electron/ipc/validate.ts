@@ -505,6 +505,17 @@ export function validateWorkspaceTrash(
   })
 }
 
+export function validateWorkspaceInitializeTemplate(
+  value: unknown,
+): Result<{ readonly templateId: "spring-boot-rest"; readonly confirmed: true }> {
+  const record = exactRecord(value, ["templateId", "confirmed"])
+  if (!record.ok) return record
+  if (record.value["templateId"] !== "spring-boot-rest") return failure("INVALID_INPUT")
+  const confirmation = confirmed(record.value["confirmed"])
+  if (!confirmation.ok) return failure("INVALID_INPUT")
+  return success({ templateId: "spring-boot-rest", confirmed: true })
+}
+
 export function validateWorkspaceUnwatch(
   value: unknown,
 ): Result<{ readonly watchId: string }> {
@@ -598,7 +609,7 @@ export function validateProviderSave(
 ): Result<{
   readonly id?: string
   readonly name: string
-  readonly type: "openai-compatible"
+  readonly type: "openai" | "gemini" | "openai-compatible" | "codex"
   readonly baseUrl: string
   readonly model: string
   readonly apiKey?: string
@@ -610,34 +621,44 @@ export function validateProviderSave(
     ["name", "type", "baseUrl", "model", "persistKey", "sessionOnlyConfirmed"],
     ["id", "apiKey"],
   )
-  if (!record.ok || record.value["type"] !== "openai-compatible") {
+  if (!record.ok) return record
+  const type = record.value["type"]
+  if (
+    type !== "openai"
+    && type !== "gemini"
+    && type !== "openai-compatible"
+    && type !== "codex"
+  ) {
     return failure("INVALID_INPUT")
   }
   const id = Object.hasOwn(record.value, "id")
     ? identifier(record.value["id"])
     : success(undefined)
   const name = boundedString(record.value["name"], 1, 80)
-  const baseUrl = providerUrl(record.value["baseUrl"])
-  const model = boundedString(record.value["model"], 1, 200)
+  const baseUrl = type === "openai-compatible"
+    ? providerUrl(record.value["baseUrl"])
+    : boundedString(record.value["baseUrl"], 0, 2_048)
+  const model = boundedString(record.value["model"], type === "codex" ? 0 : 1, 200)
   const apiKey = Object.hasOwn(record.value, "apiKey")
     ? boundedString(record.value["apiKey"], 1, 8_192)
     : success(undefined)
   const persistKey = booleanValue(record.value["persistKey"])
   const sessionOnlyConfirmed = booleanValue(record.value["sessionOnlyConfirmed"])
   if (
-    !id.ok ||
-    !name.ok ||
-    !baseUrl.ok ||
-    !model.ok ||
-    !apiKey.ok ||
-    !persistKey.ok ||
-    !sessionOnlyConfirmed.ok
+    !id.ok
+    || !name.ok
+    || !baseUrl.ok
+    || !model.ok
+    || !apiKey.ok
+    || !persistKey.ok
+    || !sessionOnlyConfirmed.ok
+    || (type === "codex" && apiKey.value !== undefined)
   ) {
     return failure("INVALID_INPUT")
   }
   const common = {
     name: name.value,
-    type: "openai-compatible",
+    type,
     baseUrl: baseUrl.value,
     model: model.value,
     persistKey: persistKey.value,
@@ -717,6 +738,18 @@ export function validateProviderReplaceKey(
   })
 }
 
+export function validateProviderAuthStatus(
+  value: unknown,
+): Result<{ readonly providerId: string }> {
+  return validateProviderSetDefault(value)
+}
+
+export function validateProviderLogin(
+  value: unknown,
+): Result<{ readonly providerId: string; readonly confirmed: true }> {
+  return validateProviderRemove(value)
+}
+
 export function validateProviderClearKey(
   value: unknown,
 ): Result<{ readonly providerId: string; readonly confirmed: true }> {
@@ -769,6 +802,7 @@ export const INPUT_VALIDATORS = {
   "workspace.rename": validateWorkspaceRename,
   "workspace.trash": validateWorkspaceTrash,
   "workspace.unwatch": validateWorkspaceUnwatch,
+  "workspace.initializeTemplate": validateWorkspaceInitializeTemplate,
   "terminal.approve": validateTerminalApprove,
   "terminal.start": validateTerminalStart,
   "terminal.resize": validateTerminalResize,
@@ -780,6 +814,8 @@ export const INPUT_VALIDATORS = {
   "provider.remove": validateProviderRemove,
   "provider.replaceKey": validateProviderReplaceKey,
   "provider.clearKey": validateProviderClearKey,
+  "provider.authStatus": validateProviderAuthStatus,
+  "provider.login": validateProviderLogin,
   "assistant.preview": validateAssistantPreview,
   "assistant.start": validateAssistantStart,
   "assistant.cancel": validateAssistantCancel,

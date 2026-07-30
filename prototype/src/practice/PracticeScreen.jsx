@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AgentPanel } from "./AgentPanel.jsx";
 import { CodeWorkspace } from "./CodeWorkspace.jsx";
+import { EnvironmentSetupDialog } from "./EnvironmentSetupDialog.jsx";
 import { LearningGuide } from "./LearningGuide.jsx";
 import { PracticeHeader } from "./PracticeHeader.jsx";
 import { PracticeNavigation } from "./PracticeNavigation.jsx";
@@ -16,6 +17,7 @@ import { useSavePreview } from "../hooks/useSavePreview.js";
 import { useWorkspaceActions } from "../hooks/useWorkspaceActions.js";
 import { command } from "./practiceData.js";
 import { appendTerminalTail, terminalService } from "../services/terminal-service.js";
+import { environmentService } from "../services/environment-service.js";
 
 export function PracticeScreen({
   onHome,
@@ -36,6 +38,10 @@ export function PracticeScreen({
   const [terminalSummary, setTerminalSummary] = useState("");
   const [terminalSessionId, setTerminalSessionId] = useState(null);
   const [terminalError, setTerminalError] = useState(null);
+  const [environmentReport, setEnvironmentReport] = useState(null);
+  const [environmentOpen, setEnvironmentOpen] = useState(false);
+  const [environmentPending, setEnvironmentPending] = useState(false);
+  const [environmentError, setEnvironmentError] = useState(null);
   const positionChangeRef = useRef(onPositionChange);
   const learningStateRef = useRef(learningState);
   const terminalSessionRef = useRef(terminalSessionId);
@@ -134,11 +140,86 @@ export function PracticeScreen({
     onLearningEvent,
   ]);
 
+  const inspectEnvironment = async ({ open = false } = {}) => {
+    setEnvironmentPending(true);
+    setEnvironmentError(null);
+    try {
+      const report = await environmentService.inspect();
+      setEnvironmentReport(report);
+      if (open || !report.ready) setEnvironmentOpen(true);
+      return report;
+    } catch (error) {
+      setEnvironmentError(error instanceof Error ? error.message : "환경을 점검하지 못했습니다.");
+      if (open) setEnvironmentOpen(true);
+      return null;
+    } finally {
+      setEnvironmentPending(false);
+    }
+  };
+
+  const selectWorkspace = async () => {
+    if (!(await onBeforeWorkspaceChange())) return null;
+    const selected = await workspace.connect(true);
+    if (selected === null) return null;
+    await inspectEnvironment({ open: true });
+    return selected;
+  };
+
+  const openPracticeGuide = async () => {
+    const guidePath = environmentReport?.template?.guideFile ?? "docs/LEARNING.md";
+    const guide = workspace.entries.find(
+      (entry) => entry.kind === "file" && entry.relativePath === guidePath,
+    );
+    if (guide) {
+      await workspace.selectEntry(guide);
+      setEnvironmentOpen(false);
+      return;
+    }
+    setEnvironmentError("실습 가이드를 찾지 못했습니다. 환경을 다시 점검하거나 템플릿을 생성하세요.");
+    setEnvironmentOpen(true);
+  };
+
+  const initializeEnvironment = async () => {
+    setEnvironmentPending(true);
+    setEnvironmentError(null);
+    try {
+      await environmentService.initializeSpringBoot();
+      const nextEntries = await workspace.refreshTree();
+      const controller = nextEntries.find((entry) =>
+        entry.kind === "file" && entry.relativePath.endsWith("/PostController.java")
+      );
+      const guide = nextEntries.find((entry) =>
+        entry.kind === "file" && entry.relativePath === "docs/LEARNING.md"
+      );
+      if (controller) await workspace.loadFile(controller.relativePath);
+      else if (guide) await workspace.loadFile(guide.relativePath);
+      const report = await environmentService.inspect();
+      setEnvironmentReport(report);
+      if (report.ready) setTerminalError(null);
+    } catch (error) {
+      setEnvironmentError(error instanceof Error ? error.message : "실습 환경을 만들지 못했습니다.");
+    } finally {
+      setEnvironmentPending(false);
+    }
+  };
+
   const requestRun = () => {
+    if (!environmentReport?.ready) {
+      setTerminalError("실행 전에 Java 21과 Spring Boot 실습 환경을 점검하세요.");
+      setEnvironmentOpen(true);
+      if (!environmentReport) void inspectEnvironment({ open: true });
+      return;
+    }
     onLearningEvent({ type: "REQUEST_RUN" });
   };
 
   const approveRun = async () => {
+    const latestEnvironment = await inspectEnvironment();
+    if (!latestEnvironment?.ready) {
+      setTerminalError("필수 개발 환경이 준비되지 않아 테스트를 실행하지 않았습니다.");
+      setEnvironmentOpen(true);
+      return;
+    }
     const transition = onLearningEvent({ type: "APPROVE_RUN" });
     if (!transition.ok) return;
     learningStateRef.current = transition.state;
@@ -251,6 +332,14 @@ export function PracticeScreen({
         onHome={onHome}
         onOpenWiki={onOpenWiki}
         onResetLayout={layout.reset}
+        environmentStatus={
+          environmentPending
+            ? "checking"
+            : environmentReport?.ready
+              ? "ready"
+              : "missing"
+        }
+        onOpenEnvironment={() => void inspectEnvironment({ open: true })}
       />
       <div className="practice-body">
         <PracticeNavigation />
@@ -270,6 +359,7 @@ export function PracticeScreen({
                 );
                 if (controller) void workspace.selectEntry(controller);
               }}
+              onOpenGuide={() => void openPracticeGuide()}
               onRunTest={requestRun}
             />
             <ResizeHandle
@@ -288,13 +378,7 @@ export function PracticeScreen({
             selectedPath={workspace.selectedPath}
             dirtyPath={workspace.dirty ? workspace.file?.relativePath : null}
             pending={workspace.pending}
-            onConnect={() => {
-              void (async () => {
-                if (await onBeforeWorkspaceChange()) {
-                  await workspace.connect(true);
-                }
-              })();
-            }}
+            onConnect={() => void selectWorkspace()}
             onSelect={(entry) => void workspace.selectEntry(entry)}
             onCreateFile={workspaceActions.createFile}
             onCreateDirectory={workspaceActions.createDirectory}
@@ -326,6 +410,7 @@ export function PracticeScreen({
             onFindCause={() => void findCause()}
             onRunTest={requestRun}
             onSaveNote={showSavePreview}
+            onClosePanel={() => void cancelRun()}
             terminalHeight={layout.values.terminal}
             onTerminalHeightChange={layout.setTerminalHeight}
           />
@@ -378,6 +463,18 @@ export function PracticeScreen({
           pending={workspace.pending}
           onCancel={workspaceActions.cancel}
           onConfirm={(value) => void workspaceActions.confirm(value)}
+        />
+      ) : null}
+      {environmentOpen ? (
+        <EnvironmentSetupDialog
+          report={environmentReport}
+          pending={environmentPending}
+          error={environmentError}
+          onClose={() => setEnvironmentOpen(false)}
+          onRefresh={() => inspectEnvironment({ open: true })}
+          onSelectWorkspace={selectWorkspace}
+          onInitialize={initializeEnvironment}
+          onOpenGuide={openPracticeGuide}
         />
       ) : null}
     </div>

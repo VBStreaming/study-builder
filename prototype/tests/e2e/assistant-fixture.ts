@@ -88,6 +88,7 @@ export async function launchAssistant(
   await page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
   await page.getByRole("button", { name: "AI 제공자 설정" }).click()
   await page.getByLabel("제공자 이름").fill("Assistant fixture")
+  await page.getByLabel("유형").selectOption("openai-compatible")
   await page.getByLabel("Base URL").fill(fake.baseUrl)
   await page.getByLabel("모델").fill("fixture-model")
   await page.getByLabel("API 키").fill(secret)

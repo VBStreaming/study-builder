@@ -4,32 +4,50 @@ import { join } from "node:path"
 import { IpcContractError } from "../ipc/errors.js"
 import type { SecretVault } from "./secret-vault.js"
 
-const SCHEMA_VERSION = 1 as const, MASKED_KEY = "••••••••" as const
+const SCHEMA_VERSION = 2 as const
+const MASKED_KEY = "••••••••" as const
+export const OPENAI_BASE_URL = "https://api.openai.com/v1" as const
+export const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta" as const
 
-type StoredProfile = {
-  readonly id: string; readonly name: string; readonly type: "openai-compatible"
-  readonly baseUrl: string; readonly model: string
+export type ProviderType = "openai" | "gemini" | "openai-compatible" | "codex"
+export type ProviderAuthKind = "api-key" | "codex-cli"
+
+export type ProviderProfile = {
+  readonly id: string
+  readonly name: string
+  readonly type: ProviderType
+  readonly baseUrl: string
+  readonly model: string
 }
 
 type ProviderData = {
-  readonly schemaVersion: typeof SCHEMA_VERSION; readonly defaultProviderId: string | null
-  readonly profiles: readonly StoredProfile[]
+  readonly schemaVersion: typeof SCHEMA_VERSION
+  readonly defaultProviderId: string | null
+  readonly profiles: readonly ProviderProfile[]
 }
 
-export type ProviderMetadata = StoredProfile & {
+export type ProviderMetadata = ProviderProfile & {
+  readonly requiresApiKey: boolean
+  readonly authKind: ProviderAuthKind
   readonly hasKey: boolean
   readonly maskedKey: typeof MASKED_KEY | null
   readonly isDefault: boolean
 }
 
 export type ProviderSaveInput = {
-  readonly id?: string; readonly name: string; readonly type: "openai-compatible"
-  readonly baseUrl: string; readonly model: string; readonly apiKey?: string
-  readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean
+  readonly id?: string
+  readonly name: string
+  readonly type: ProviderType
+  readonly baseUrl?: string
+  readonly model: string
+  readonly apiKey?: string
+  readonly persistKey: boolean
+  readonly sessionOnlyConfirmed: boolean
 }
 
 type ProviderConfigOptions = {
-  readonly directory: string; readonly vault: SecretVault
+  readonly directory: string
+  readonly vault: SecretVault
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -40,43 +58,19 @@ function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT"
 }
 
-function parseData(value: unknown): ProviderData {
-  if (
-    !isRecord(value) ||
-    value["schemaVersion"] !== SCHEMA_VERSION ||
-    !(value["defaultProviderId"] === null ||
-      typeof value["defaultProviderId"] === "string") ||
-    !Array.isArray(value["profiles"])
-  ) {
-    throw new IpcContractError("IO_ERROR", "invalid-provider-metadata")
-  }
-  const profiles: StoredProfile[] = []
-  for (const candidate of value["profiles"]) {
-    if (
-      !isRecord(candidate) ||
-      Object.keys(candidate).some((key) =>
-        !["id", "name", "type", "baseUrl", "model"].includes(key)) ||
-      typeof candidate["id"] !== "string" ||
-      typeof candidate["name"] !== "string" ||
-      candidate["type"] !== "openai-compatible" ||
-      typeof candidate["baseUrl"] !== "string" ||
-      typeof candidate["model"] !== "string"
-    ) {
-      throw new IpcContractError("IO_ERROR", "invalid-provider-profile")
-    }
-    profiles.push({
-      id: candidate["id"], name: candidate["name"], type: "openai-compatible",
-      baseUrl: normalizeProviderBaseUrl(candidate["baseUrl"]), model: candidate["model"],
-    })
-  }
-  const defaultProviderId = value["defaultProviderId"]
-  if (
-    defaultProviderId !== null &&
-    !profiles.some((profile) => profile.id === defaultProviderId)
-  ) {
-    throw new IpcContractError("IO_ERROR", "invalid-default-provider")
-  }
-  return { schemaVersion: SCHEMA_VERSION, defaultProviderId, profiles }
+function isProviderType(value: unknown): value is ProviderType {
+  return value === "openai"
+    || value === "gemini"
+    || value === "openai-compatible"
+    || value === "codex"
+}
+
+export function providerRequiresApiKey(type: ProviderType): boolean {
+  return type !== "codex"
+}
+
+export function providerAuthKind(type: ProviderType): ProviderAuthKind {
+  return type === "codex" ? "codex-cli" : "api-key"
 }
 
 export function normalizeProviderBaseUrl(value: string): string {
@@ -89,17 +83,76 @@ export function normalizeProviderBaseUrl(value: string): string {
   }
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
   if (
-    url.username !== "" ||
-    url.password !== "" ||
-    url.search !== "" ||
-    url.hash !== "" ||
-    (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))
+    url.username !== ""
+    || url.password !== ""
+    || url.search !== ""
+    || url.hash !== ""
+    || (url.protocol !== "https:" && !(url.protocol === "http:" && loopback))
   ) {
     throw new IpcContractError("INVALID_INPUT")
   }
-  const withoutV1 = url.pathname.replace(/(?:\/v1)+\/?$/, "").replace(/\/+$/, "")
+  const withoutV1 = url.pathname.replace(/(?:\/v1)+\/?$/u, "").replace(/\/+$/u, "")
   url.pathname = `${withoutV1}/v1`
-  return url.toString().replace(/\/$/, "")
+  return url.toString().replace(/\/$/u, "")
+}
+
+export function resolvedProviderBaseUrl(
+  type: ProviderType,
+  value: string | undefined,
+): string {
+  if (type === "openai") return OPENAI_BASE_URL
+  if (type === "gemini") return GEMINI_BASE_URL
+  if (type === "codex") return ""
+  if (value === undefined) throw new IpcContractError("INVALID_INPUT")
+  return normalizeProviderBaseUrl(value)
+}
+
+function parseProfile(candidate: unknown, legacy = false): ProviderProfile {
+  if (
+    !isRecord(candidate)
+    || Object.keys(candidate).some((key) =>
+      !["id", "name", "type", "baseUrl", "model"].includes(key))
+    || typeof candidate["id"] !== "string"
+    || typeof candidate["name"] !== "string"
+    || typeof candidate["baseUrl"] !== "string"
+    || typeof candidate["model"] !== "string"
+  ) {
+    throw new IpcContractError("IO_ERROR", "invalid-provider-profile")
+  }
+  const type = legacy ? "openai-compatible" : candidate["type"]
+  if (!isProviderType(type)) {
+    throw new IpcContractError("IO_ERROR", "invalid-provider-profile")
+  }
+  return {
+    id: candidate["id"],
+    name: candidate["name"],
+    type,
+    baseUrl: resolvedProviderBaseUrl(type, candidate["baseUrl"]),
+    model: candidate["model"],
+  }
+}
+
+function parseData(value: unknown): ProviderData {
+  if (
+    !isRecord(value)
+    || !(value["defaultProviderId"] === null || typeof value["defaultProviderId"] === "string")
+    || !Array.isArray(value["profiles"])
+  ) {
+    throw new IpcContractError("IO_ERROR", "invalid-provider-metadata")
+  }
+  const legacy = value["schemaVersion"] === 1
+  if (!legacy && value["schemaVersion"] !== SCHEMA_VERSION) {
+    throw new IpcContractError("IO_ERROR", "invalid-provider-metadata")
+  }
+  const profiles = value["profiles"].map((candidate) => parseProfile(candidate, legacy))
+  const defaultProviderId = value["defaultProviderId"]
+  if (
+    defaultProviderId !== null
+    && !profiles.some((profile) => profile.id === defaultProviderId)
+  ) {
+    throw new IpcContractError("IO_ERROR", "invalid-default-provider")
+  }
+  return { schemaVersion: SCHEMA_VERSION, defaultProviderId, profiles }
 }
 
 export class ProviderConfigStore {
@@ -113,15 +166,8 @@ export class ProviderConfigStore {
   list(): Promise<readonly ProviderMetadata[]> {
     return this.serialized(async () => {
       const data = await this.load()
-      return await Promise.all(data.profiles.map(async (profile) => {
-        const hasKey = await this.options.vault.has(profile.id)
-        return {
-          ...profile,
-          hasKey,
-          maskedKey: hasKey ? MASKED_KEY : null,
-          isDefault: profile.id === data.defaultProviderId,
-        }
-      }))
+      return await Promise.all(data.profiles.map(async (profile) =>
+        await this.metadata(profile, data.defaultProviderId)))
     })
   }
 
@@ -130,33 +176,40 @@ export class ProviderConfigStore {
       const data = await this.load()
       const id = input.id ?? randomUUID()
       const index = data.profiles.findIndex((profile) => profile.id === id)
-      if (input.id !== undefined && index < 0) {
-        throw new IpcContractError("NOT_FOUND")
+      if (input.id !== undefined && index < 0) throw new IpcContractError("NOT_FOUND")
+      const profile: ProviderProfile = {
+        id,
+        name: input.name,
+        type: input.type,
+        baseUrl: resolvedProviderBaseUrl(input.type, input.baseUrl),
+        model: input.model,
       }
-      const profile: StoredProfile = {
-        id, name: input.name, type: "openai-compatible",
-        baseUrl: normalizeProviderBaseUrl(input.baseUrl), model: input.model,
-      }
-      if (input.apiKey !== undefined) {
-        await this.options.vault.put(
-          id, input.apiKey, input.persistKey, input.sessionOnlyConfirmed,
-        )
+      if (providerRequiresApiKey(profile.type)) {
+        if (input.apiKey !== undefined) {
+          await this.options.vault.put(
+            id,
+            input.apiKey,
+            input.persistKey,
+            input.sessionOnlyConfirmed,
+          )
+        }
+      } else {
+        await this.options.vault.clear(id)
       }
       const profiles = [...data.profiles]
       if (index < 0) profiles.push(profile)
       else profiles[index] = profile
-      const updated = { ...data, profiles }
+      const defaultProviderId = data.defaultProviderId ?? id
+      const updated: ProviderData = { ...data, profiles, defaultProviderId }
       await this.write(updated)
-      return await this.metadata(profile, updated.defaultProviderId)
+      return await this.metadata(profile, defaultProviderId)
     })
   }
 
   setDefault(providerId: string): Promise<ProviderMetadata> {
     return this.serialized(async () => {
       const data = await this.load()
-      const profile = data.profiles.find(
-        (candidate) => candidate.id === providerId,
-      )
+      const profile = data.profiles.find((candidate) => candidate.id === providerId)
       if (profile === undefined) throw new IpcContractError("NOT_FOUND")
       await this.write({ ...data, defaultProviderId: providerId })
       return await this.metadata(profile, providerId)
@@ -174,7 +227,8 @@ export class ProviderConfigStore {
       await this.write({
         ...data,
         defaultProviderId: data.defaultProviderId === providerId
-          ? profiles[0]?.id ?? null : data.defaultProviderId,
+          ? profiles[0]?.id ?? null
+          : data.defaultProviderId,
         profiles,
       })
     })
@@ -188,10 +242,9 @@ export class ProviderConfigStore {
   ): Promise<ProviderMetadata> {
     return this.serialized(async () => {
       const data = await this.load()
-      const profile = data.profiles.find(
-        (candidate) => candidate.id === providerId,
-      )
+      const profile = data.profiles.find((candidate) => candidate.id === providerId)
       if (profile === undefined) throw new IpcContractError("NOT_FOUND")
+      if (!providerRequiresApiKey(profile.type)) throw new IpcContractError("INVALID_INPUT")
       await this.options.vault.put(providerId, key, persist, sessionOnlyConfirmed)
       return await this.metadata(profile, data.defaultProviderId)
     })
@@ -200,33 +253,46 @@ export class ProviderConfigStore {
   clearKey(providerId: string): Promise<ProviderMetadata> {
     return this.serialized(async () => {
       const data = await this.load()
-      const profile = data.profiles.find(
-        (candidate) => candidate.id === providerId,
-      )
+      const profile = data.profiles.find((candidate) => candidate.id === providerId)
       if (profile === undefined) throw new IpcContractError("NOT_FOUND")
       await this.options.vault.clear(providerId)
       return await this.metadata(profile, data.defaultProviderId)
     })
   }
 
-  async get(providerId: string): Promise<StoredProfile> {
+  async get(providerId: string): Promise<ProviderProfile> {
     const data = await this.load()
-    const profile = data.profiles.find(
-      (candidate) => candidate.id === providerId,
-    )
+    const profile = data.profiles.find((candidate) => candidate.id === providerId)
     if (profile === undefined) throw new IpcContractError("NOT_FOUND")
     return profile
   }
 
-  getKey(providerId: string): Promise<string> { return this.options.vault.get(providerId) }
+  async getDefault(): Promise<ProviderProfile> {
+    const data = await this.load()
+    if (data.defaultProviderId === null) throw new IpcContractError("UNAVAILABLE")
+    const profile = data.profiles.find((candidate) => candidate.id === data.defaultProviderId)
+    if (profile === undefined) throw new IpcContractError("UNAVAILABLE")
+    return profile
+  }
+
+  async getKey(providerId: string): Promise<string> {
+    const profile = await this.get(providerId)
+    if (!providerRequiresApiKey(profile.type)) throw new IpcContractError("INVALID_INPUT")
+    return await this.options.vault.get(providerId)
+  }
 
   private async metadata(
-    profile: StoredProfile,
+    profile: ProviderProfile,
     defaultProviderId: string | null,
   ): Promise<ProviderMetadata> {
-    const hasKey = await this.options.vault.has(profile.id)
+    const requiresApiKey = providerRequiresApiKey(profile.type)
+    const hasKey = requiresApiKey && await this.options.vault.has(profile.id)
     return {
-      ...profile, hasKey, maskedKey: hasKey ? MASKED_KEY : null,
+      ...profile,
+      requiresApiKey,
+      authKind: providerAuthKind(profile.type),
+      hasKey,
+      maskedKey: hasKey ? MASKED_KEY : null,
       isDefault: profile.id === defaultProviderId,
     }
   }
@@ -242,9 +308,7 @@ export class ProviderConfigStore {
       if (error instanceof SyntaxError) {
         throw new IpcContractError("IO_ERROR", "corrupt-provider-metadata")
       }
-      throw new IpcContractError("IO_ERROR", "read-provider-metadata", {
-        cause: error,
-      })
+      throw new IpcContractError("IO_ERROR", "read-provider-metadata", { cause: error })
     }
   }
 
@@ -252,24 +316,17 @@ export class ProviderConfigStore {
     await mkdir(this.options.directory, { recursive: true, mode: 0o700 })
     const temporaryPath = `${this.metadataPath}.${randomUUID()}.tmp`
     try {
-      await writeFile(temporaryPath, `${JSON.stringify(data, null, 2)}\n`, {
-        mode: 0o600,
-      })
+      await writeFile(temporaryPath, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
       await rename(temporaryPath, this.metadataPath)
     } catch (error) {
       await rm(temporaryPath, { force: true })
-      throw new IpcContractError("IO_ERROR", "write-provider-metadata", {
-        cause: error,
-      })
+      throw new IpcContractError("IO_ERROR", "write-provider-metadata", { cause: error })
     }
   }
 
   private serialized<T>(operation: () => Promise<T>): Promise<T> {
     const result = this.queue.then(operation)
-    this.queue = result.then(
-      () => undefined,
-      () => undefined,
-    )
+    this.queue = result.then(() => undefined, () => undefined)
     return result
   }
 }

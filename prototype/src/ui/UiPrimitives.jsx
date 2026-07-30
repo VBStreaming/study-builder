@@ -57,7 +57,7 @@ export function SegmentedControl({ value, options, onChange, label }) {
   );
 }
 
-export function SearchField({ value, onChange, placeholder, label, shortcut }) {
+export function SearchField({ value, onChange, placeholder, label, shortcut, disabled = false }) {
   return (
     <label className="sb-search-field">
       <Search size={15} aria-hidden="true" />
@@ -66,8 +66,10 @@ export function SearchField({ value, onChange, placeholder, label, shortcut }) {
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
+        disabled={disabled}
+        aria-disabled={disabled || undefined}
       />
-      {shortcut ? <kbd>{shortcut}</kbd> : null}
+      {shortcut && !disabled ? <kbd>{shortcut}</kbd> : null}
     </label>
   );
 }

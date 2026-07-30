@@ -22,6 +22,11 @@ files:
   - "!**/{test,tests,__tests__,audit,research,.figma-state,user-data,userdata}/**/*"
   - "!node_modules/**/{test,tests,__tests__,examples,example,docs,doc,src}/**/*"
   - "!node_modules/**/*.map"
+extraResources:
+  - from: resources/templates
+    to: templates
+    filter:
+      - "*.zip"
 asarUnpack:
   - node_modules/node-pty/**/*
 mac:

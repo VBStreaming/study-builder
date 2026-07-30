@@ -6,6 +6,7 @@ import {
   MoreHorizontal,
   PanelTop,
   Settings,
+  Wrench,
 } from "lucide-react";
 import { useState } from "react";
 import { ProviderSettingsDialog } from "../settings/ProviderSettingsDialog.jsx";
@@ -24,6 +25,8 @@ export function PracticeHeader({
   onResetLayout,
   focusMode,
   onFocusModeChange,
+  environmentStatus,
+  onOpenEnvironment,
 }) {
   const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
   const statusTone =
@@ -37,7 +40,11 @@ export function PracticeHeader({
       ? "테스트 실패"
       : testState === "passed"
         ? "테스트 통과"
-        : "폴더 연결됨";
+        : environmentStatus === "ready"
+          ? "환경 준비됨"
+          : environmentStatus === "checking"
+            ? "환경 확인 중"
+            : "환경 점검 필요";
 
   return (
     <header className="practice-header">
@@ -62,6 +69,7 @@ export function PracticeHeader({
         label="책에서 검색"
         placeholder="책에서 검색"
         shortcut="⌘ K"
+        disabled
       />
       <SegmentedControl
         value={focusMode}
@@ -74,20 +82,25 @@ export function PracticeHeader({
         ]}
       />
       <nav className="practice-header-actions" aria-label="학습서 도구">
-        <IconAction label="출처"><Link2 size={17} /></IconAction>
-        <IconAction label="질문"><CircleHelp size={17} /></IconAction>
-        <StatusLabel tone={statusTone}>{statusText}</StatusLabel>
+        <IconAction label="출처 기능은 준비 중입니다" disabled><Link2 size={17} /></IconAction>
+        <IconAction label="질문 기능은 AI 제공자 연결 후 사용할 수 있습니다" disabled><CircleHelp size={17} /></IconAction>
+        <StatusLabel tone={environmentStatus === "ready" ? statusTone : "neutral"}>
+          {statusText}
+        </StatusLabel>
+        <IconAction label="개발 환경 점검" onClick={onOpenEnvironment}>
+          <Wrench size={17} />
+        </IconAction>
         <IconAction label="패널 구성 초기화" onClick={onResetLayout}>
           <PanelTop size={17} />
         </IconAction>
-        <IconAction label="수정 기록"><History size={17} /></IconAction>
+        <IconAction label="수정 기록 기능은 준비 중입니다" disabled><History size={17} /></IconAction>
         <IconAction
           label="AI 제공자 설정"
           onClick={() => setProviderSettingsOpen(true)}
         >
           <Settings size={17} />
         </IconAction>
-        <IconAction label="더보기"><MoreHorizontal size={18} /></IconAction>
+        <IconAction label="추가 기능은 준비 중입니다" disabled><MoreHorizontal size={18} /></IconAction>
       </nav>
       {providerSettingsOpen ? (
         <ProviderSettingsDialog onClose={() => setProviderSettingsOpen(false)} />

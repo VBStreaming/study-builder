@@ -6,7 +6,7 @@ import {
 import { command } from "./practiceData.js";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
 
-export function LearningGuide({ onOpenFile, onRunTest }) {
+export function LearningGuide({ onOpenFile, onOpenGuide, onRunTest }) {
   return (
     <section className="learning-guide" aria-labelledby="guide-title">
       <div className="guide-scroll">
@@ -14,8 +14,8 @@ export function LearningGuide({ onOpenFile, onRunTest }) {
         <h1 id="guide-title">Controller에서<br />요청 받기</h1>
         <span className="guide-label">학습 목표</span>
         <p className="guide-objective">
-          POST /posts 요청을 받아 게시글 생성 결과를 반환하는 Controller를
-          구현합니다.
+          POST /api/posts 요청을 받아 게시글 생성 결과를 반환하는 Controller를
+          구현하고 실제 Spring Boot 테스트로 검증합니다.
         </p>
         <div className="guide-divider" />
         <span className="guide-current">현재 단계 · 3 / 5</span>
@@ -27,7 +27,7 @@ export function LearningGuide({ onOpenFile, onRunTest }) {
         <div className="task-box">
           <span>수행할 작업</span>
           <ul>
-            <li>POST /posts 엔드포인트 작성</li>
+            <li>POST /api/posts 엔드포인트 확인</li>
             <li>201 Created 응답 반환</li>
             <li>PostControllerTest 통과</li>
           </ul>
@@ -44,7 +44,9 @@ export function LearningGuide({ onOpenFile, onRunTest }) {
         </div>
       </div>
       <footer className="guide-footer">
-        <ActionButton tone="ghost" icon={BookOpenText}>전체 설명 보기</ActionButton>
+        <ActionButton tone="ghost" icon={BookOpenText} onClick={onOpenGuide}>
+          전체 설명 보기
+        </ActionButton>
         <ActionButton tone="primary" icon={Play} onClick={onRunTest}>
           테스트 실행
         </ActionButton>

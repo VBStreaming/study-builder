@@ -4,6 +4,7 @@ import type { createProviderHandlers } from "../ipc/register-provider-handlers.j
 import type { AssistantHandlers } from "../ipc/register-assistant-handlers.js"
 import type { WorkspaceHandlers } from "../ipc/register-workspace-handlers.js"
 import type { TerminalHandlers } from "../ipc/register-terminal-handlers.js"
+import type { EnvironmentHandlers } from "../ipc/register-environment-handlers.js"
 import type { InvokeMember, ServiceHandler } from "../ipc/register-handlers.js"
 
 type ProviderHandlers = ReturnType<typeof createProviderHandlers>
@@ -23,6 +24,7 @@ export function createServices(
   workspaceHandlers?: WorkspaceHandlers,
   terminalHandlers?: TerminalHandlers,
   assistantHandlers?: AssistantHandlers,
+  environmentHandlers?: EnvironmentHandlers,
 ): ServiceCollection {
   let active = true
   const handler: ServiceHandler = async (input, ownerId) =>
@@ -47,6 +49,8 @@ export function createServices(
       "workspace.trash": workspaceHandlers?.handlers["workspace.trash"] ?? handler,
       "workspace.watch": workspaceHandlers?.handlers["workspace.watch"] ?? handler,
       "workspace.unwatch": workspaceHandlers?.handlers["workspace.unwatch"] ?? handler,
+      "workspace.initializeTemplate": environmentHandlers?.["workspace.initializeTemplate"] ?? handler,
+      "environment.inspect": environmentHandlers?.["environment.inspect"] ?? handler,
       "terminal.approve": terminalHandlers?.handlers["terminal.approve"] ?? handler,
       "terminal.start": terminalHandlers?.handlers["terminal.start"] ?? handler,
       "terminal.resize": terminalHandlers?.handlers["terminal.resize"] ?? handler,
@@ -59,6 +63,8 @@ export function createServices(
       "provider.remove": providerHandlers?.["provider.remove"] ?? handler,
       "provider.replaceKey": providerHandlers?.["provider.replaceKey"] ?? handler,
       "provider.clearKey": providerHandlers?.["provider.clearKey"] ?? handler,
+      "provider.authStatus": providerHandlers?.["provider.authStatus"] ?? handler,
+      "provider.login": providerHandlers?.["provider.login"] ?? handler,
       "assistant.preview": assistantHandlers?.["assistant.preview"] ?? handler,
       "assistant.start": assistantHandlers?.["assistant.start"] ?? handler,
       "assistant.cancel": assistantHandlers?.["assistant.cancel"] ?? handler,

@@ -50,15 +50,53 @@ type RevisionedDocument = {
   readonly revision: number
   readonly document: WikiDocument
 }
+type ProviderType = "openai" | "gemini" | "openai-compatible" | "codex"
 type ProviderMetadata = {
   readonly id: string
   readonly name: string
-  readonly type: "openai-compatible"
+  readonly type: ProviderType
   readonly baseUrl: string
   readonly model: string
   readonly hasKey: boolean
   readonly maskedKey: string | null
   readonly isDefault: boolean
+  readonly requiresApiKey: boolean
+  readonly authKind: "api-key" | "codex-cli"
+}
+type CodexAuthStatus = {
+  readonly installed: boolean
+  readonly loggedIn: boolean
+  readonly executablePath: string | null
+  readonly version: string | null
+  readonly detail: string
+}
+type EnvironmentCheck = {
+  readonly id: "java" | "javac" | "python" | "git" | "homebrew" | "codex" | "gradle"
+  readonly label: string
+  readonly required: boolean
+  readonly status: "ready" | "warning" | "missing"
+  readonly version: string | null
+  readonly executable: string | null
+  readonly detail: string
+  readonly installHint: string | null
+  readonly installCommand: string | null
+}
+type EnvironmentReport = {
+  readonly checkedAt: string
+  readonly platform: string
+  readonly workspacePath: string | null
+  readonly template: {
+    readonly id: "spring-boot-rest"
+    readonly version: number
+    readonly displayName: string
+    readonly requiredJavaMajor: number
+    readonly entryFile: string
+    readonly guideFile: string
+    readonly testCommand: string
+  } | null
+  readonly ready: boolean
+  readonly canInitializeTemplate: boolean
+  readonly items: readonly EnvironmentCheck[]
 }
 type Unsubscribe = () => void
 type WorkspaceTreeEntry = {
@@ -114,6 +152,20 @@ interface StudyBuilderApi {
     readonly watch: () => Promise<IpcResult<{ readonly watchId: string }>>
     readonly unwatch: (input: { readonly watchId: string }) => Promise<IpcResult<{ readonly watchId: string; readonly stopped: boolean }>>
     readonly onDidChange: (listener: (event: WorkspaceDidChangeEvent) => void) => Unsubscribe
+    readonly initializeTemplate: (input: { readonly templateId: "spring-boot-rest"; readonly confirmed: true }) => Promise<IpcResult<{
+      readonly templateId: "spring-boot-rest"
+      readonly templateVersion: number
+      readonly displayName: string
+      readonly entryFile: string
+      readonly guideFile: string
+      readonly testCommand: string
+      readonly createdFiles: number
+      readonly totalBytes: number
+      readonly archiveSha256: string
+    }>>
+  }
+  readonly environment: {
+    readonly inspect: () => Promise<IpcResult<EnvironmentReport>>
   }
   readonly file: {
     readonly read: (input: { readonly relativePath: string }) => Promise<IpcResult<{ readonly relativePath: string; readonly content: string; readonly revision: number }>>
@@ -130,13 +182,15 @@ interface StudyBuilderApi {
   }
   readonly provider: {
     readonly list: () => Promise<IpcResult<readonly ProviderMetadata[]>>
-    readonly save: (input: { readonly id?: string; readonly name: string; readonly type: "openai-compatible"; readonly baseUrl: string; readonly model: string; readonly apiKey?: string; readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean }) => Promise<IpcResult<ProviderMetadata>>
+    readonly save: (input: { readonly id?: string; readonly name: string; readonly type: ProviderType; readonly baseUrl: string; readonly model: string; readonly apiKey?: string; readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean }) => Promise<IpcResult<ProviderMetadata>>
     readonly test: (input: { readonly providerId: string; readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly latencyMs: number; readonly model: string }>>
     readonly cancelTest: (input: { readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly cancelled: boolean }>>
     readonly setDefault: (input: { readonly providerId: string }) => Promise<IpcResult<ProviderMetadata>>
     readonly remove: (input: { readonly providerId: string; readonly confirmed: true }) => Promise<IpcResult<{ readonly providerId: string }>>
     readonly replaceKey: (input: { readonly providerId: string; readonly apiKey: string; readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean }) => Promise<IpcResult<ProviderMetadata>>
     readonly clearKey: (input: { readonly providerId: string; readonly confirmed: true }) => Promise<IpcResult<ProviderMetadata>>
+    readonly authStatus: (input: { readonly providerId: string }) => Promise<IpcResult<CodexAuthStatus>>
+    readonly login: (input: { readonly providerId: string; readonly confirmed: true }) => Promise<IpcResult<{ readonly started: true }>>
   }
   readonly assistant: {
     readonly preview: (input: { readonly relativePath: string; readonly prompt: string }) => Promise<IpcResult<{ readonly previewToken: string; readonly expiresAt: number; readonly manifest: AssistantContextManifest; readonly byteCount: number }>>

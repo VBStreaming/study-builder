@@ -49,11 +49,12 @@ function WikiHeader({
         label="책에서 검색"
         placeholder="책에서 검색"
         shortcut="⌘ K"
+        disabled
       />
       <nav className="spring-wiki-actions" aria-label="학습서 도구">
-        <IconAction label="출처"><Link2 size={17} /></IconAction>
-        <IconAction label="질문"><CircleHelp size={17} /></IconAction>
-        <IconAction label="수정 기록"><History size={17} /></IconAction>
+        <IconAction label="출처 기능은 준비 중입니다" disabled><Link2 size={17} /></IconAction>
+        <IconAction label="질문 기능은 AI 제공자 연결 후 사용할 수 있습니다" disabled><CircleHelp size={17} /></IconAction>
+        <IconAction label="수정 기록 기능은 준비 중입니다" disabled><History size={17} /></IconAction>
         <SegmentedControl
           value={editMode ? "edit" : "read"}
           onChange={(value) => onEditModeChange(value === "edit")}
@@ -63,7 +64,7 @@ function WikiHeader({
             { value: "edit", label: "편집" },
           ]}
         />
-        <IconAction label="더보기"><MoreHorizontal size={18} /></IconAction>
+        <IconAction label="추가 기능은 준비 중입니다" disabled><MoreHorizontal size={18} /></IconAction>
       </nav>
     </header>
   );

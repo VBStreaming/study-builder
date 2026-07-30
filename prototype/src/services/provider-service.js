@@ -14,4 +14,6 @@ export const providerService = {
   remove: (input) => providerApi().remove(input),
   replaceKey: (input) => providerApi().replaceKey(input),
   clearKey: (input) => providerApi().clearKey(input),
+  authStatus: (input) => providerApi().authStatus(input),
+  login: (input) => providerApi().login(input),
 };

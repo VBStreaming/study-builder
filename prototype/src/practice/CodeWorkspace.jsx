@@ -285,6 +285,7 @@ export function CodeWorkspace({
   onFindCause,
   onRunTest,
   onSaveNote,
+  onClosePanel,
   terminalHeight,
   onTerminalHeightChange,
 }) {
@@ -322,8 +323,8 @@ export function CodeWorkspace({
             <button type="button" className="selected">
               <TerminalSquare size={14} /> 터미널
             </button>
-            <button type="button"><TestTube2 size={14} /> 테스트</button>
-            <button type="button">문제 0</button>
+            <button type="button" disabled aria-disabled="true" title="테스트 결과는 터미널 탭에 표시됩니다."><TestTube2 size={14} /> 테스트</button>
+            <button type="button" disabled aria-disabled="true" title="문제 패널은 MVP 범위에서 비활성화되어 있습니다.">문제 0</button>
           </nav>
           {bottomState === "closed" ? (
             <ActionButton tone="ghost" icon={Play} onClick={onRunTest}>
@@ -331,10 +332,10 @@ export function CodeWorkspace({
             </ActionButton>
           ) : (
             <div className="bottom-panel-controls">
-              <button type="button" aria-label="패널 접기">
+              <button type="button" aria-label="패널 접기" onClick={onClosePanel}>
                 <ChevronDown size={15} />
               </button>
-              <IconAction label="패널 닫기"><X size={15} /></IconAction>
+              <IconAction label="패널 닫기" onClick={onClosePanel}><X size={15} /></IconAction>
             </div>
           )}
         </header>

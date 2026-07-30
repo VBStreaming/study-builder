@@ -8,9 +8,9 @@ export const practiceSteps = [
 
 export const command = {
   commandId: "post-controller-test",
-  display: "./gradlew test --tests PostControllerTest",
+  display: "./gradlew test --tests '*PostControllerTest'",
   executable: "./gradlew",
-  args: ["test", "--tests", "PostControllerTest"],
+  args: ["test", "--tests", "*PostControllerTest"],
 };
 
 export const savedNoteText =

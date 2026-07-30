@@ -4,7 +4,9 @@ import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { providerFailure } from "../../electron/ipc/errors.js"
 import {
+  GEMINI_BASE_URL,
   normalizeProviderBaseUrl,
+  OPENAI_BASE_URL,
   ProviderConfigStore,
 } from "../../electron/provider/provider-config.js"
 import { SecretVault } from "../../electron/provider/secret-vault.js"
@@ -116,6 +118,8 @@ describe("ProviderConfigStore", () => {
         type: "openai-compatible",
         baseUrl: "http://127.0.0.1:8765/v1",
         model: "model-b",
+        requiresApiKey: true,
+        authKind: "api-key",
         hasKey: true,
         maskedKey: "••••••••",
         isDefault: true,
@@ -145,10 +149,79 @@ describe("ProviderConfigStore", () => {
 
     // Then JSON is versioned and contains neither raw nor encrypted key bytes
     const metadata = await readFile(join(root, "provider-profiles.json"), "utf8")
-    expect(JSON.parse(metadata).schemaVersion).toBe(1)
+    expect(JSON.parse(metadata).schemaVersion).toBe(2)
     expect(metadata).not.toContain(SECRET)
     expect(metadata).not.toContain("sealed:")
     expect(await readFile(join(root, `provider-${saved.id}.key`), "utf8")).not.toBe(SECRET)
+  })
+
+
+  it("uses fixed official endpoints and never stores a Codex credential", async () => {
+    const { root, store } = await fixture()
+
+    const openai = await store.save({
+      name: "OpenAI",
+      type: "openai",
+      model: "gpt-test",
+      apiKey: SECRET,
+      persistKey: true,
+      sessionOnlyConfirmed: false,
+    })
+    const gemini = await store.save({
+      name: "Gemini",
+      type: "gemini",
+      model: "gemini-test",
+      apiKey: SECRET,
+      persistKey: true,
+      sessionOnlyConfirmed: false,
+    })
+    const codex = await store.save({
+      name: "Codex",
+      type: "codex",
+      model: "",
+      persistKey: false,
+      sessionOnlyConfirmed: false,
+    })
+
+    expect(openai.baseUrl).toBe(OPENAI_BASE_URL)
+    expect(gemini.baseUrl).toBe(GEMINI_BASE_URL)
+    expect(codex).toMatchObject({
+      baseUrl: "",
+      requiresApiKey: false,
+      authKind: "codex-cli",
+      hasKey: false,
+      maskedKey: null,
+    })
+    expect((await readdir(root)).filter((name) => name === `provider-${codex.id}.key`)).toEqual([])
+    await expect(store.getKey(codex.id)).rejects.toMatchObject({ code: "INVALID_INPUT" })
+  })
+
+  it("migrates schema version 1 OpenAI-compatible metadata without exposing keys", async () => {
+    const { root, vault } = await fixture()
+    await import("node:fs/promises").then(({ writeFile }) => writeFile(
+      join(root, "provider-profiles.json"),
+      `${JSON.stringify({
+        schemaVersion: 1,
+        defaultProviderId: "legacy_1",
+        profiles: [{
+          id: "legacy_1",
+          name: "Legacy",
+          type: "openai-compatible",
+          baseUrl: "http://localhost:11434",
+          model: "legacy-model",
+        }],
+      }, null, 2)}\n`,
+    ))
+    const store = new ProviderConfigStore({ directory: root, vault })
+
+    expect(await store.list()).toEqual([
+      expect.objectContaining({
+        id: "legacy_1",
+        type: "openai-compatible",
+        baseUrl: "http://localhost:11434/v1",
+        isDefault: true,
+      }),
+    ])
   })
 
   it("promotes the first remaining profile when deleting the default", async () => {

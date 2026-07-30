@@ -25,7 +25,11 @@ export function useWorkspaceEditor({
   const [file, setFile] = useState(null)
   const [conflict, setConflict] = useState(false)
   const [pending, setPending] = useState(false)
-  const [message, setMessage] = useState(null)
+  const [message, setMessage] = useState(
+    workspaceService.isDesktop
+      ? null
+      : "실제 파일 실습은 Electron 데스크톱 앱에서 실행하세요.",
+  )
   const [error, setError] = useState(null)
   const fileRef = useRef(file)
   const dirty = file !== null && file.content !== file.savedContent
@@ -144,10 +148,6 @@ export function useWorkspaceEditor({
       }
     }
   }, [initialPath, loadFile, refreshTree])
-
-  useEffect(() => {
-    if (!workspaceService.isDesktop && grant === null) void connect()
-  }, [connect, grant])
 
   useEffect(() => {
     if (grant === null) return undefined
@@ -417,5 +417,7 @@ export function useWorkspaceEditor({
     create,
     rename,
     trash,
+    refreshTree,
+    loadFile,
   }
 }

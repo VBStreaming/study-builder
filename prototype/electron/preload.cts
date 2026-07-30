@@ -258,8 +258,13 @@ const studyBuilder = {
     trash: (input: unknown) => ipcRenderer.invoke("sb:workspace:trash", input),
     watch: watchWorkspace,
     unwatch: unwatchWorkspace,
+    initializeTemplate: (input: unknown) =>
+      ipcRenderer.invoke("sb:workspace:initialize-template", input),
     onDidChange: (listener: Listener<WorkspaceDidChange>) =>
       subscribeWorkspace(listener),
+  },
+  environment: {
+    inspect: () => ipcRenderer.invoke("sb:environment:inspect"),
   },
   file: {
     read: (input: unknown) => ipcRenderer.invoke("sb:file:read", input),
@@ -283,6 +288,8 @@ const studyBuilder = {
     remove: (input: unknown) => ipcRenderer.invoke("sb:provider:remove", input),
     replaceKey: (input: unknown) => ipcRenderer.invoke("sb:provider:replace-key", input),
     clearKey: (input: unknown) => ipcRenderer.invoke("sb:provider:clear-key", input),
+    authStatus: (input: unknown) => ipcRenderer.invoke("sb:provider:auth-status", input),
+    login: (input: unknown) => ipcRenderer.invoke("sb:provider:login", input),
   },
   assistant: {
     preview: (input: unknown) => ipcRenderer.invoke("sb:assistant:preview", input),

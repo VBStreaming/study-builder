@@ -5,19 +5,20 @@ import {
 } from "./errors.js"
 import type { ServiceHandler } from "./register-handlers.js"
 import {
+  validateProviderAuthStatus,
   validateProviderCancelTest,
   validateProviderClearKey,
+  validateProviderLogin,
   validateProviderRemove,
   validateProviderReplaceKey,
   validateProviderSave,
   validateProviderSetDefault,
   validateProviderTest,
 } from "./validate.js"
+import type { CodexCliService } from "../provider/codex-cli.js"
 import type { ProviderConfigStore } from "../provider/provider-config.js"
-import {
-  streamOpenAiCompatible,
-  type ProviderStreamEvent,
-} from "../provider/openai-compatible.js"
+import { streamProvider } from "../provider/provider-adapter.js"
+import type { ProviderStreamEvent } from "../provider/openai-compatible.js"
 
 type ProviderMember =
   | "provider.list"
@@ -28,9 +29,12 @@ type ProviderMember =
   | "provider.remove"
   | "provider.replaceKey"
   | "provider.clearKey"
+  | "provider.authStatus"
+  | "provider.login"
 
 type ProviderHandlerOptions = {
   readonly store: ProviderConfigStore
+  readonly codex?: CodexCliService
   readonly now?: () => number
 }
 
@@ -57,17 +61,31 @@ export function createProviderHandlers(
       const requestKey = `${ownerId}:${parsed.value.requestId}`
       if (requests.has(requestKey)) throw new IpcContractError("CONFLICT")
       const provider = await options.store.get(parsed.value.providerId)
+      if (provider.type === "codex") {
+        if (options.codex === undefined) return providerFailure("auth")
+        const status = await options.codex.authStatus()
+        if (!status.installed || !status.loggedIn) return providerFailure("auth")
+        return success({
+          requestId: parsed.value.requestId,
+          latencyMs: 0,
+          model: provider.model || "Codex CLI default",
+        })
+      }
       const key = await options.store.getKey(provider.id)
       const controller = new AbortController()
       const startedAt = now()
       const terminal: { event: ProviderStreamEvent | null } = { event: null }
       requests.set(requestKey, controller)
       try {
-        await streamOpenAiCompatible({
-          baseUrl: provider.baseUrl,
-          model: provider.model,
-          key,
-          messages: [{ role: "user", content: "ping" }],
+        await streamProvider({
+          connection: {
+            type: provider.type,
+            baseUrl: provider.baseUrl,
+            model: provider.model,
+            key,
+          },
+          ...(options.codex === undefined ? {} : { codex: options.codex }),
+          messages: [{ role: "user", content: "Reply with exactly: pong" }],
           timeoutMs: 15_000,
           maxBytes: 1_024 * 1_024,
           signal: controller.signal,
@@ -78,12 +96,8 @@ export function createProviderHandlers(
       } finally {
         requests.delete(requestKey)
       }
-      if (terminal.event?.kind === "cancelled") {
-        throw new IpcContractError("CANCELLED")
-      }
-      if (terminal.event?.kind === "error") {
-        return providerFailure(terminal.event.failureKind)
-      }
+      if (terminal.event?.kind === "cancelled") throw new IpcContractError("CANCELLED")
+      if (terminal.event?.kind === "error") return providerFailure(terminal.event.failureKind)
       if (terminal.event?.kind !== "done") return providerFailure("protocol")
       return success({
         requestId: parsed.value.requestId,
@@ -115,19 +129,33 @@ export function createProviderHandlers(
     "provider.replaceKey": async (input) => {
       const parsed = validateProviderReplaceKey(input)
       if (!parsed.ok) return parsed
-      return success(
-        await options.store.replaceKey(
-          parsed.value.providerId,
-          parsed.value.apiKey,
-          parsed.value.persistKey,
-          parsed.value.sessionOnlyConfirmed,
-        ),
-      )
+      return success(await options.store.replaceKey(
+        parsed.value.providerId,
+        parsed.value.apiKey,
+        parsed.value.persistKey,
+        parsed.value.sessionOnlyConfirmed,
+      ))
     },
     "provider.clearKey": async (input) => {
       const parsed = validateProviderClearKey(input)
       if (!parsed.ok) return parsed
       return success(await options.store.clearKey(parsed.value.providerId))
+    },
+    "provider.authStatus": async (input) => {
+      const parsed = validateProviderAuthStatus(input)
+      if (!parsed.ok) return parsed
+      const provider = await options.store.get(parsed.value.providerId)
+      if (provider.type !== "codex") throw new IpcContractError("INVALID_INPUT")
+      if (options.codex === undefined) throw new IpcContractError("UNAVAILABLE")
+      return success(await options.codex.authStatus())
+    },
+    "provider.login": async (input) => {
+      const parsed = validateProviderLogin(input)
+      if (!parsed.ok) return parsed
+      const provider = await options.store.get(parsed.value.providerId)
+      if (provider.type !== "codex") throw new IpcContractError("INVALID_INPUT")
+      if (options.codex === undefined) throw new IpcContractError("UNAVAILABLE")
+      return success(await options.codex.login(true))
     },
   }
 }

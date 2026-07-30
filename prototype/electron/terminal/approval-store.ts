@@ -4,9 +4,9 @@ import { join } from "node:path"
 
 export const APPROVED_COMMAND = {
   commandId: "post-controller-test",
-  display: "./gradlew test --tests PostControllerTest",
+  display: "./gradlew test --tests '*PostControllerTest'",
   executable: "./gradlew",
-  args: ["test", "--tests", "PostControllerTest"],
+  args: ["test", "--tests", "*PostControllerTest"],
 } as const
 
 export type ApprovedCommand = typeof APPROVED_COMMAND

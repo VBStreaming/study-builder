@@ -140,7 +140,12 @@ if (appPath === null || !(await exists(appPath))) {
 const resourcesPath = join(appPath, "Contents", "Resources")
 const executablePath = join(appPath, "Contents", "MacOS", productName)
 const asarPath = join(resourcesPath, "app.asar")
-await Promise.all([access(executablePath, constants.X_OK), access(asarPath, constants.R_OK)])
+const templateArchivePath = join(resourcesPath, "templates", "spring-boot-rest.zip")
+await Promise.all([
+  access(executablePath, constants.X_OK),
+  access(asarPath, constants.R_OK),
+  access(templateArchivePath, constants.R_OK),
+])
 const entries = listPackage(asarPath, { isPack: false }).map(normalizeEntry)
 requireEntry(entries, "dist/client/index.html", "renderer entry")
 requireEntry(entries, "dist/electron/main.mjs", "Electron main entry")
@@ -160,6 +165,7 @@ const result = {
   asarEntries: entries.length,
   native,
   artifacts: artifacts.map((path) => relative(projectRoot, path)).sort(),
+  templateArchive: relative(projectRoot, templateArchivePath),
   unsigned: true,
   notarized: false,
 }
