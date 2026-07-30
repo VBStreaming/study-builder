@@ -157,7 +157,12 @@ function compareImages(
   return { diffPixelCount, diff }
 }
 
-async function collectMasks(page: Page): Promise<MaskRectangle[]> {
+async function collectMasks(
+  page: Page,
+  rootSelector: string,
+): Promise<MaskRectangle[]> {
+  const root = await page.locator(rootSelector).boundingBox()
+  if (root === null) throw new Error(`Missing visual root ${rootSelector}`)
   const masks: MaskRectangle[] = []
   for (const selector of dynamicSelectors) {
     const rectangles = await page.locator(selector).evaluateAll((elements) =>
@@ -168,7 +173,15 @@ async function collectMasks(page: Page): Promise<MaskRectangle[]> {
           : []
       }),
     )
-    masks.push(...rectangles.map((rectangle) => ({ selector, ...rectangle })))
+    masks.push(
+      ...rectangles.map((rectangle) => ({
+        selector,
+        x: rectangle.x - root.x,
+        y: rectangle.y - root.y,
+        width: rectangle.width,
+        height: rectangle.height,
+      })),
+    )
   }
   return masks
 }
@@ -193,12 +206,16 @@ async function compareWithReference(
 ): Promise<void> {
   await page.evaluate(async () => document.fonts.ready)
   await page.locator(".editor-loading").waitFor({ state: "hidden" }).catch(() => undefined)
-  const actualBuffer = await page.screenshot({ animations: "disabled", caret: "hide" })
+  const visualRoot = ".study-builder-content"
+  const actualBuffer = await page.locator(visualRoot).screenshot({
+    animations: "disabled",
+    caret: "hide",
+  })
   const referencePath = join(repositoryRoot, referenceRelativePath)
   const referenceBuffer = await readFile(referencePath)
   const actual = decodeImage(actualBuffer, `${name}.png`)
   const reference = decodeImage(referenceBuffer, referencePath)
-  const masks = await collectMasks(page)
+  const masks = await collectMasks(page, visualRoot)
   maskImage(actual, masks)
   maskImage(reference, masks)
   const { diffPixelCount, diff } = compareImages(actual, reference)
@@ -231,18 +248,26 @@ async function setContentSize(
   width: number,
   height: number,
 ): Promise<void> {
+  const titleBarHeight = await fixture.page
+    .getByTestId("window-titlebar")
+    .evaluate((element) => element.getBoundingClientRect().height)
+  const windowHeight = height + titleBarHeight
   await fixture.app.evaluate(
     ({ BrowserWindow }, size) => {
       const window = BrowserWindow.getAllWindows()[0]
       if (window === undefined) throw new Error("Study Builder window unavailable")
       window.setContentSize(size.width, size.height)
     },
-    { width, height },
+    { width, height: windowHeight },
   )
-  await expect.poll(() => fixture.page.evaluate(() => ({
-    width: window.innerWidth,
-    height: window.innerHeight,
-  }))).toEqual({ width, height })
+  await expect.poll(() => fixture.page.evaluate(() => {
+    const content = document.querySelector<HTMLElement>(".study-builder-content")
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      contentHeight: content?.getBoundingClientRect().height ?? 0,
+    }
+  })).toEqual({ width, height: windowHeight, contentHeight: height })
 }
 
 async function createVisualSandbox(testInfo: TestInfo): Promise<ElectronSandbox> {

@@ -1,6 +1,6 @@
 .spring-wiki-shell {
   width: 100%;
-  height: 100dvh;
+  height: 100%;
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
   grid-template-rows: 56px minmax(0, 1fr);
@@ -407,7 +407,7 @@
 }
 
 .app-state-message {
-  min-height: 100dvh;
+  min-height: 100%;
 }
 
 .app-state-message button {

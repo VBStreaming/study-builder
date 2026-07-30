@@ -167,21 +167,33 @@ export function useStudyBuilderState() {
   const removeDocument = useCallback(async () => {
     setModel((current) => ({ ...current, operation: "pending", error: null }));
     try {
-      await appService.removeDocument(model.document.id, model.revision);
-      const current = await appService.getState();
+      const removedId = model.document.id;
+      await appService.removeDocument(removedId, model.revision);
+      let current = await appService.getState();
       const documents = await appService.listDocuments(model.state.book);
       const selected = documents[0];
       const document = selected
         ? (await appService.getDocument(selected.id)).document
         : null;
+      if (selected && current.state.page !== selected.id) {
+        current = await appService.updateState(current.revision, {
+          page: selected.id,
+        });
+      } else if (!selected) {
+        current = await appService.updateState(current.revision, {
+          screen: "home",
+          mode: "home",
+        });
+      }
       setModel((previous) => ({
         ...previous,
         operation: "success",
         revision: current.revision,
+        state: current.state,
         documents,
         document,
       }));
-      return true;
+      return { removedId, document };
     } catch (error) {
       return fail(error);
     }

@@ -1,0 +1,170 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  FlaskConical,
+  Home,
+  Plus,
+  X,
+} from "lucide-react";
+import { useEffect, useRef } from "react";
+
+const icons = {
+  home: Home,
+  wiki: BookOpen,
+  practice: FlaskConical,
+};
+
+export function WindowTitleBar({
+  tabs,
+  activeId,
+  canGoBack,
+  canGoForward,
+  onActivate,
+  onClose,
+  onGoBack,
+  onGoForward,
+  onNewTab,
+}) {
+  const tabRefs = useRef(new Map());
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
+
+  useEffect(() => {
+    tabRefs.current.get(activeId)?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [activeId, tabs.length]);
+
+  const focusTabAt = (index) => {
+    const tab = tabs[index];
+    if (tab) tabRefs.current.get(tab.id)?.focus();
+  };
+
+  const requestClose = async (tabId, restoreFocus) => {
+    const closed = await onClose(tabId);
+    if (!closed || !restoreFocus) return;
+    requestAnimationFrame(() => tabRefs.current.get(activeIdRef.current)?.focus());
+  };
+
+  const handleTabKeyDown = (event, index, tab) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      focusTabAt(index === 0 ? tabs.length - 1 : index - 1);
+      return;
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      focusTabAt(index === tabs.length - 1 ? 0 : index + 1);
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      focusTabAt(0);
+      return;
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      focusTabAt(tabs.length - 1);
+      return;
+    }
+    if ((event.key === "Delete" || event.key === "Backspace") && tab.closable) {
+      event.preventDefault();
+      void requestClose(tab.id, true);
+    }
+  };
+
+  return (
+    <header className="window-titlebar" data-testid="window-titlebar">
+      <div className="window-titlebar-leading" aria-hidden="true">
+        <span className="preview-traffic-light preview-traffic-light-close" />
+        <span className="preview-traffic-light preview-traffic-light-minimize" />
+        <span className="preview-traffic-light preview-traffic-light-zoom" />
+      </div>
+
+      <div className="window-titlebar-brand" aria-label="Study Builder">
+        <BookOpen size={17} aria-hidden="true" />
+        <strong>Study Builder</strong>
+      </div>
+
+      <nav className="window-history-actions" aria-label="화면 이동 기록">
+        <button
+          type="button"
+          aria-label="이전 화면"
+          disabled={!canGoBack}
+          onClick={onGoBack}
+        >
+          <ArrowLeft size={16} />
+        </button>
+        <button
+          type="button"
+          aria-label="다음 화면"
+          disabled={!canGoForward}
+          onClick={onGoForward}
+        >
+          <ArrowRight size={16} />
+        </button>
+      </nav>
+
+      <div className="window-tab-viewport">
+        <div className="window-tab-list" role="tablist" aria-label="열린 화면">
+          {tabs.map((tab, index) => {
+            const Icon = icons[tab.kind] ?? BookOpen;
+            const active = tab.id === activeId;
+            return (
+              <div
+                className={`window-tab ${active ? "active" : ""}`}
+                key={tab.id}
+                role="presentation"
+              >
+                <button
+                  ref={(node) => {
+                    if (node) tabRefs.current.set(tab.id, node);
+                    else tabRefs.current.delete(tab.id);
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  title={tab.title}
+                  onClick={() => void onActivate(tab.id)}
+                  onKeyDown={(event) => handleTabKeyDown(event, index, tab)}
+                >
+                  <Icon size={14} aria-hidden="true" />
+                  <span>{tab.title}</span>
+                </button>
+                {tab.closable ? (
+                  <button
+                    type="button"
+                    className="window-tab-close"
+                    aria-label={`${tab.title} 탭 닫기`}
+                    title="탭 닫기"
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void requestClose(tab.id, true);
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="window-new-tab"
+        aria-label="홈 탭 열기"
+        title="홈 탭 열기"
+        onClick={onNewTab}
+      >
+        <Plus size={17} />
+      </button>
+      <div className="window-titlebar-drag-tail" aria-hidden="true" />
+    </header>
+  );
+}

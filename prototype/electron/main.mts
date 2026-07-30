@@ -28,6 +28,7 @@ import { TerminalService } from "./terminal/terminal-service.js"
 import { AssistantService } from "./assistant/assistant-service.js"
 import { IpcContractError } from "./ipc/errors.js"
 import { installShutdownGuard } from "./lifecycle/shutdown-guard.js"
+import { createWindowChromeOptions } from "./window-chrome.js"
 import {
   providerEncryption,
   storageFailureInjection,
@@ -55,7 +56,10 @@ function createMainWindow(): BrowserWindow {
     minWidth: 1024,
     minHeight: 768,
     show: false,
+    title: "Study Builder",
+    backgroundColor: "#f7f8f6",
     autoHideMenuBar: true,
+    ...createWindowChromeOptions(process.platform),
     webPreferences: hardenWebPreferences(preloadPath),
   })
   const repository = new AppRepository(
