@@ -11,9 +11,9 @@ import type {
 
 const COMMAND = {
   commandId: "post-controller-test",
-  display: "./gradlew test --tests PostControllerTest",
+  display: "./gradlew test --tests '*PostControllerTest'",
   executable: "./gradlew",
-  args: ["test", "--tests", "PostControllerTest"],
+  args: ["test", "--tests", "*PostControllerTest"],
 } as const
 
 async function fixture(exitCode = 0): Promise<string> {
@@ -101,7 +101,7 @@ describe("TerminalService", () => {
     })
 
     // Then: argv reaches the fixture in order and the real exit is emitted.
-    expect(data.join("")).toContain("fixture:test --tests PostControllerTest")
+    expect(data.join("")).toContain("fixture:test --tests *PostControllerTest")
     expect(exits).toEqual([
       expect.objectContaining({ exitCode }),
     ])
@@ -204,7 +204,7 @@ describe("TerminalService", () => {
     expect(duplicate).toMatchObject({ ok: false, error: { code: "CONFLICT" } })
     expect(receipt).toEqual([
       join(root, "gradlew"),
-      ["test", "--tests", "PostControllerTest"],
+      ["test", "--tests", "*PostControllerTest"],
       {
         name: "xterm-256color",
         cols: 120,
