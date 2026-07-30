@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  BookOpen,
   CheckCircle2,
   CircleHelp,
   GripVertical,
@@ -218,23 +217,37 @@ function EditableDocument({
 }
 
 function ReadDocument({ document, onOpenPractice }) {
-  const regular = document.blocks.filter(
-    (block) => !block.id.startsWith("practice-note-"),
-  );
-  const notes = document.blocks.filter((block) =>
-    block.id.startsWith("practice-note-"),
-  );
-  const springController = document.id === "spring-controller";
+  const outline = document.blocks.filter((block) => block.type === "heading");
 
-  if (!springController) {
-    return (
-      <article className="spring-learning-page">
-        <header>
-          <span>위키 문서</span>
-          <h1>{document.title}</h1>
-        </header>
-        {document.blocks.map((block) => (
-          <section key={block.id}>
+  return (
+    <article className="spring-learning-page">
+      <header>
+        <span>위키 문서</span>
+        <h1>{document.title}</h1>
+        {outline.length > 0 ? (
+          <nav className="spring-outline" aria-label="이 페이지의 목차">
+            <span>목차</span>
+            {outline.map((block) => (
+              <a key={block.id} href={`#${block.id}`}>{block.content}</a>
+            ))}
+          </nav>
+        ) : null}
+      </header>
+      {document.blocks.map((block) => {
+        if (block.id.startsWith("practice-note-")) {
+          return (
+            <aside className="saved-practice-note" key={block.id}>
+              <span><CheckCircle2 size={15} /> 실습에서 확인한 내용</span>
+              <p>{block.content}</p>
+              <small>실습에서 저장됨</small>
+            </aside>
+          );
+        }
+        return (
+          <section
+            key={block.id}
+            id={block.type === "heading" ? block.id : undefined}
+          >
             {block.type === "heading" ? (
               <h2>{block.content}</h2>
             ) : block.type === "code" ? (
@@ -243,60 +256,9 @@ function ReadDocument({ document, onOpenPractice }) {
               <p>{block.content}</p>
             )}
           </section>
-        ))}
-      </article>
-    );
-  }
-
-  return (
-    <article className="spring-learning-page">
-      <header>
-        <span>04 · Controller 만들기</span>
-        <h1>{document.title.replace(/^04-2\.\s*/, "")}</h1>
-        <div className="spring-objective">
-          <BookOpen size={18} />
-          <p>
-            <strong>학습 목표</strong>
-            HTTP 요청이 Controller 메서드에 연결되는 원리와 요청 경로를
-            선언하는 방법을 이해합니다.
-          </p>
-        </div>
-        <nav className="spring-outline" aria-label="이 페이지의 목차">
-          <span>목차</span>
-          <a href="#role">01 Controller의 역할</a>
-          <a href="#mapping">02 요청 경로와 매핑</a>
-          <a href="#response">03 응답 상태 만들기</a>
-        </nav>
-      </header>
-      <section id="role">
-        <h2>Controller의 역할</h2>
-        <p>{regular[0]?.content}</p>
-      </section>
-      <section id="mapping">
-        <h2>요청 경로와 매핑</h2>
-        <p>{regular[1]?.content}</p>
-        <pre><code>{`@PostMapping("/posts")
-public ResponseEntity<PostResponse> create(
-    @RequestBody PostCreateRequest request
-) { ... }`}</code></pre>
-        {notes.map((note) => (
-          <aside className="saved-practice-note" key={note.id}>
-            <span><CheckCircle2 size={15} /> 실습에서 확인한 내용</span>
-            <p>{note.content}</p>
-            <small>실습 단계 3 · PostControllerTest · 저장됨</small>
-          </aside>
-        ))}
-      </section>
-      <section id="response">
-        <h2>응답 상태 만들기</h2>
-        <p>
-          새 게시글이 만들어지면 HTTP 201 Created를 반환합니다. 경로가
-          맞아도 상태 코드나 응답 본문이 테스트 조건과 다르면 테스트는
-          실패하므로 세 조건을 함께 확인해야 합니다.
-        </p>
-      </section>
+        );
+      })}
       <footer className="spring-wiki-page-footer">
-        <button type="button">← 04-1. Controller의 역할</button>
         <button type="button" onClick={onOpenPractice}>
           학습 모드에서 실습하기 →
         </button>

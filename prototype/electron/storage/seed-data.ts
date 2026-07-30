@@ -40,16 +40,43 @@ export function createSeedData(): AppData {
         title: "04-2. Controller에서 요청 받기",
         blocks: [
           {
+            id: "spring-controller-role-heading",
+            kind: "heading",
+            content: "Controller의 역할",
+          },
+          {
             id: "spring-controller-role",
             kind: "paragraph",
             content:
               "Controller는 외부 HTTP 요청을 애플리케이션 동작과 연결합니다.",
           },
           {
+            id: "spring-controller-mapping-heading",
+            kind: "heading",
+            content: "요청 경로와 매핑",
+          },
+          {
             id: "spring-controller-mapping",
             kind: "paragraph",
             content:
               "Spring은 HTTP Method와 요청 경로를 함께 확인해 실행할 메서드를 찾습니다.",
+          },
+          {
+            id: "spring-controller-example",
+            kind: "code",
+            content:
+              '@PostMapping("/posts")\npublic ResponseEntity<PostResponse> create(\n    @RequestBody PostCreateRequest request\n) { ... }',
+          },
+          {
+            id: "spring-controller-response-heading",
+            kind: "heading",
+            content: "응답 상태 만들기",
+          },
+          {
+            id: "spring-controller-response",
+            kind: "paragraph",
+            content:
+              "새 게시글이 만들어지면 HTTP 201 Created를 반환합니다. 경로, 상태 코드, 응답 본문을 함께 확인합니다.",
           },
         ],
       },

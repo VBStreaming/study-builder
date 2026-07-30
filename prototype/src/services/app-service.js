@@ -46,14 +46,41 @@ const memory = {
       title: "04-2. Controller에서 요청 받기",
       blocks: [
         {
+          id: "spring-controller-role-heading",
+          type: "heading",
+          content: "Controller의 역할",
+        },
+        {
           id: "spring-controller-role",
           type: "paragraph",
           content: "Controller는 외부 HTTP 요청을 애플리케이션 동작과 연결합니다.",
         },
         {
+          id: "spring-controller-mapping-heading",
+          type: "heading",
+          content: "요청 경로와 매핑",
+        },
+        {
           id: "spring-controller-mapping",
           type: "paragraph",
           content: "Spring은 HTTP Method와 요청 경로를 함께 확인해 실행할 메서드를 찾습니다.",
+        },
+        {
+          id: "spring-controller-example",
+          type: "code",
+          content:
+            '@PostMapping("/posts")\npublic ResponseEntity<PostResponse> create(\n    @RequestBody PostCreateRequest request\n) { ... }',
+        },
+        {
+          id: "spring-controller-response-heading",
+          type: "heading",
+          content: "응답 상태 만들기",
+        },
+        {
+          id: "spring-controller-response",
+          type: "paragraph",
+          content:
+            "새 게시글이 만들어지면 HTTP 201 Created를 반환합니다. 경로, 상태 코드, 응답 본문을 함께 확인합니다.",
         },
       ],
     },

@@ -157,6 +157,15 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     await expect(
       page.getByRole("heading", { name: "Controller CRUD 검증" }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "재시작 뒤에도 남는 본문" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "재시작 뒤에도 남는 본문" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("HTTP 요청이 Controller 메서드에 연결되는 원리"),
+    ).toHaveCount(0);
     await page.getByLabel("새 위키 문서").click();
     await page.getByLabel("문서 제목").fill("삭제할 문서");
     await page.getByLabel("블록 내용").fill("CRUD 삭제 검증");
