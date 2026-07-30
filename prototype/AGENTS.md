@@ -18,3 +18,9 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - In learning mode, keep the project file tree visible at 1440px, 1280px, and 1024px. Reclaim editor width by collapsing the learning navigation and compressing the guide before hiding the file tree.
 - Keep Home, Wiki, and Learning Mode inside one shared visual system and preserve the current book, page, practice state, and saved notes while switching between them.
 - Runtime UI must come from persisted, imported, workspace, or user-entered data. Hardcoded content is allowed only as an explicitly labeled, replaceable first-run sample and must never masquerade as user data.
+- In the narrow Learning Mode navigation used by Guide/Code focus, show zero-padded chapter numbers (`01`, `02`, …) and reveal the chapter title plus objective on hover and keyboard focus instead of wrapping long Korean labels vertically.
+- Practice-step completion must come from a successful run for that step. Merely opening a later chapter must never mark skipped chapters complete or increase book progress.
+- Reopen the last valid local practice folder automatically without exposing its absolute path to the Renderer. If it no longer exists, fall back to the folder-selection state with a useful message.
+- Render AI help as formatted Markdown while preserving incremental streaming. Long context paths must wrap inside the assistant panel.
+- Bundle a Spring Initializr-like starting project for learners, not the finished course solution. Preserve a finished implementation only as a build-excluded reference, and let each chapter create its target file for hands-on work.
+- Treat Learning Mode as a primary course-reading surface: each chapter needs a visible concept/implementation/check/recap outline, and “전체 설명 보기” must open the matching full wiki page.

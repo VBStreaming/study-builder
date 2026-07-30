@@ -2,6 +2,8 @@
 
 전체 제품 설명, 보안 경계와 사용자 흐름은 [루트 README](../README.md)를 기준으로 합니다. 이 문서는 `prototype/` 디렉터리에서 사용하는 명령과 복구 절차를 요약합니다.
 
+강의 목차, Spring Boot 시작 템플릿과 위키 Markdown을 만드는 방법은 [강의 자료 제작 방법](docs/course-authoring.md)을 참고합니다.
+
 ## 지원 기준
 
 - macOS

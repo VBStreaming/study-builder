@@ -10,7 +10,7 @@ AI는 선택 기능입니다. AI를 사용하지 않아도 위키, 파일 편집
 
 - 홈, 위키 문서, 실습 화면을 누적하는 커스텀 Electron 상단 탭 Bar
 - 위키 문서 목록, Markdown 가져오기, block·표·출처 편집, 삭제와 앱 재시작 복원
-- 학습 위치, 열린 화면, 패널 크기, 최근 실행 결과의 로컬 저장
+- 학습 위치, 열린 화면, 패널 크기, 최근 실행 결과와 마지막 Workspace의 로컬 저장·복원
 - 사용자가 선택한 Workspace의 파일 트리, 생성, 읽기, 수정, revision 충돌 감지, 이름 변경과 휴지통 이동
 - 빈 폴더에 Spring Boot REST API 실습 템플릿을 안전하게 생성
 - Java Runtime, `javac`, Python 3, Git, Homebrew, Codex CLI와 Gradle 실습 프로젝트 진단
@@ -63,14 +63,16 @@ React UI가 Home, Wiki, Learning Mode, 커스텀 상단 탭, Provider 설정과 
 
 `resources/templates/spring-boot-rest.zip`을 선택한 **빈 폴더**에만 생성합니다. `.DS_Store` 이외의 기존 항목이 있으면 중단하며 기존 파일을 덮어쓰지 않습니다. ZIP entry의 절대 경로, 경로 탈출, 심볼릭 링크, 중복 이름, 암호화, 지원하지 않는 압축 방식, CRC32 불일치와 크기 제한을 검증합니다. 실패하면 이번 작업으로 생성한 파일만 롤백합니다.
 
-템플릿에는 다음이 포함됩니다.
+템플릿은 완성 예제가 아니라 Spring Initializr 수준의 시작 프로젝트입니다.
 
 - Java 21 Toolchain
 - Spring Boot, Spring Web, Spring Data JPA, Validation, H2
-- Controller, Service, Repository, Entity, 요청·응답 DTO와 전역 예외 처리
-- `PostControllerTest`, `PostServiceTest`
+- Gradle Wrapper, Application 시작 클래스와 Context Test
+- Chapter별 관련 파일 버튼이 필요한 패키지 경로까지 생성
 - 학습 가이드 `docs/LEARNING.md`
-- Gradle 8.14.5 bootstrap과 배포 ZIP SHA-256 검증
+- Gradle Wrapper 배포 ZIP SHA-256 검증
+
+완성된 Studymate 예제는 빌드 입력과 분리된 `prototype/resources/reference-sources/studymate-complete/`에 보존하며 사용자 Workspace에는 복사하지 않습니다. 강의 자료 제작 방법은 [course-authoring.md](prototype/docs/course-authoring.md)를 참고합니다.
 
 ### Environment Service
 
@@ -80,7 +82,7 @@ Python은 Gradle ZIP 압축 해제의 보조 수단이며 `unzip`이 있으면 �
 
 ### PTY Terminal
 
-현재 실행 가능한 명령은 `./gradlew test --tests '*PostControllerTest'`입니다. UI의 표시 문자열, executable과 인자 배열이 allowlist와 일치할 때만 Main이 60초 유효한 일회용 승인 토큰을 발급합니다. 실행 직전 Workspace와 `gradlew`를 다시 검사하며, 취소와 앱 종료 시 자식 프로세스까지 정리합니다.
+현재 실행 가능한 명령은 `./gradlew test`입니다. UI의 표시 문자열, executable과 인자 배열이 allowlist와 일치할 때만 Main이 60초 유효한 일회용 승인 토큰을 발급합니다. 실행 직전 Workspace와 `gradlew`를 다시 검사하며, 취소와 앱 종료 시 자식 프로세스까지 정리합니다.
 
 ### Provider Adapter
 
@@ -153,8 +155,8 @@ npm run dev
 3. 새 빈 폴더를 선택합니다.
 4. 환경 점검에서 Java Runtime과 `javac`가 모두 21 이상인지 확인합니다.
 5. **Spring Boot 환경 만들기**를 누르고 비파괴 생성 확인에 동의합니다.
-6. 생성이 끝나면 `PostController.java` 또는 `docs/LEARNING.md`를 엽니다.
-7. 파일을 수정·저장한 뒤 승인 Dialog에서 Gradle 테스트를 실행합니다.
+6. 생성이 끝나면 `StudymateApplication.java` 또는 `docs/LEARNING.md`를 엽니다.
+7. 챕터 목차의 관련 파일 버튼으로 구현 파일을 만들고 저장한 뒤 승인 Dialog에서 Gradle 테스트를 실행합니다.
 
 첫 실행에서 Gradle 8.14.5와 Maven Central 의존성을 다운로드할 수 있습니다. Gradle 배포 ZIP은 템플릿에 기록된 SHA-256과 일치할 때만 사용합니다.
 
@@ -206,6 +208,7 @@ Electron `userData` 아래 다음 suffix를 사용합니다.
 study-builder/app-data.json
 study-builder/app-data.json.bak
 study-builder/app-data.json.corrupt-<timestamp>-<id>
+study-builder/recent-workspace.json
 study-builder/providers/provider-profiles.json
 study-builder/providers/provider-<id>.key
 ```
@@ -215,6 +218,7 @@ study-builder/providers/provider-<id>.key
 - `.corrupt-*`: schema 또는 JSON 검증에 실패한 원본 보존본
 - `provider-profiles.json`: 이름, Provider type, endpoint, model과 기본 Provider 등 비밀이 아닌 metadata
 - `provider-<id>.key`: macOS `safeStorage`로 암호화된 API Key
+- `recent-workspace.json`: Main Process만 읽는 최근 승인 Workspace 절대 경로. Renderer에는 opaque ID와 폴더 이름만 전달
 
 Codex Provider는 key 파일을 만들지 않습니다. Codex CLI 자체의 공식 로그인 상태만 확인합니다.
 
