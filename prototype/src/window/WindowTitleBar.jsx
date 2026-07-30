@@ -25,6 +25,7 @@ export function WindowTitleBar({
   onGoBack,
   onGoForward,
   onNewTab,
+  onReorder,
 }) {
   const tabRefs = useRef(new Map());
   const activeIdRef = useRef(activeId);
@@ -83,11 +84,6 @@ export function WindowTitleBar({
         <span className="preview-traffic-light preview-traffic-light-zoom" />
       </div>
 
-      <div className="window-titlebar-brand" aria-label="Study Builder">
-        <BookOpen size={17} aria-hidden="true" />
-        <strong>Study Builder</strong>
-      </div>
-
       <nav className="window-history-actions" aria-label="화면 이동 기록">
         <button
           type="button"
@@ -117,6 +113,22 @@ export function WindowTitleBar({
                 className={`window-tab ${active ? "active" : ""}`}
                 key={tab.id}
                 role="presentation"
+                draggable={tab.closable}
+                onDragStart={(event) => {
+                  if (!tab.closable) return;
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", tab.id);
+                }}
+                onDragOver={(event) => {
+                  if (event.dataTransfer.types.includes("text/plain")) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  onReorder(event.dataTransfer.getData("text/plain"), tab.id);
+                }}
               >
                 <button
                   ref={(node) => {
@@ -164,7 +176,15 @@ export function WindowTitleBar({
       >
         <Plus size={17} />
       </button>
-      <div className="window-titlebar-drag-tail" aria-hidden="true" />
+      <div
+        className="window-titlebar-drag-tail"
+        aria-hidden="true"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          onReorder(event.dataTransfer.getData("text/plain"), null);
+        }}
+      />
     </header>
   );
 }

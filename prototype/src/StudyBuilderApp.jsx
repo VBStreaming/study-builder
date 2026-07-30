@@ -15,6 +15,7 @@ import {
   findAppTab,
   moveAppTabHistory,
   openAppTab,
+  reorderAppTab,
   updateAppTab,
 } from "./window/app-tabs.js";
 import { useStudyBuilderState } from "./hooks/useStudyBuilderState.js";
@@ -284,6 +285,9 @@ export function StudyBuilderApp() {
       onGoBack={() => void moveHistory("back")}
       onGoForward={() => void moveHistory("forward")}
       onNewTab={() => void activateTab("home")}
+      onReorder={(sourceId, targetId) =>
+        replaceTabSession(reorderAppTab(tabSessionRef.current, sourceId, targetId))
+      }
     />
   );
 

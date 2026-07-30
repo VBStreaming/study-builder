@@ -25,6 +25,9 @@ test("stacks and restores opened application surfaces in the custom title bar", 
     await expect(page.getByTestId("practice-screen")).toBeVisible()
     await expect(tabs).toHaveCount(3)
     await expect(tabs.nth(2)).toContainText("Spring Boot 실습")
+    await tabs.nth(2).dragTo(tabs.nth(1))
+    await expect(tabs.nth(1)).toContainText("Spring Boot 실습")
+    await expect(tabs.nth(2)).toContainText("Controller에서 요청 받기")
 
     await page.getByRole("button", { name: "이전 화면" }).click()
     await expect(page.getByRole("heading", { name: "오늘 이어서 배울까요?" })).toBeVisible()

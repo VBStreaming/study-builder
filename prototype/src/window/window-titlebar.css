@@ -69,26 +69,6 @@ html[data-runtime="browser"] .window-titlebar-leading {
   background: #28c840;
 }
 
-.window-titlebar-brand {
-  min-width: 132px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px 0 4px;
-  color: #3e4541;
-  white-space: nowrap;
-}
-
-.window-titlebar-brand svg {
-  color: var(--accent);
-}
-
-.window-titlebar-brand strong {
-  font-size: 13px;
-  font-weight: 680;
-  letter-spacing: -0.01em;
-}
-
 .window-history-actions {
   display: flex;
   align-items: center;
@@ -127,7 +107,6 @@ html[data-runtime="browser"] .window-titlebar-leading {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
-  -webkit-app-region: no-drag;
 }
 
 .window-tab-viewport::-webkit-scrollbar {
@@ -154,6 +133,7 @@ html[data-runtime="browser"] .window-titlebar-leading {
   border-bottom: 0;
   border-radius: 8px 8px 0 0;
   color: #727a75;
+  -webkit-app-region: no-drag;
 }
 
 .window-tab::after {
@@ -253,15 +233,6 @@ html[data-runtime="browser"] .window-titlebar-leading {
 }
 
 @media (max-width: 1180px) {
-  .window-titlebar-brand {
-    min-width: 44px;
-    padding-right: 8px;
-  }
-
-  .window-titlebar-brand strong {
-    display: none;
-  }
-
   .window-tab {
     min-width: 112px;
     max-width: 190px;

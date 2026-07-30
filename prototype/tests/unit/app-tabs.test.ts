@@ -7,6 +7,7 @@ import {
   createAppTabSession,
   moveAppTabHistory,
   openAppTab,
+  reorderAppTab,
   updateAppTab,
 } from "../../src/window/app-tabs.js"
 
@@ -96,5 +97,18 @@ describe("application title-bar tabs", () => {
     expect(back.activeId).toBe(wiki.id)
     expect(canMoveAppTabHistory(back, "forward")).toBe(true)
     expect(forward.activeId).toBe(practice.id)
+  })
+
+  it("reorders closable tabs while keeping home pinned", () => {
+    const session = openAppTab(openAppTab(createAppTabSession(), wiki), practice)
+    const reordered = reorderAppTab(session, practice.id, wiki.id)
+    const attemptedHomeMove = reorderAppTab(reordered, HOME_APP_TAB.id, null)
+
+    expect(reordered.tabs.map((tab: { readonly id: string }) => tab.id)).toEqual([
+      HOME_APP_TAB.id,
+      practice.id,
+      wiki.id,
+    ])
+    expect(attemptedHomeMove).toBe(reordered)
   })
 })

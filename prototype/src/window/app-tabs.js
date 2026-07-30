@@ -128,6 +128,21 @@ export function updateAppTab(session, tab) {
   return tabs === session.tabs ? session : { ...session, tabs };
 }
 
+/** @param {string} sourceId @param {string | null} targetId */
+export function reorderAppTab(session, sourceId, targetId = null) {
+  if (sourceId === HOME_TAB_ID || sourceId === targetId) return session;
+  const sourceIndex = session.tabs.findIndex((tab) => tab.id === sourceId);
+  if (sourceIndex < 0) return session;
+  const tabs = [...session.tabs];
+  const [source] = tabs.splice(sourceIndex, 1);
+  const targetIndex = targetId === null
+    ? tabs.length
+    : tabs.findIndex((tab) => tab.id === targetId);
+  if (targetIndex < 0) return session;
+  tabs.splice(Math.max(1, targetIndex), 0, source);
+  return { ...session, tabs };
+}
+
 export function closeAppTab(session, tabId) {
   const index = session.tabs.findIndex((tab) => tab.id === tabId);
   const closing = session.tabs[index];
