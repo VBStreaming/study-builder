@@ -274,6 +274,20 @@ export function StudyBuilderApp() {
     return <ComponentShowcase />;
   }
 
+  const openNewDocument = async () => {
+    if (!builder.state) return;
+    if (!(await open("spring-wiki", builder.state.book, builder.state.page))) return;
+    const created = await builder.createDocument();
+    if (!created) return;
+    send({ type: "EDIT_DOCUMENT" });
+    replaceTabSession(
+      openAppTab(
+        tabSessionRef.current,
+        createTabFor("spring-wiki", created.bookId, created.id, created.title),
+      ),
+    );
+  };
+
   const titleBar = (
     <WindowTitleBar
       tabs={tabSession.tabs}
@@ -284,7 +298,7 @@ export function StudyBuilderApp() {
       onClose={closeTab}
       onGoBack={() => void moveHistory("back")}
       onGoForward={() => void moveHistory("forward")}
-      onNewTab={() => void activateTab("home")}
+      onNewTab={() => void openNewDocument()}
       onReorder={(sourceId, targetId) =>
         replaceTabSession(reorderAppTab(tabSessionRef.current, sourceId, targetId))
       }

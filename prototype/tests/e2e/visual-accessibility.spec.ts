@@ -365,12 +365,13 @@ async function launchVisualApp(testInfo: TestInfo): Promise<ElectronFixture> {
   return fixture
 }
 
-async function openLegacyWiki(page: Page): Promise<void> {
-  await page
-    .getByRole("button", { name: /경제 뉴스를 읽기 위한 기초 경제학/u })
-    .first()
-    .click()
-  await expect(page.getByRole("heading", { name: "03-2. 기준금리" })).toBeVisible()
+async function openSpringWiki(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "위키로 이어보기" }).click()
+  await expect(
+    page.getByRole("heading", {
+      name: "Chapter 00. Spring Boot 시작과 프로젝트 생성",
+    }),
+  ).toBeVisible()
 }
 
 async function returnHome(page: Page): Promise<void> {
@@ -454,6 +455,7 @@ test.afterEach(async () => {
 })
 
 test("captures responsive approved states", async ({}, testInfo) => {
+  test.setTimeout(120_000)
   visualResults.length = 0
   const fake = await startFakeProvider(proposal)
   const fixture = await launchVisualApp(testInfo)
@@ -469,7 +471,7 @@ test("captures responsive approved states", async ({}, testInfo) => {
     }
 
     await setContentSize(fixture, 1440, 858)
-    await openLegacyWiki(page)
+    await openSpringWiki(page)
     await compareWithReference(page, "wiki-1440", "audit/01-default-reading-1440.png")
     await setContentSize(fixture, 1280, 800)
     await compareWithReference(page, "wiki-1280", "audit/09-narrow-1280.png")

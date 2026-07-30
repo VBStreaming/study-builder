@@ -48,3 +48,17 @@ test("stacks and restores opened application surfaces in the custom title bar", 
     expect(fixture.errors).toEqual([])
   }
 })
+
+test("creates a real wiki document from the title-bar plus button", async ({}, testInfo) => {
+  const fixture = await launchElectron(testInfo)
+  try {
+    await fixture.page.getByRole("button", { name: "새 위키 문서 탭 열기" }).click()
+
+    await expect(fixture.page.getByLabel("문서 제목")).toHaveValue("새 문서")
+    await expect(
+      fixture.page.getByTestId("window-titlebar").getByRole("tab", { name: "새 문서" }),
+    ).toBeVisible()
+  } finally {
+    await fixture.close()
+  }
+})

@@ -110,6 +110,9 @@ function RecentRail({ items, books, onOpenPractice, onOpenWiki }) {
         <h2>최근 학습 기록</h2>
       </div>
       <div className="recent-list">
+        {items.length === 0 ? (
+          <p className="recent-empty">아직 학습 기록이 없습니다.</p>
+        ) : null}
         {items.map((item) => {
           const book = books.find((candidate) => candidate.id === item.bookId);
           return (

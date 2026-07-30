@@ -365,6 +365,11 @@ export function PracticeScreen({
             빈 폴더를 선택하면 Studymate Spring Boot 프로젝트를 생성할 수 있습니다.
             기존 폴더를 선택하면 파일을 그대로 사용하며 덮어쓰지 않습니다.
           </p>
+          {workspace.error || workspace.message ? (
+            <p role={workspace.error ? "alert" : "status"}>
+              {workspace.error ?? workspace.message}
+            </p>
+          ) : null}
           <div>
             <ActionButton icon={BookOpenText} onClick={onOpenWiki}>
               강의 먼저 보기

@@ -61,17 +61,19 @@ export function PracticeNavigation({
       </nav>
       <div className="folder-summary">
         <span>연결된 폴더</span>
-        <div>
+        <div className="folder-summary-card">
           <FolderGit2 size={17} aria-hidden="true" />
           <strong>{workspace?.rootName ?? "연결된 폴더 없음"}</strong>
           <small>{toolchain || "폴더를 선택해 환경을 점검하세요."}</small>
         </div>
-        <StatusLabel tone={environmentReport?.ready ? "success" : "neutral"} compact>
-          {environmentReport?.ready ? "환경 준비됨" : "환경 점검 필요"}
-        </StatusLabel>
-        <button type="button" onClick={onChangeWorkspace}>
-          {workspace ? "폴더 변경" : "폴더 선택"}
-        </button>
+        <div className="folder-summary-actions">
+          <StatusLabel tone={environmentReport?.ready ? "success" : "neutral"} compact>
+            {environmentReport?.ready ? "환경 준비됨" : "환경 점검 필요"}
+          </StatusLabel>
+          <button type="button" onClick={onChangeWorkspace}>
+            {workspace ? "폴더 변경" : "폴더 선택"}
+          </button>
+        </div>
       </div>
     </aside>
   );

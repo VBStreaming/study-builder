@@ -37,13 +37,12 @@ test("browser fallback refuses privileged practice execution instead of faking i
     .click();
 
   // When
-  await page.getByRole("button", { name: "테스트 실행" }).last().click();
+  await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
 
   // Then
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Spring Boot 실행 준비" })).toBeVisible();
   await expect(page.getByRole("alert")).toContainText(
     "Electron 데스크톱 앱에서만 사용할 수 있습니다.",
   );
+  await expect(page.getByRole("button", { name: "테스트 실행" })).toHaveCount(0);
   await expect(page.getByText("명령 실행 승인")).toHaveCount(0);
 });

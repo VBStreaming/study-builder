@@ -367,7 +367,10 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     await expect.poll(async () =>
       page.evaluate(async () => {
         const state = await window.studyBuilder?.appState.get();
-        return state?.ok ? state.value.state["run"]?.status : null;
+        const run = state?.ok ? state.value.state["run"] : null;
+        return typeof run === "object" && run !== null && "status" in run
+          ? run["status"]
+          : null;
       }),
     ).toBe("passed");
     await expect.poll(async () =>
@@ -477,7 +480,10 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     await expect.poll(async () =>
       page.evaluate(async () => {
         const state = await window.studyBuilder?.appState.get();
-        return state?.ok ? state.value.state["run"]?.status : null;
+        const run = state?.ok ? state.value.state["run"] : null;
+        return typeof run === "object" && run !== null && "status" in run
+          ? run["status"]
+          : null;
       }),
     ).toBe("passed");
   } finally {

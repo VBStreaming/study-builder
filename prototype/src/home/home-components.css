@@ -172,6 +172,14 @@
   margin-top: var(--space-4);
 }
 
+.recent-empty {
+  margin: 0;
+  padding: var(--space-5) 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.6;
+}
+
 .recent-list > button {
   width: 100%;
   display: grid;
