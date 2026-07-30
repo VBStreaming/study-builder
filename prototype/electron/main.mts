@@ -44,6 +44,8 @@ const preloadPath = fileURLToPath(new URL("./preload.cjs", import.meta.url))
 const packagedUrl = new URL("../client/index.html", import.meta.url).href
 let mainWindow: BrowserWindow | null = null
 
+app.setName("Study Builder")
+
 function reportTerminalCleanupFailure(): void {
   process.stderr.write("Study Builder could not stop an active terminal process.\n")
 }

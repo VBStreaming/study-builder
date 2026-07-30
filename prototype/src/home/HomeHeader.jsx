@@ -1,12 +1,9 @@
-import {
-  BookIdentity,
-  SearchField,
-} from "../ui/UiPrimitives.jsx";
+import { SearchField } from "../ui/UiPrimitives.jsx";
 
 export function HomeHeader({ query, onQueryChange }) {
   return (
     <header className="home-header">
-      <BookIdentity />
+      <div aria-hidden="true" />
       <SearchField
         value={query}
         onChange={onQueryChange}
