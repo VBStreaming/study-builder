@@ -17,4 +17,20 @@ describe("parseMarkdownDocument", () => {
       ],
     });
   });
+
+  it("imports Markdown tables and standalone HTTP sources as editable blocks", () => {
+    let id = 0;
+    expect(parseMarkdownDocument(
+      "reference.md",
+      "| 이름 | 값 |\n| --- | --- |\n| Spring | Boot |\n\n[Spring 문서](https://spring.io/projects/spring-boot)",
+      () => `block-${++id}`,
+    ).blocks).toEqual([
+      { id: "block-1", type: "table", content: "이름\t값\nSpring\tBoot" },
+      {
+        id: "block-2",
+        type: "source",
+        content: "Spring 문서\nhttps://spring.io/projects/spring-boot",
+      },
+    ]);
+  });
 });

@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   FileUp,
   GripVertical,
+  Link2,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -15,6 +16,13 @@ import {
   SegmentedControl,
 } from "../ui/UiPrimitives.jsx";
 import { parseMarkdownDocument } from "./markdown.js";
+import {
+  parseSourceContent,
+  parseTableContent,
+  serializeSource,
+  serializeTable,
+  WIKI_BLOCK_TYPES,
+} from "./wiki-blocks.js";
 
 const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
@@ -25,6 +33,8 @@ function WikiHeader({
   onEditModeChange,
   onHome,
   onOpenPractice,
+  sourceCount,
+  onOpenSources,
 }) {
   return (
     <header className="spring-wiki-header">
@@ -51,6 +61,13 @@ function WikiHeader({
         shortcut="⌘ K"
       />
       <nav className="spring-wiki-actions" aria-label="학습서 도구">
+        <IconAction
+          label={sourceCount > 0 ? `출처 ${sourceCount}개` : "이 문서에 등록된 출처가 없습니다"}
+          disabled={sourceCount === 0}
+          onClick={onOpenSources}
+        >
+          <Link2 size={17} />
+        </IconAction>
         <SegmentedControl
           value={editMode ? "edit" : "read"}
           onChange={(value) => onEditModeChange(value === "edit")}
@@ -127,6 +144,77 @@ function WikiToc({
   );
 }
 
+function TableBlockEditor({ content, onChange }) {
+  const rows = parseTableContent(content);
+  const updateCell = (rowIndex, columnIndex, value) => {
+    const next = rows.map((row) => [...row]);
+    next[rowIndex][columnIndex] = value;
+    onChange(serializeTable(next));
+  };
+
+  return (
+    <div className="wiki-table-editor">
+      <div
+        className="wiki-table-grid"
+        style={{ "--table-columns": rows[0].length }}
+      >
+        {rows.map((row, rowIndex) => row.map((cell, columnIndex) => (
+          <input
+            key={`${rowIndex}-${columnIndex}`}
+            aria-label={`표 ${rowIndex + 1}행 ${columnIndex + 1}열`}
+            value={cell}
+            onChange={(event) =>
+              updateCell(rowIndex, columnIndex, event.target.value)
+            }
+          />
+        )))}
+      </div>
+      <div className="wiki-table-actions">
+        <button
+          type="button"
+          onClick={() =>
+            onChange(serializeTable([...rows, rows[0].map(() => "")]))
+          }
+        >
+          행 추가
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onChange(serializeTable(rows.map((row) => [...row, ""])))
+          }
+        >
+          열 추가
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SourceBlockEditor({ content, onChange }) {
+  const source = parseSourceContent(content);
+  return (
+    <div className="wiki-source-editor">
+      <input
+        aria-label="출처 제목"
+        placeholder="출처 제목"
+        value={source.title}
+        onChange={(event) =>
+          onChange(serializeSource({ ...source, title: event.target.value }))
+        }
+      />
+      <input
+        aria-label="출처 URL"
+        placeholder="https://"
+        value={source.url}
+        onChange={(event) =>
+          onChange(serializeSource({ ...source, url: event.target.value }))
+        }
+      />
+    </div>
+  );
+}
+
 function EditableDocument({
   title,
   blocks,
@@ -137,6 +225,7 @@ function EditableDocument({
   onDelete,
 }) {
   const [draggedId, setDraggedId] = useState(null);
+  const [newBlockType, setNewBlockType] = useState("paragraph");
   const updateBlock = (id, content) =>
     onBlocksChange(
       blocks.map((block) => (block.id === id ? { ...block, content } : block)),
@@ -180,25 +269,83 @@ function EditableDocument({
             >
               <GripVertical size={16} />
             </button>
-            <textarea
-              aria-label="블록 내용"
-              value={typeof block.content === "string" ? block.content : ""}
-              onChange={(event) => updateBlock(block.id, event.target.value)}
-            />
+            <div className="wiki-block-fields">
+              <select
+                aria-label="블록 유형"
+                value={block.type}
+                onChange={(event) =>
+                  onBlocksChange(blocks.map((candidate) =>
+                    candidate.id === block.id
+                      ? {
+                          ...candidate,
+                          type: event.target.value,
+                          content:
+                            event.target.value === "table"
+                              ? "제목 1\t제목 2\n내용 1\t내용 2"
+                              : event.target.value === "source"
+                                ? "\nhttps://"
+                                : candidate.content,
+                        }
+                      : candidate
+                  ))
+                }
+              >
+                {WIKI_BLOCK_TYPES.map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+              {block.type === "table" ? (
+                <TableBlockEditor
+                  content={block.content}
+                  onChange={(content) => updateBlock(block.id, content)}
+                />
+              ) : block.type === "source" ? (
+                <SourceBlockEditor
+                  content={block.content}
+                  onChange={(content) => updateBlock(block.id, content)}
+                />
+              ) : (
+                <textarea
+                  aria-label="블록 내용"
+                  value={typeof block.content === "string" ? block.content : ""}
+                  onChange={(event) => updateBlock(block.id, event.target.value)}
+                />
+              )}
+            </div>
           </div>
         ))}
       </div>
-      <ActionButton
-        icon={Plus}
-        onClick={() =>
-          onBlocksChange([
-            ...blocks,
-            { id: crypto.randomUUID(), type: "paragraph", content: "" },
-          ])
-        }
-      >
-        문단 추가
-      </ActionButton>
+      <div className="wiki-add-block">
+        <select
+          aria-label="새 블록 유형"
+          value={newBlockType}
+          onChange={(event) => setNewBlockType(event.target.value)}
+        >
+          {WIKI_BLOCK_TYPES.map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <ActionButton
+          icon={Plus}
+          onClick={() =>
+            onBlocksChange([
+              ...blocks,
+              {
+                id: crypto.randomUUID(),
+                type: newBlockType,
+                content:
+                  newBlockType === "table"
+                    ? "제목 1\t제목 2\n내용 1\t내용 2"
+                    : newBlockType === "source"
+                      ? "\nhttps://"
+                      : "",
+              },
+            ])
+          }
+        >
+          블록 추가
+        </ActionButton>
+      </div>
       <footer className="wiki-edit-actions">
         <IconAction label="문서 삭제" onClick={onDelete}>
           <Trash2 size={17} />
@@ -226,6 +373,8 @@ function EditableDocument({
 
 function ReadDocument({ document, onOpenPractice }) {
   const outline = document.blocks.filter((block) => block.type === "heading");
+  const [sourceMessage, setSourceMessage] = useState("");
+  let sourceIndex = 0;
 
   return (
     <article className="spring-learning-page">
@@ -251,6 +400,53 @@ function ReadDocument({ document, onOpenPractice }) {
             </aside>
           );
         }
+        if (block.type === "table") {
+          const rows = parseTableContent(block.content);
+          return (
+            <section key={block.id} className="wiki-table-block">
+              <table>
+                <thead>
+                  <tr>{rows[0].map((cell, index) => <th key={index}>{cell}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {rows.slice(1).map((row, rowIndex) => (
+                    <tr key={rowIndex}>
+                      {row.map((cell, columnIndex) => <td key={columnIndex}>{cell}</td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          );
+        }
+        if (block.type === "source") {
+          const source = parseSourceContent(block.content);
+          const firstSource = sourceIndex === 0;
+          sourceIndex += 1;
+          return (
+            <aside
+              className="wiki-source-block"
+              id={firstSource ? "wiki-sources" : undefined}
+              key={block.id}
+            >
+              <strong>{source.title || "출처"}</strong>
+              <code>{source.url}</code>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(source.url);
+                    setSourceMessage("출처 URL을 복사했습니다.");
+                  } catch {
+                    setSourceMessage("출처 URL을 복사하지 못했습니다.");
+                  }
+                }}
+              >
+                URL 복사
+              </button>
+            </aside>
+          );
+        }
         return (
           <section
             key={block.id}
@@ -266,6 +462,7 @@ function ReadDocument({ document, onOpenPractice }) {
           </section>
         );
       })}
+      {sourceMessage ? <p role="status">{sourceMessage}</p> : null}
       <footer className="spring-wiki-page-footer">
         <button type="button" onClick={onOpenPractice}>
           학습 모드에서 실습하기 →
@@ -414,6 +611,12 @@ export function SpringWikiScreen({
         onEditModeChange={changeEditMode}
         onHome={onHome}
         onOpenPractice={onOpenPractice}
+        sourceCount={document?.blocks.filter((block) => block.type === "source").length ?? 0}
+        onOpenSources={() =>
+          globalThis.document
+            .getElementById("wiki-sources")
+            ?.scrollIntoView({ block: "start" })
+        }
       />
       <WikiToc
         documents={documents}

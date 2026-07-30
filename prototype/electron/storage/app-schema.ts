@@ -10,7 +10,7 @@ export type Book = {
 
 export type WikiBlock = {
   readonly id: string;
-  readonly kind: "heading" | "paragraph" | "code";
+  readonly kind: "heading" | "paragraph" | "code" | "table" | "source";
   readonly content: string;
 };
 
@@ -158,7 +158,9 @@ function isWikiBlock(value: unknown): value is WikiBlock {
     isText(value["id"], 100) &&
     (value["kind"] === "heading" ||
       value["kind"] === "paragraph" ||
-      value["kind"] === "code") &&
+      value["kind"] === "code" ||
+      value["kind"] === "table" ||
+      value["kind"] === "source") &&
     isText(value["content"], 20_000)
   );
 }

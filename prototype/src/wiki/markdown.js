@@ -2,6 +2,25 @@ function defaultId() {
   return String(crypto.randomUUID());
 }
 
+function markdownTable(lines) {
+  if (
+    lines.length < 2 ||
+    !lines[0].includes("|") ||
+    !/^\\?\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/u.test(lines[1])
+  ) {
+    return null;
+  }
+  const rows = [lines[0], ...lines.slice(2)].map((line) =>
+    line.replace(/^\s*\|/u, "").replace(/\|\s*$/u, "").split("|").map((cell) => cell.trim())
+  );
+  const columns = rows[0].length;
+  return rows.length <= 100 &&
+    columns <= 20 &&
+    rows.every((row) => row.length === columns)
+    ? rows.map((row) => row.join("\t")).join("\n")
+    : null;
+}
+
 export function parseMarkdownDocument(fileName, source, createId = defaultId) {
   const lines = source.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
   const blocks = [];
@@ -14,7 +33,16 @@ export function parseMarkdownDocument(fileName, source, createId = defaultId) {
     blocks.push({ id: createId(), type, content });
   };
   const flushParagraph = () => {
-    if (paragraph.length > 0) append("paragraph", paragraph.join("\n").trim());
+    if (paragraph.length > 0) {
+      const table = markdownTable(paragraph);
+      const sourceLink =
+        paragraph.length === 1
+          ? /^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/u.exec(paragraph[0])
+          : null;
+      if (table !== null) append("table", table);
+      else if (sourceLink) append("source", `${sourceLink[1]}\n${sourceLink[2]}`);
+      else append("paragraph", paragraph.join("\n").trim());
+    }
     paragraph = [];
   };
 

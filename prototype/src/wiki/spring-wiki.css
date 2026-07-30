@@ -350,6 +350,28 @@
   border-radius: var(--radius-control);
 }
 
+.wiki-block-fields {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.wiki-block-fields > select,
+.wiki-add-block > select,
+.wiki-source-editor input,
+.wiki-table-editor input {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--surface-elevated);
+  color: var(--ink);
+  font: inherit;
+}
+
+.wiki-block-fields > select {
+  width: 120px;
+}
+
 .wiki-edit-block:focus-within {
   border-color: var(--line-strong);
 }
@@ -371,6 +393,80 @@
   color: var(--ink);
   font: inherit;
   line-height: 1.65;
+}
+
+.wiki-add-block,
+.wiki-table-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.wiki-table-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--table-columns, 2), minmax(120px, 1fr));
+  gap: 1px;
+  overflow-x: auto;
+  background: var(--line);
+}
+
+.wiki-table-grid input {
+  min-width: 120px;
+  border-radius: 0;
+}
+
+.wiki-table-actions button,
+.wiki-source-block button {
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--surface-elevated);
+  cursor: pointer;
+}
+
+.wiki-source-editor {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.4fr) minmax(220px, 1fr);
+  gap: var(--space-2);
+}
+
+.wiki-table-block {
+  overflow-x: auto;
+}
+
+.wiki-table-block table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wiki-table-block th,
+.wiki-table-block td {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  text-align: left;
+}
+
+.wiki-table-block th {
+  background: var(--soft);
+}
+
+.wiki-source-block {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.4fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--soft);
+}
+
+.wiki-source-block code {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wiki-edit-actions {

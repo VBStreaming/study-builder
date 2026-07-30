@@ -264,12 +264,37 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
     await importInput.setInputFiles({
       name: "real-notes.md",
       mimeType: "text/markdown",
-      buffer: Buffer.from("# 실제 노트\n\n## 확인할 내용\n사용자가 고른 파일입니다.\n\n```ts\nconst real = true\n```"),
+      buffer: Buffer.from(
+        "# 실제 노트\n\n## 확인할 내용\n사용자가 고른 파일입니다.\n\n" +
+        "```ts\nconst real = true\n```\n\n" +
+        "| 이름 | 값 |\n| --- | --- |\n| Spring | Boot |\n\n" +
+        "[Spring 문서](https://spring.io/projects/spring-boot)",
+      ),
     });
     await expect(page.getByRole("status")).toHaveText("Markdown 문서를 가져왔습니다.");
     await expect(page.getByRole("heading", { name: "실제 노트" })).toBeVisible();
     await expect(page.getByRole("link", { name: "확인할 내용" })).toBeVisible();
     await expect(page.getByText("const real = true")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Boot" })).toBeVisible();
+    await page.getByLabel("출처 1개").click();
+    await page.getByRole("button", { name: "URL 복사" }).click();
+    await expect(page.getByText("출처 URL을 복사했습니다.")).toBeVisible();
+
+    await page
+      .getByRole("tablist", { name: "문서 상태" })
+      .getByRole("tab", { name: "편집" })
+      .click();
+    await page.getByLabel("표 2행 2열").fill("Boot 3");
+    await page.getByRole("button", { name: "행 추가" }).click();
+    await page.getByRole("button", { name: "열 추가" }).click();
+    await page.getByLabel("출처 제목").fill("Spring Boot 공식 문서");
+    await page.getByRole("button", { name: "저장", exact: true }).click();
+    await page
+      .getByRole("tablist", { name: "문서 상태" })
+      .getByRole("tab", { name: "읽기" })
+      .click();
+    await expect(page.getByRole("cell", { name: "Boot 3" })).toBeVisible();
+    await expect(page.getByText("Spring Boot 공식 문서")).toBeVisible();
   } finally {
     await app.close();
   }
@@ -279,6 +304,8 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
     const page = await app.firstWindow();
     await expect(page.getByRole("heading", { name: "실제 노트" })).toBeVisible();
     await expect(page.getByText("사용자가 고른 파일입니다.")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "Boot 3" })).toBeVisible();
+    await expect(page.getByText("Spring Boot 공식 문서")).toBeVisible();
   } finally {
     await app.close();
   }

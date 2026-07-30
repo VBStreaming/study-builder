@@ -195,7 +195,9 @@ function storedBlocks(blocks: readonly WikiBlock[]): readonly StoredWikiBlock[] 
       typeof block.content !== "string" ||
       (block.type !== "heading" &&
         block.type !== "paragraph" &&
-        block.type !== "code")
+        block.type !== "code" &&
+        block.type !== "table" &&
+        block.type !== "source")
     ) {
       throw new IpcContractError("INVALID_INPUT");
     }
