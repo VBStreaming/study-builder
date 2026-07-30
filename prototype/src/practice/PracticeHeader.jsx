@@ -22,19 +22,24 @@ export function PracticeHeader({
   focusMode,
   onFocusModeChange,
   environmentStatus,
+  workspaceConnected,
   onOpenEnvironment,
   query,
   onQueryChange,
 }) {
   const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
   const statusTone =
-    testState === "failed"
+    !workspaceConnected
+      ? "neutral"
+      : testState === "failed"
       ? "error"
       : testState === "passed"
         ? "success"
         : "neutral";
   const statusText =
-    testState === "failed"
+    !workspaceConnected
+      ? "폴더 선택 필요"
+      : testState === "failed"
       ? "테스트 실패"
       : testState === "passed"
         ? "테스트 통과"
@@ -67,11 +72,13 @@ export function PracticeHeader({
         label="책에서 검색"
         placeholder="프로젝트 파일 검색"
         shortcut="⌘ K"
+        disabled={!workspaceConnected}
       />
       <SegmentedControl
         value={focusMode}
         onChange={onFocusModeChange}
         label="집중 모드"
+        disabled={!workspaceConnected}
         options={[
           { value: "balanced", label: "균형" },
           { value: "code", label: "코드" },

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { BookOpenText, FolderGit2 } from "lucide-react";
 import { AgentPanel } from "./AgentPanel.jsx";
 import { CodeWorkspace } from "./CodeWorkspace.jsx";
 import { EnvironmentSetupDialog } from "./EnvironmentSetupDialog.jsx";
@@ -18,6 +19,7 @@ import { useWorkspaceActions } from "../hooks/useWorkspaceActions.js";
 import { command, practiceNoteForRun } from "./practiceData.js";
 import { appendTerminalTail, terminalService } from "../services/terminal-service.js";
 import { environmentService } from "../services/environment-service.js";
+import { ActionButton } from "../ui/UiPrimitives.jsx";
 
 export function PracticeScreen({
   onHome,
@@ -70,11 +72,15 @@ export function PracticeScreen({
       void positionChangeRef.current({ file });
     },
     onWorkspaceChange: (selected) => {
+      onLearningEvent({ type: "RESET_RUN" });
       return positionChangeRef.current({
         workspace: {
           name: selected.name,
           canonicalPath: selected.id,
         },
+        file: null,
+        run: null,
+        step: 1,
       });
     },
     onEnvironmentChange: changeEnvironment,
@@ -343,10 +349,30 @@ export function PracticeScreen({
               ? "ready"
               : "missing"
         }
+        workspaceConnected={workspace.grant !== null}
         onOpenEnvironment={() => void inspectEnvironment({ open: true })}
         query={fileQuery}
         onQueryChange={setFileQuery}
       />
+      {workspace.grant === null ? (
+        <main className="practice-welcome" aria-labelledby="practice-welcome-title">
+          <FolderGit2 size={36} aria-hidden="true" />
+          <span>로컬 실습 환경</span>
+          <h1 id="practice-welcome-title">실습할 폴더를 먼저 선택하세요.</h1>
+          <p>
+            빈 폴더를 선택하면 Studymate Spring Boot 프로젝트를 생성할 수 있습니다.
+            기존 폴더를 선택하면 파일을 그대로 사용하며 덮어쓰지 않습니다.
+          </p>
+          <div>
+            <ActionButton icon={BookOpenText} onClick={onOpenWiki}>
+              강의 먼저 보기
+            </ActionButton>
+            <ActionButton tone="primary" icon={FolderGit2} onClick={() => void selectWorkspace()}>
+              실습 폴더 선택
+            </ActionButton>
+          </div>
+        </main>
+      ) : (
       <div className="practice-body">
         <PracticeNavigation
           workspace={workspace.grant}
@@ -459,6 +485,7 @@ export function PracticeScreen({
           onRerun={requestRun}
         />
       </div>
+      )}
       {savePreview.open ? (
         <SaveToWikiPreview
           note={practiceNote}

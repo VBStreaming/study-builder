@@ -39,7 +39,7 @@ export function ActionButton({
   );
 }
 
-export function SegmentedControl({ value, options, onChange, label }) {
+export function SegmentedControl({ value, options, onChange, label, disabled = false }) {
   return (
     <div className="sb-segmented" role="tablist" aria-label={label}>
       {options.map((option) => (
@@ -49,6 +49,7 @@ export function SegmentedControl({ value, options, onChange, label }) {
           role="tab"
           aria-selected={value === option.value}
           className={value === option.value ? "selected" : ""}
+          disabled={disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

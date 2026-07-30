@@ -110,6 +110,8 @@ export function transitionLearningState(state, event) {
       return state.run === "awaitingApproval" || state.run === "running"
         ? accepted(state, { run: "idle", terminal: "inactive" })
         : rejected(state);
+    case "RESET_RUN":
+      return accepted(state, { run: "idle", terminal: "inactive" });
     case "OPEN_AGENT_SUMMARY":
       return state.agent === "closed"
         ? accepted(state, { agent: "summary" })
