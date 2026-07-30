@@ -1,6 +1,6 @@
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { delimiter, join } from "node:path"
+import { delimiter, join, sep } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
 import { CodexCliService } from "../../electron/provider/codex-cli.js"
 import type { ProviderStreamEvent } from "../../electron/provider/openai-compatible.js"
@@ -85,7 +85,12 @@ describe("CodexCliService", () => {
     expect(args).toContain("--ephemeral")
     expect(args).toContain("--sandbox\nread-only")
     expect(await readFile(stdinPath, "utf8")).toContain("approved learning context")
-    expect((await readFile(cwdPath, "utf8")).trim().startsWith(runtimeDirectory)).toBe(true)
+    const canonicalRuntimeDirectory = await realpath(runtimeDirectory)
+    expect(
+      (await readFile(cwdPath, "utf8"))
+        .trim()
+        .startsWith(`${canonicalRuntimeDirectory}${sep}`),
+    ).toBe(true)
   })
 
   it("starts login only after explicit confirmation", async () => {
