@@ -21,7 +21,7 @@ export function ProjectFileTree({
   grant,
   entries,
   selectedPath,
-  dirtyPaths = [],
+  dirtyPath,
   pending,
   onConnect,
   onSelect,
@@ -77,7 +77,7 @@ export function ProjectFileTree({
             >
               <Icon size={14} aria-hidden="true" />
               <span>{entry.name}</span>
-              {dirtyPaths.includes(entry.relativePath) ? (
+              {dirtyPath === entry.relativePath ? (
                 <i aria-label="수정됨">M</i>
               ) : null}
             </button>
