@@ -30,6 +30,24 @@ afterEach(async () => {
 })
 
 describe("WorkspaceService", () => {
+  it("returns a stable opaque id when the same workspace is selected again", async () => {
+    const { root, trash, service } = await fixture()
+    const selected = await service.pick()
+    const restarted = new WorkspaceService({
+      showOpenDialog: async () => ({ canceled: false, filePaths: [root] }),
+      trashItem: async (target) => {
+        await rename(target, join(trash, target.split("/").at(-1) ?? "entry"))
+      },
+    })
+    const reselected = await restarted.pick()
+
+    expect(selected.ok && reselected.ok && selected.value?.id).toBe(
+      reselected.ok ? reselected.value?.id : null,
+    )
+    expect(selected.ok && selected.value?.id).toMatch(/^[a-f0-9]{64}$/u)
+    expect(selected.ok && selected.value?.id).not.toContain(root)
+  })
+
   it("creates reads writes and lists bounded workspace text files", async () => {
     // Given: a canonical picker-derived workspace grant.
     const { service } = await fixture()

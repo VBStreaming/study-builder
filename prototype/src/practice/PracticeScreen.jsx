@@ -72,15 +72,14 @@ export function PracticeScreen({
       void positionChangeRef.current({ file });
     },
     onWorkspaceChange: (selected) => {
-      onLearningEvent({ type: "RESET_RUN" });
+      const sameWorkspace = position.workspace?.canonicalPath === selected.id;
+      if (!sameWorkspace) onLearningEvent({ type: "RESET_RUN" });
       return positionChangeRef.current({
         workspace: {
           name: selected.name,
           canonicalPath: selected.id,
         },
-        file: null,
-        run: null,
-        step: 1,
+        ...(sameWorkspace ? {} : { file: null, run: null, step: 1 }),
       });
     },
     onEnvironmentChange: changeEnvironment,

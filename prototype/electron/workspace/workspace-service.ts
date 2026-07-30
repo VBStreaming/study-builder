@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import type { IpcResult } from "../ipc/errors.js"
 import { failure } from "../ipc/errors.js"
 import {
@@ -68,7 +68,9 @@ export class WorkspaceService {
     if (selected.value === null) return { ok: true, value: null }
     this.stopActiveWatch()
     this.grant = selected.value
-    this.grantId = randomUUID()
+    this.grantId = createHash("sha256")
+      .update(selected.value.canonicalRoot)
+      .digest("hex")
     return {
       ok: true,
       value: {

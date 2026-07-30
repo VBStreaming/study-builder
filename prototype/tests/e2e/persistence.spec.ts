@@ -121,7 +121,9 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     ).toBeVisible();
     await page.getByRole("button", { name: "위키로 이어보기" }).click();
     await expect(
-      page.getByRole("heading", { name: "Controller에서 요청 받기" }),
+      page.getByRole("heading", {
+        name: "Chapter 00. Spring Boot 시작과 프로젝트 생성",
+      }),
     ).toBeVisible();
     const wikiSearch = page.locator(".spring-wiki-shell").getByLabel("책에서 검색");
     await page.keyboard.press("Meta+k");
@@ -186,7 +188,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     ).toHaveCount(0);
     const stale = await page.evaluate(async () => {
       const current = await window.studyBuilder?.wiki.get({
-        documentId: "spring-controller",
+        documentId: "spring-chapter-00",
       });
       if (!current?.ok) return current;
       const failed = await window.studyBuilder?.wiki.update({
@@ -196,7 +198,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
         blocks: current.value.document.blocks,
       });
       const after = await window.studyBuilder?.wiki.get({
-        documentId: "spring-controller",
+        documentId: "spring-chapter-00",
       });
       return {
         failure: failed?.ok ? null : failed?.error.code,
@@ -330,6 +332,10 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
       .click();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+    await page
+      .getByRole("navigation", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java" })
+      .click();
     await configureAssistant(page, providerUrl);
     await page
       .getByRole("separator", { name: "실습 목록 너비 조절" })
@@ -361,13 +367,19 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     await expect.poll(async () =>
       page.evaluate(async () => {
         const state = await window.studyBuilder?.appState.get();
+        return state?.ok ? state.value.state["run"]?.status : null;
+      }),
+    ).toBe("passed");
+    await expect.poll(async () =>
+      page.evaluate(async () => {
+        const state = await window.studyBuilder?.appState.get();
         return state?.ok ? state.value.state["run"] : null;
       }),
     ).not.toBeNull();
     const countNotes = () =>
       page.evaluate(async () => {
         const result = await window.studyBuilder?.wiki.get({
-          documentId: "spring-controller",
+          documentId: "spring-chapter-00",
         });
         return result?.ok
           ? result.value.document.blocks.filter((block) =>
@@ -413,12 +425,12 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     expect(restored).toMatchObject({
       screen: "spring-wiki",
       book: "spring",
-      page: "spring-controller",
+      page: "spring-chapter-00",
       mode: "wiki",
-      step: 3,
+      step: 1,
       layout: { navigationWidth: expect.any(Number) },
       run: {
-        commandLabel: "PostControllerTest",
+        commandLabel: "Studymate tests",
         status: "passed",
         summary: expect.stringContaining("PostControllerTest run 2"),
       },
@@ -446,6 +458,10 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
       "data-environment-state",
       "ready",
     );
+    await page
+      .getByRole("navigation", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java" })
+      .click();
     await configureAssistant(page, providerUrl);
     await page.getByRole("button", { name: "테스트 실행" }).last().press("Enter");
     await page.getByRole("button", { name: "실행", exact: true }).click();
@@ -458,6 +474,12 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     await page.getByRole("button", { name: "테스트 다시 실행" }).click();
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
+    await expect.poll(async () =>
+      page.evaluate(async () => {
+        const state = await window.studyBuilder?.appState.get();
+        return state?.ok ? state.value.state["run"]?.status : null;
+      }),
+    ).toBe("passed");
   } finally {
     await app.close();
   }
@@ -466,6 +488,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
   try {
     const page = await app.firstWindow();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
+    await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
 
     // When: a confirmed practice note reaches the injected atomic-write failure.
@@ -479,7 +502,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     );
     const noteCount = await page.evaluate(async () => {
       const result = await window.studyBuilder?.wiki.get({
-        documentId: "spring-controller",
+        documentId: "spring-chapter-00",
       });
       return result?.ok
         ? result.value.document.blocks.filter((block) =>
@@ -516,7 +539,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     const persisted = await page.evaluate(async () => {
       const state = await window.studyBuilder?.appState.get();
       const wiki = await window.studyBuilder?.wiki.get({
-        documentId: "spring-controller",
+        documentId: "spring-chapter-00",
       });
       return {
         run: state?.ok ? state.value.state["run"] : "unavailable",
