@@ -1,6 +1,8 @@
 {
-  "name": "prototype",
-  "version": "0.0.0",
+  "name": "study-builder",
+  "version": "0.1.0",
+  "description": "Local-first AI-assisted learning workspace for wiki notes and code practice.",
+  "author": "Study Builder",
   "private": true,
   "type": "module",
   "main": "dist/electron/main.mjs",

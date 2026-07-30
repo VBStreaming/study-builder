@@ -31,6 +31,7 @@ asarUnpack:
   - node_modules/node-pty/**/*
 mac:
   identity: null
+  icon: build/icon.icns
   category: public.app-category.education
   target:
     - target: dir
