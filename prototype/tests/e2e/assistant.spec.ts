@@ -150,7 +150,9 @@ test("rejects unsafe proposals and preserves dirty buffer on save conflict", asy
     await expect(opener).toBeFocused()
     await prepareAssistantQuestion(running.page)
     await running.page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
-    await expect(running.page.getByLabel("AI 응답")).toContainText("sb:terminal:start")
+    await expect(
+      running.page.getByLabel("AI 대화").locator(".agent-message.assistant"),
+    ).toContainText("sb:terminal:start")
     await expect(running.page.getByRole("button", { name: /수정안 검토/u })).toHaveCount(0)
     expect(running.fake.receipts.at(-1)?.content).not.toContain("must-not-send")
 

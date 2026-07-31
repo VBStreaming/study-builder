@@ -212,6 +212,18 @@ export function AgentPanel({
   }, [open]);
 
   useEffect(() => {
+    if (!open) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (stage === "streaming") onCancelRequest();
+      onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onCancelRequest, onClose, open, stage]);
+
+  useEffect(() => {
     if (open && (stage === "summary" || stage === "complete" || stage === "error")) {
       inputRef.current?.focus();
     }
@@ -236,12 +248,6 @@ export function AgentPanel({
       tabIndex={-1}
       className="agent-panel"
       aria-label="AI 학습 도우미"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        if (stage === "streaming") onCancelRequest();
-        onClose();
-      }}
     >
       <header>
         <div>
