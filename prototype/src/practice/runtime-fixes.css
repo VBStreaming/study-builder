@@ -16,19 +16,19 @@
   min-width: 0;
 }
 
-.spring-practice-entry span,
-.spring-practice-entry strong,
-.spring-practice-entry small {
+.spring-practice-entry > div > span,
+.spring-practice-entry > div > strong,
+.spring-practice-entry > div > small {
   display: block;
 }
 
-.spring-practice-entry span {
+.spring-practice-entry > div > span {
   color: var(--accent);
   font-size: var(--type-caption);
   font-weight: 700;
 }
 
-.spring-practice-entry strong {
+.spring-practice-entry > div > strong {
   margin-top: 3px;
   overflow: hidden;
   color: var(--ink);
@@ -37,7 +37,7 @@
   white-space: nowrap;
 }
 
-.spring-practice-entry small {
+.spring-practice-entry > div > small {
   margin-top: 3px;
   color: var(--muted);
   font-size: 11px;
@@ -64,19 +64,19 @@
   min-width: 0;
 }
 
-.guide-start-practice span,
-.guide-start-practice strong,
-.guide-start-practice small {
+.guide-start-practice > div > span,
+.guide-start-practice > div > strong,
+.guide-start-practice > div > small {
   display: block;
 }
 
-.guide-start-practice span {
+.guide-start-practice > div > span {
   color: var(--accent);
   font-size: var(--type-caption);
   font-weight: 700;
 }
 
-.guide-start-practice strong {
+.guide-start-practice > div > strong {
   margin-top: 3px;
   overflow: hidden;
   font-family: var(--font-mono);
@@ -85,7 +85,7 @@
   white-space: nowrap;
 }
 
-.guide-start-practice small {
+.guide-start-practice > div > small {
   margin-top: 4px;
   color: var(--muted);
   font-size: 10.5px;
