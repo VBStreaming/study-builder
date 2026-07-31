@@ -33,7 +33,8 @@ async function launchWorkspace(testInfo: TestInfo) {
   await expect(page.getByTestId("practice-screen")).toBeVisible()
   await page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
   await expect(
-    page.getByLabel("프로젝트 파일 트리").getByRole("button", { name: "main.ts" }),
+    page.getByRole("tree", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "main.ts", exact: true }),
   ).toBeVisible()
   return { app, page, workspace, trash }
 }
@@ -77,51 +78,53 @@ test("creates renames edits saves and moves entries to OS trash", async ({}, tes
   const { app, page, workspace, trash } = await launchWorkspace(testInfo)
   try {
     const practice = page.getByTestId("practice-screen")
-    const fileSearch = practice.getByLabel("책에서 검색")
+    const fileSearch = practice.getByLabel("프로젝트 파일 검색")
     await page.keyboard.press("Meta+k")
     await expect(fileSearch).toBeFocused()
     await fileSearch.fill("main.ts")
-    await expect(page.getByLabel("프로젝트 파일 트리").getByRole("button", {
+    await expect(page.getByRole("tree", { name: "프로젝트 파일 트리" }).getByRole("button", {
       name: "main.ts",
+      exact: true,
     })).toBeVisible()
     await fileSearch.fill("missing-file")
     await expect(page.getByText("일치하는 파일이 없습니다.")).toBeVisible()
     await fileSearch.fill("")
 
     // When: the user creates and saves a file, creates and renames a folder, then confirms trash.
-    await page.getByRole("button", { name: "새 파일" }).click()
-    await page.getByLabel("상대 경로").fill("src/NewFile.ts")
-    await page.getByRole("button", { name: "파일 만들기" }).click()
-    const tree = page.getByLabel("프로젝트 파일 트리")
-    await expect(tree.getByRole("button", { name: "NewFile.ts" })).toBeVisible()
+    const tree = page.getByRole("tree", { name: "프로젝트 파일 트리" })
+    await tree.getByRole("button", { name: "src", exact: true }).click()
+    await page.getByRole("button", { name: "새 파일", exact: true }).click()
+    await page.getByLabel("항목 이름").fill("NewFile.ts")
+    await page.getByLabel("항목 이름").press("Enter")
+    await expect(tree.getByRole("button", { name: "NewFile.ts", exact: true })).toBeVisible()
     await replaceEditorText(page, "export const changed = true\n")
     await page.getByRole("button", { name: "저장", exact: true }).click()
     await expect(page.getByRole("status").filter({ hasText: "파일을 저장했습니다." })).toBeVisible()
     await expect.poll(() => readFile(join(workspace, "src", "NewFile.ts"), "utf8"))
       .toBe("export const changed = true\n")
 
-    await page.getByRole("button", { name: "새 폴더" }).click()
-    await page.getByLabel("상대 경로").fill("notes")
-    await page.getByRole("button", { name: "폴더 만들기" }).click()
-    await tree.getByRole("button", { name: "notes" }).click()
-    await page.getByRole("button", { name: "이름 변경" }).click()
-    await page.getByLabel("상대 경로").fill("notes-renamed")
-    await page.getByRole("dialog").getByRole("button", { name: "이름 변경", exact: true }).click()
-    await expect(tree.getByRole("button", { name: "notes-renamed" })).toBeVisible()
+    await page.getByRole("button", { name: "새 폴더", exact: true }).click()
+    await page.getByLabel("항목 이름").fill("notes")
+    await page.getByLabel("항목 이름").press("Enter")
+    await tree.getByRole("button", { name: "notes", exact: true }).click()
+    await page.getByRole("button", { name: "notes 이름 변경", exact: true }).click()
+    await page.getByLabel("새 이름").fill("notes-renamed")
+    await page.getByLabel("새 이름").press("Enter")
+    await expect(tree.getByRole("button", { name: "notes-renamed", exact: true })).toBeVisible()
     expect((await stat(join(trash, "notes"))).isDirectory()).toBe(true)
 
-    await tree.getByRole("button", { name: "NewFile.ts" }).click()
-    await page.getByRole("button", { name: "이름 변경" }).click()
-    await page.getByLabel("상대 경로").fill("src/Renamed.ts")
-    await page.getByRole("dialog").getByRole("button", { name: "이름 변경", exact: true }).click()
-    await page.getByRole("button", { name: "휴지통으로 이동" }).click()
+    await tree.getByRole("button", { name: "NewFile.ts", exact: true }).click()
+    await page.getByRole("button", { name: "NewFile.ts 이름 변경", exact: true }).click()
+    await page.getByLabel("새 이름").fill("Renamed.ts")
+    await page.getByLabel("새 이름").press("Enter")
+    await page.getByRole("button", { name: "Renamed.ts 휴지통으로 이동", exact: true }).click()
     await page.getByRole("button", { name: "취소" }).click()
     expect(await readFile(join(workspace, "src", "Renamed.ts"), "utf8")).toContain("changed")
-    await page.getByRole("button", { name: "휴지통으로 이동" }).click()
+    await page.getByRole("button", { name: "Renamed.ts 휴지통으로 이동", exact: true }).click()
     await page.getByRole("dialog").getByRole("button", { name: "휴지통으로 이동", exact: true }).click()
 
     // Then: no permanent delete occurs and the responsive file tree remains visible at 1024px.
-    await expect(tree.getByRole("button", { name: "Renamed.ts" })).toHaveCount(0)
+    await expect(tree.getByRole("button", { name: "Renamed.ts", exact: true })).toHaveCount(0)
     expect(await readFile(join(trash, "Renamed.ts"), "utf8")).toContain("changed")
     await page.setViewportSize({ width: 1024, height: 768 })
     const width = await page.locator(".project-file-tree").evaluate(
@@ -138,8 +141,8 @@ test("rejects overwrite escape and renderer-dirty operations while detecting ext
   // Given: a real selected file with a clean authoritative revision.
   const { app, page, workspace } = await launchWorkspace(testInfo)
   try {
-    const tree = page.getByLabel("프로젝트 파일 트리")
-    await tree.getByRole("button", { name: "main.ts" }).click()
+    const tree = page.getByRole("tree", { name: "프로젝트 파일 트리" })
+    await tree.getByRole("button", { name: "main.ts", exact: true }).click()
 
     // When: invalid main requests, an overwrite rename, and a dirty external change are attempted.
     const boundary = await page.evaluate(async () => {
@@ -196,10 +199,10 @@ test("rejects overwrite escape and renderer-dirty operations while detecting ext
     await mkdir(join(workspace, "unsafe"))
     await writeFile(join(workspace, "unsafe", ".env"), "TOKEN=private")
     await writeFile(join(workspace, "removed.ts"), "remove me")
-    await expect(tree.getByRole("button", { name: "removed.ts" })).toBeVisible()
+    await expect(tree.getByRole("button", { name: "removed.ts", exact: true })).toBeVisible()
     await unlink(join(workspace, "removed.ts"))
-    await expect(tree.getByRole("button", { name: "removed.ts" })).toHaveCount(0)
-    await expect(tree.getByRole("button", { name: "unsafe" })).toBeVisible()
+    await expect(tree.getByRole("button", { name: "removed.ts", exact: true })).toHaveCount(0)
+    await expect(tree.getByRole("button", { name: "unsafe", exact: true })).toBeVisible()
     const adversarial = await page.evaluate(async () => {
       const api = window.studyBuilder
       if (api === undefined) throw new Error("Study Builder bridge unavailable")
@@ -216,10 +219,10 @@ test("rejects overwrite escape and renderer-dirty operations while detecting ext
       ok: false,
       error: { code: "PERMISSION_DENIED" },
     })
-    await tree.getByRole("button", { name: "unsafe" }).click()
-    await page.getByRole("button", { name: "이름 변경" }).click()
-    await page.getByLabel("상대 경로").fill("unsafe-copy")
-    await page.getByRole("dialog").getByRole("button", { name: "이름 변경", exact: true }).click()
+    await tree.getByRole("button", { name: "unsafe", exact: true }).click()
+    await page.getByRole("button", { name: "unsafe 이름 변경", exact: true }).click()
+    await page.getByLabel("새 이름").fill("unsafe-copy")
+    await page.getByLabel("새 이름").press("Enter")
     await expect(page.getByRole("alert").filter({ hasText: "허용되지 않은 작업" })).toBeVisible()
     await page.screenshot({
       path: join(evidenceRoot, "task-9-workspace-adversarial-error.png"),
@@ -241,13 +244,12 @@ test("rejects overwrite escape and renderer-dirty operations while detecting ext
     await expect(page.getByRole("status").filter({ hasText: "외부 변경을 불러왔습니다." }))
       .toBeVisible()
     await replaceEditorText(page, "const dirtyBuffer = true\n")
-    await tree.getByRole("button", { name: "main.ts" }).click()
-    await page.getByRole("button", { name: "이름 변경" }).click()
-    await page.getByLabel("상대 경로").fill("src/dirty.ts")
-    await page.getByRole("dialog").getByRole("button", { name: "이름 변경", exact: true }).click()
+    await page.getByRole("button", { name: "main.ts 이름 변경", exact: true }).click()
+    await page.getByLabel("새 이름").fill("dirty.ts")
+    await page.getByLabel("새 이름").press("Enter")
     await expect(page.getByRole("alert").filter({ hasText: "저장하지 않은 파일" })).toBeVisible()
     await page.getByRole("button", { name: "취소" }).click()
-    await page.getByRole("button", { name: "휴지통으로 이동" }).click()
+    await page.getByRole("button", { name: "main.ts 휴지통으로 이동", exact: true }).click()
     await page.getByRole("dialog").getByRole("button", { name: "휴지통으로 이동", exact: true }).click()
     await expect(page.getByRole("alert").filter({ hasText: "저장하지 않은 파일" })).toBeVisible()
     await page.getByRole("button", { name: "취소" }).click()

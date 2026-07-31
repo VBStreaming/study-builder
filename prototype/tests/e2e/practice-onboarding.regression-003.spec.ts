@@ -13,7 +13,9 @@ test("shows a real workspace onboarding state before practice content", async ({
     await expect(fixture.page.locator(".practice-body")).toHaveCount(0)
     await expect(fixture.page.locator(".practice-welcome")).not.toContainText("Controller에서 요청 받기")
     await expect(fixture.page.locator(".practice-welcome")).not.toContainText(/테스트 결과 ·/u)
-    await expect(fixture.page.getByRole("textbox", { name: "책에서 검색" })).toBeDisabled()
+    await expect(
+      fixture.page.getByRole("textbox", { name: "프로젝트 파일 검색" }),
+    ).toBeDisabled()
 
     await fixture.page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
     await expect(fixture.page.getByText("연결된 폴더 없음")).toHaveCount(0)

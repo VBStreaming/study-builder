@@ -202,8 +202,8 @@ if (process.platform !== "darwin") {
         "ready",
       )
       await page
-        .getByRole("navigation", { name: "프로젝트 파일 트리" })
-        .getByRole("button", { name: "PostController.java" })
+        .getByRole("tree", { name: "프로젝트 파일 트리" })
+        .getByRole("button", { name: "PostController.java", exact: true })
         .click()
       await expect(page.locator(".code-editor .monaco-editor")).toBeVisible()
       await configureProvider(page, fake.baseUrl)

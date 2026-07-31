@@ -138,13 +138,13 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
     ]);
     visibleOrder.push("detected", "preparing", "learning-ready", "file-opened");
     await page
-      .getByRole("navigation", { name: "프로젝트 파일 트리" })
-      .getByRole("button", { name: "PostController.java" })
+      .getByRole("tree", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java", exact: true })
       .click();
     await expect(
       page
         .getByRole("region", { name: "코드 작업공간" })
-        .getByRole("button", { name: "PostController.java" }),
+        .getByRole("button", { name: "PostController.java", exact: true }),
     ).toBeVisible();
     await configureProvider(page, fake.baseUrl);
     const before = await page.evaluate(async () => {
@@ -175,7 +175,7 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
 
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
     const hintHistory = observeState(page, "agent", "hint");
-    await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
+    await page.getByRole("button", { name: /확인하고 질문 보내기/ }).click();
     expect(await hintHistory).toEqual(["summary", "hint"]);
     visibleOrder.push("agent-hint");
     await page.getByRole("button", { name: /수정안 검토/ }).click();
@@ -287,8 +287,8 @@ test("blocks skipped approvals and preserves dirty state", async ({}, testInfo) 
     await openLearning(page);
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
     await page
-      .getByRole("navigation", { name: "프로젝트 파일 트리" })
-      .getByRole("button", { name: "PostController.java" })
+      .getByRole("tree", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java", exact: true })
       .click();
     await configureProvider(page, fake.baseUrl);
     const diskBefore = await diskHash(workspace);
@@ -313,12 +313,12 @@ test("blocks skipped approvals and preserves dirty state", async ({}, testInfo) 
 
     page.once("dialog", (dialog) => dialog.accept());
     await page
-      .getByRole("navigation", { name: "프로젝트 파일 트리" })
-      .getByRole("button", { name: "gradlew" })
+      .getByRole("tree", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "gradlew", exact: true })
       .click();
     await page
-      .getByRole("navigation", { name: "프로젝트 파일 트리" })
-      .getByRole("button", { name: "PostController.java" })
+      .getByRole("tree", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java", exact: true })
       .click();
     await writeFile(join(workspace, ".hold-run"), "");
     await page.getByRole("button", { name: "테스트 실행" }).last().click();
@@ -328,7 +328,7 @@ test("blocks skipped approvals and preserves dirty state", async ({}, testInfo) 
       "running",
     );
     page.once("dialog", (dialog) => dialog.dismiss());
-    await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+    await page.getByRole("button", { name: "실습 폴더 변경" }).click();
     await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-run-state",
       "running",
@@ -340,13 +340,13 @@ test("blocks skipped approvals and preserves dirty state", async ({}, testInfo) 
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
-    await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
+    await page.getByRole("button", { name: /확인하고 질문 보내기/ }).click();
     await expect(page.getByTestId("practice-screen")).toHaveAttribute(
       "data-agent-state",
       "summary",
     );
     page.once("dialog", (dialog) => dialog.dismiss());
-    await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+    await page.getByRole("button", { name: "실습 폴더 변경" }).click();
     await expect(page.getByRole("button", { name: "응답 중지" })).toBeVisible();
     expect(await diskHash(workspace)).toBe(diskBefore);
     await mkdir(evidenceRoot, { recursive: true });

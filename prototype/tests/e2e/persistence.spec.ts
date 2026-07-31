@@ -333,8 +333,8 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     await expect(page.getByTestId("practice-screen")).toBeVisible();
     await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
     await page
-      .getByRole("navigation", { name: "프로젝트 파일 트리" })
-      .getByRole("button", { name: "PostController.java" })
+      .getByRole("tree", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java", exact: true })
       .click();
     await configureAssistant(page, providerUrl);
     await page
@@ -462,8 +462,8 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
       "ready",
     );
     await page
-      .getByRole("navigation", { name: "프로젝트 파일 트리" })
-      .getByRole("button", { name: "PostController.java" })
+      .getByRole("tree", { name: "프로젝트 파일 트리" })
+      .getByRole("button", { name: "PostController.java", exact: true })
       .click();
     await configureAssistant(page, providerUrl);
     await page.getByRole("button", { name: "테스트 실행" }).last().press("Enter");
