@@ -1,9 +1,0 @@
-{
-  "id": "spring-boot-rest",
-  "version": 2,
-  "displayName": "Studymate Spring Boot 전체 과정",
-  "requiredJavaMajor": 21,
-  "entryFile": "src/main/java/com/ducami/studymate/domain/study/controller/StudyController.java",
-  "guideFile": "docs/LEARNING.md",
-  "testCommand": "./gradlew test"
-}
