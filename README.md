@@ -9,7 +9,8 @@ AI는 선택 기능입니다. AI를 사용하지 않아도 위키, 파일 편집
 ## 현재 MVP 기능
 
 - 홈, 위키 문서, 실습 화면을 누적하는 커스텀 Electron 상단 탭 Bar
-- 위키 문서 목록, Markdown 가져오기, block·표·출처 편집, 삭제와 앱 재시작 복원
+- Notion 기반 16개 읽기 전용 Spring Boot 문서의 계층 목차·본문 검색·개인 문서 복사
+- 개인 위키 Markdown 가져오기, block·표·출처 편집, 삭제와 앱 재시작 복원
 - 학습 위치, 열린 화면, 패널 크기, 최근 실행 결과와 마지막 Workspace의 로컬 저장·복원
 - 사용자가 선택한 Workspace의 파일 트리, 생성, 읽기, 수정, revision 충돌 감지, 이름 변경과 휴지통 이동
 - 빈 폴더에 Spring Boot REST API 실습 템플릿을 안전하게 생성
@@ -82,7 +83,7 @@ Python은 Gradle ZIP 압축 해제의 보조 수단이며 `unzip`이 있으면 �
 
 ### PTY Terminal
 
-현재 실행 가능한 명령은 `./gradlew test`입니다. UI의 표시 문자열, executable과 인자 배열이 allowlist와 일치할 때만 Main이 60초 유효한 일회용 승인 토큰을 발급합니다. 실행 직전 Workspace와 `gradlew`를 다시 검사하며, 취소와 앱 종료 시 자식 프로세스까지 정리합니다.
+현재 18개 실습별로 등록된 Gradle 검증 명령만 실행할 수 있습니다. UI의 표시 문자열, executable과 인자 배열이 allowlist와 일치할 때만 Main이 60초 유효한 일회용 승인 토큰을 발급합니다. 실행 직전 Workspace와 `gradlew`를 다시 검사하며, 취소와 앱 종료 시 자식 프로세스까지 정리합니다.
 
 ### Provider Adapter
 
@@ -140,7 +141,7 @@ npm run dev
 
 ## 위키 문서 만들기와 가져오기
 
-위키 화면에서 새 문서를 만들거나 UTF-8 Markdown 파일을 가져올 수 있습니다. 가져오기는 사용자가 직접 선택한 2 MiB 이하 `.md` 파일 하나만 읽으며 원본 파일은 수정하지 않습니다.
+기본 강의 문서는 읽기 전용이며 **내 문서로 복사**한 뒤 편집할 수 있습니다. 위키 화면에서 새 문서를 만들거나 UTF-8 Markdown 파일을 가져올 수도 있습니다. 가져오기는 사용자가 직접 선택한 1 MiB 이하 `.md` 파일 하나만 읽으며 원본 파일은 수정하지 않습니다.
 
 - 제목, 문단, 코드, 표, 출처 block을 추가하고 순서를 바꿀 수 있습니다.
 - 표는 셀을 직접 편집하고 행과 열을 추가할 수 있습니다.
@@ -165,6 +166,7 @@ npm run dev
 ```bash
 cd prototype
 npm run build:templates
+npm run build:course
 npm run typecheck
 npm run test
 npm run test:sites
@@ -174,6 +176,7 @@ npm run build:desktop
 ```
 
 - `build:templates`: Spring Boot source tree에서 결정적인 template ZIP 생성
+- `build:course`: 원문·문서 구조·18개 실습 manifest에서 앱 콘텐츠와 명령 allowlist 생성
 - `typecheck`: Renderer TypeScript 검사
 - `test`: Unit·Integration Vitest
 - `test:sites`: Sites worker 계약 검사

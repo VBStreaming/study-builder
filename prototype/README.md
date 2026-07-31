@@ -19,6 +19,7 @@ Windows와 Linux package는 인증하지 않으며 macOS 산출물은 서명되�
 
 ```bash
 npm ci
+npm run build:course
 npm run build:templates
 npm run dev:desktop
 ```
@@ -35,6 +36,7 @@ npm run dev
 
 ```bash
 npm run build:templates
+npm run build:course
 npm run typecheck
 npm run test
 npm run test:sites
@@ -60,7 +62,7 @@ npm run test:packaged
 
 학습 화면에서 빈 폴더를 선택한 뒤 환경 점검을 실행합니다. Java Runtime과 `javac` 21 이상이 확인되면 Spring Boot 템플릿을 생성할 수 있습니다. 생성기는 기존 파일을 덮어쓰지 않으며 template ZIP의 경로, 압축 방식, CRC32와 크기 제한을 검증합니다.
 
-현재 승인 명령은 `./gradlew test`입니다. 첫 실행에는 Gradle 8.14.4와 Spring dependency 다운로드를 위한 네트워크가 필요합니다. Gradle 배포 ZIP은 공식 SHA-256으로 검증됩니다.
+강의는 16개 읽기 전용 문서와 18개 기능 단위 실습으로 구성됩니다. 각 실습에 등록된 정확한 Gradle 명령만 승인되며, 성공한 실행 또는 관찰 노트가 있어야 완료됩니다. 첫 실행에는 Gradle 8.14.4와 Spring dependency 다운로드를 위한 네트워크가 필요합니다. Gradle 배포 ZIP은 공식 SHA-256으로 검증됩니다.
 
 ## Provider
 

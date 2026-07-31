@@ -1,39 +1,120 @@
 # Study Builder 강의 자료 제작 방법
 
-강의 자료는 **실습 목차**, **시작 템플릿**, **위키 Markdown** 세 묶음으로 준비합니다. 세 묶음의 Chapter 번호와 파일 경로를 같게 유지하면 앱에서 자연스럽게 연결됩니다.
+Spring Boot 강의는 원문, 문서 구조, 실습, 시작 템플릿을 분리해 관리합니다. 앱이 사용하는 파일을 직접 수정하지 말고 아래 원본을 고친 뒤 생성 명령을 실행합니다.
 
-## 1. 실습 목차 만들기
+## 1. 강의 위키 작성
 
-파일: `src/practice/practiceData.js`
+원문 폴더:
 
-`practiceSteps`에 Chapter 순서대로 객체를 추가하거나 수정합니다.
+```text
+resources/course-sources/spring-course/notion/
+```
 
-```js
+현재 16개 문서는 2026-07-31에 가져온 Notion의 일회성 스냅샷입니다. 앱 실행 중 Notion을 다시 읽지 않으므로 배포 뒤에도 같은 내용을 안정적으로 보여 줍니다.
+
+원문은 UTF-8 Markdown으로 작성합니다.
+
+````md
+## 학습 목표
+
+사용자가 이 페이지에서 이해할 내용을 자연스러운 문장으로 설명합니다.
+
+## 핵심 개념
+
+- 개념과 이유를 먼저 설명합니다.
+- 단순한 명령 목록보다 요청이 흐르는 순서를 보여 줍니다.
+
+```java
+// 실행 가능한 예제
+```
+````
+
+지원 형식은 `##`~`####` 제목, 문단, 목록, 인용문, 코드 블록, 링크입니다. Notion에서 가져온 표는 `<table><tr><td>...</td></tr></table>` 형식을 유지합니다.
+
+문서의 제목과 부모·자식 관계는 다음 파일에서 관리합니다.
+
+```text
+resources/course-sources/spring-course/course-manifest.json
+```
+
+문서를 추가할 때는 다음 값을 지정합니다.
+
+- `id`: 앱 내부에서 변하지 않는 고유 ID
+- `parentId`: 상위 문서 ID, 최상위 문서는 `null`
+- `order`: 전체 읽기 순서
+- `sourceFile`: 원문 폴더 기준 경로
+- `title`, `chapterLabel`, `objective`, `readingMinutes`
+- `practiceUnitIds`: 이 문서에 연결된 실습 ID
+
+원문을 수정한 뒤 생성합니다.
+
+```bash
+npm run build:course
+```
+
+이 명령은 Renderer용 콘텐츠, Electron seed, 검색 텍스트, 실습 명령 allowlist와 `content-map.json`을 함께 만듭니다. 다음 생성 파일은 직접 편집하지 않습니다.
+
+```text
+src/course/
+electron/storage/spring-course-seed.ts
+electron/terminal/course-approved-commands.ts
+electron/storage/course-practice.ts
+public/course-assets/
+```
+
+기본 강의 문서는 읽기 전용입니다. 사용자는 앱의 **내 문서로 복사**를 눌러 개인 문서로 만든 뒤 편집합니다. 이전 버전 기본 문서를 수정한 사용자 데이터는 마이그레이션할 때 `(이전 편집본)` 개인 문서로 보존됩니다.
+
+## 2. 실습 단계 만들기
+
+파일:
+
+```text
+resources/course-sources/spring-course/practice-manifest.json
+```
+
+실습은 Chapter 수가 아니라 사용자가 한 번에 확인할 수 있는 기능 단위로 나눕니다.
+
+```json
 {
-  id: 2,
-  pageId: "spring-chapter-01",
-  chapter: "Chapter 01",
-  title: "Study 조회 API",
-  heading: "Study 조회 흐름을 구현하세요",
-  objective: "이 단계에서 사용자가 얻을 결과",
-  concepts: ["먼저 이해할 개념 1", "개념 2", "개념 3"],
-  task: ["직접 구현할 작업 1", "확인할 요청 2", "통과할 테스트 3"],
-  check: ["사용자가 답해 볼 질문 1", "질문 2"],
-  file: "src/main/java/com/example/study/StudyController.java",
+  "id": 19,
+  "unitId": "spring-practice-19",
+  "pageId": "spring-chapter-06",
+  "sectionHeading": "소유자 권한 검사",
+  "chapter": "Chapter 06",
+  "title": "소유자 인가 확인",
+  "heading": "다른 사용자의 수정을 거부하세요",
+  "objective": "인증과 리소스 인가를 구분합니다.",
+  "concepts": ["Authentication", "ownerId", "403"],
+  "task": ["검사 위치를 찾습니다.", "실패 테스트를 작성합니다."],
+  "check": ["401과 403을 설명할 수 있습니다."],
+  "file": "src/main/java/com/ducami/studymate/domain/study/service/StudyService.java",
+  "verification": {
+    "kind": "command",
+    "commandId": "practice-19-test",
+    "display": "./gradlew test --tests '*StudyAuthorizationTest'",
+    "executable": "./gradlew",
+    "args": ["test", "--tests", "*StudyAuthorizationTest"]
+  }
 }
 ```
 
-- `id`는 1부터 빈 번호 없이 사용합니다.
-- `pageId`는 연결할 위키 문서 ID와 같게 둡니다.
+- `pageId`는 `course-manifest.json`의 실제 문서 ID여야 합니다.
+- `sectionHeading`은 해당 원문의 실제 제목과 일치해야 합니다.
 - `file`은 Workspace 기준 상대 경로만 사용합니다.
-- 긴 설명은 위키에 쓰고, 실습 화면에는 사용자가 지금 할 행동과 완료 조건을 씁니다.
-- 파일이 템플릿에 없으면 관련 파일 버튼이 부모 폴더와 빈 파일을 함께 생성합니다. 자리표시용 `.gitkeep`은 탐색기에 노출되므로 넣지 않습니다.
+- `display`, `executable`, `args`는 정확히 일치하는 명령만 승인됩니다.
+- `command` 실습은 명령이 성공해야 완료됩니다.
+- `observation` 실습은 체크리스트를 확인하고 명령을 실행한 뒤 노트를 저장해야 완료됩니다.
+- 화면 이동이나 단계 클릭만으로는 완료되지 않습니다.
 
-## 2. Spring Boot 시작 템플릿 만들기
+## 3. Spring Boot 시작 템플릿 만들기
 
-폴더: `resources/template-sources/spring-boot-rest/`
+원본 폴더:
 
-이 폴더 전체가 사용자가 선택한 빈 Workspace에 복사됩니다. 완성 코드를 넣지 말고 해당 강의를 시작할 수 있는 Spring Initializr 수준의 파일만 둡니다.
+```text
+resources/template-sources/spring-boot-rest/
+```
+
+이 폴더는 사용자가 선택한 빈 Workspace에 복사됩니다. 완성된 강의 답안이 아니라 Spring Initializr에서 받은 시작 프로젝트 수준을 유지합니다.
 
 필수 파일:
 
@@ -44,96 +125,58 @@ settings.gradle
 gradlew
 gradlew.bat
 gradle/wrapper/*
-src/main/java/.../Application.java
+src/main/java/.../StudymateApplication.java
 src/main/resources/application.yaml
-src/test/java/.../ApplicationTests.java
+src/test/java/.../StudymateApplicationTests.java
 docs/LEARNING.md
 ```
 
-`.study-builder-template.json`의 `entryFile`, `guideFile`, `testCommand`는 실제 파일과 일치해야 합니다. 내용을 바꾼 뒤 ZIP을 다시 만듭니다.
+템플릿을 바꾼 뒤 ZIP을 다시 만듭니다.
 
 ```bash
-cd prototype
 npm run build:templates
 ```
 
-완성 예제가 필요하면 `resources/reference-sources/studymate-complete/`를 참고합니다. 이 참고 폴더는 사용자 Workspace에 복사되지 않습니다.
+생성된 `resources/templates/spring-boot-rest.zip`은 직접 수정하지 않습니다. 완성 예시는 `resources/reference-sources/studymate-complete/`에만 두며 사용자 Workspace에는 복사하지 않습니다.
 
-## 3. 위키 자료 만들기
+## 4. 개인 위키 Markdown 만들기
 
-가장 간단한 방법은 Chapter별 UTF-8 Markdown 파일을 만드는 것입니다.
+강의 배포와 무관한 개인 자료는 앱에서 **Markdown 가져오기**로 추가할 수 있습니다.
 
 ````md
-# Chapter 01. Study 조회 API
+# 나의 Spring 메모
 
-## 학습 목표
+## 확인할 내용
 
-이 챕터를 마치면 할 수 있는 일을 씁니다.
-
-## 핵심 개념
-
-- Controller의 책임
-- Service의 책임
-- Repository의 책임
-
-## 직접 구현하기
+직접 정리한 설명입니다.
 
 ```java
-// 실행 가능한 예제 코드
+class Example {}
 ```
 
-## 직접 확인하기
-
-1. 호출할 API
-2. 예상 응답
-3. 실패 조건
-
-## 학습 확인
-
-- 스스로 답할 질문
-- 통과해야 하는 테스트
-
-## 다음 챕터
-
-다음 단계에서 이어질 내용을 한 문장으로 씁니다.
+[Spring Boot 공식 문서](https://spring.io/projects/spring-boot)
 ````
 
-앱의 위키 화면에서 **Markdown 가져오기**를 눌러 파일을 넣습니다. Markdown 가져오기는 새 문서를 만들므로 이미 저장된 사용자 데이터나 원본 파일을 덮어쓰지 않습니다.
+가져오기는 새 개인 문서를 만들며 기본 강의나 원본 파일을 덮어쓰지 않습니다. 파일은 UTF-8, `.md`, 1MB 이하만 허용됩니다.
 
-새 설치의 기본 위키로 배포하려면 `electron/storage/seed-data.ts`에도 같은 내용을 block 형태로 반영합니다. 이미 앱을 사용 중인 사람에게는 seed 변경이 적용되지 않으므로 Markdown 가져오기를 사용합니다.
-
-## 4. 확인 순서
+## 5. 검증
 
 ```bash
-cd prototype
+npm run build:course
 npm run build:templates
 npm run typecheck
 npm run test
-npm run test:e2e
 npm run build:desktop
+npm run test:e2e
 ```
 
-수동으로는 빈 폴더에 템플릿을 만든 뒤 다음을 확인합니다.
+수동으로 다음을 확인합니다.
 
-1. 첫 화면에는 Application과 Gradle 파일만 있고 완성 도메인 코드는 없어야 합니다.
-2. Chapter를 클릭해도 완료 체크와 진행률이 바뀌지 않아야 합니다.
-3. 관련 파일 만들기, 저장, 앱 재시작 후 Workspace 복원이 작동해야 합니다.
-4. 해당 단계에서 테스트가 성공했을 때만 완료 체크와 진행률이 바뀌어야 합니다.
-5. ‘전체 설명 보기’가 현재 Chapter의 위키 문서를 열어야 합니다.
+1. 16개 문서가 부모·자식 목차로 표시되고 본문 검색이 동작합니다.
+2. 기본 강의는 읽기 전용이며 복사한 개인 문서만 편집됩니다.
+3. 실습 CTA는 연결된 본문 절에만 나타납니다.
+4. 18개 실습은 실행 또는 관찰 증거가 있어야 완료됩니다.
+5. 빈 폴더에 시작 템플릿을 만든 뒤 파일 저장, 터미널 실행, Workspace 재시작 복원이 동작합니다.
+6. 이미지·내부 문서 링크·외부 HTTPS 링크가 깨지지 않습니다.
 
-## 5. 전달할 파일 묶음
-
-직접 만든 자료를 앱에 넣어 달라고 전달할 때 아래 구조로 압축하면 됩니다.
-
-```text
-spring-course/
-├─ practiceData.js
-├─ template/
-│  └─ Spring Initializr 프로젝트 전체
-└─ wiki/
-   ├─ chapter-00.md
-   ├─ chapter-01.md
-   └─ ...
-```
-
-API Key, `.env`, 실제 DB 파일, 개인 인증서, `build/`, `.gradle/`과 `data/`는 넣지 않습니다.
+자료 묶음에는 API Key, `.env`, 실제 DB, 인증서, `build/`, `.gradle/`, userData를 포함하지 않습니다.
