@@ -19,5 +19,7 @@ Thumbs.db
 .omo/evidence/
 .omo/boulder.json
 .omo/start-work/
+/prototype/.omo/
 
 /untitled.md
+.gstack/
