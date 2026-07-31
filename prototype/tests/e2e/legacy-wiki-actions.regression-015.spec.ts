@@ -22,6 +22,9 @@ test("does not report unsupported economics wiki actions as completed", async ({
     await expect(fixture.page.getByRole("button", { name: "본문에 추가" })).toBeVisible()
     await expect(fixture.page.getByRole("button", { name: "내 노트로 저장" })).toHaveCount(0)
     await expect(fixture.page.getByRole("button", { name: "문제로 만들기" })).toHaveCount(0)
+
+    await fixture.page.setViewportSize({ width: 1024, height: 768 })
+    await expect.poll(() => fixture.page.evaluate(() => document.body.scrollWidth)).toBe(1024)
   } finally {
     await fixture.close()
   }
