@@ -352,6 +352,7 @@ test("keeps Node and test injections outside the renderer and denies popups", as
         "assistant",
         "environment",
         "file",
+        "navigation",
         "provider",
         "terminal",
         "wiki",

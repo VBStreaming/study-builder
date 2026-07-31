@@ -1,0 +1,165 @@
+{
+  "version": 2,
+  "documents": [
+    {
+      "documentId": "spring-course-overview",
+      "sourcePageId": "3aa6e559a65080b8ace0f98e381cd264",
+      "sourceFile": "notion/course-overview.md",
+      "sourceCharacters": 2223,
+      "sourceLines": 47,
+      "generatedBlocks": 18,
+      "codeBlocks": 0,
+      "tables": 0
+    },
+    {
+      "documentId": "spring-chapter-00",
+      "sourcePageId": "f086e559a650837ea6d7015fb450964b",
+      "sourceFile": "notion/chapter-00.md",
+      "sourceCharacters": 3493,
+      "sourceLines": 53,
+      "generatedBlocks": 12,
+      "codeBlocks": 1,
+      "tables": 1
+    },
+    {
+      "documentId": "spring-chapter-00-framework",
+      "sourcePageId": "a646e559a650823a9b4401875d622332",
+      "sourceFile": "notion/chapter-00-spring-framework.md",
+      "sourceCharacters": 6284,
+      "sourceLines": 192,
+      "generatedBlocks": 47,
+      "codeBlocks": 8,
+      "tables": 3
+    },
+    {
+      "documentId": "spring-chapter-00-java",
+      "sourcePageId": "9496e559a65083d9a1ce01162e146617",
+      "sourceFile": "notion/chapter-00-java-lombok.md",
+      "sourceCharacters": 13512,
+      "sourceLines": 585,
+      "generatedBlocks": 164,
+      "codeBlocks": 59,
+      "tables": 4
+    },
+    {
+      "documentId": "spring-chapter-00-gradle",
+      "sourcePageId": "3a56e559a65081658303f1c398aefc40",
+      "sourceFile": "notion/chapter-00-gradle.md",
+      "sourceCharacters": 7283,
+      "sourceLines": 302,
+      "generatedBlocks": 87,
+      "codeBlocks": 23,
+      "tables": 5
+    },
+    {
+      "documentId": "spring-chapter-00-http",
+      "sourcePageId": "9ad6e559a6508220a64f01e86db5b1a7",
+      "sourceFile": "notion/chapter-00-http-api-json.md",
+      "sourceCharacters": 4742,
+      "sourceLines": 228,
+      "generatedBlocks": 48,
+      "codeBlocks": 10,
+      "tables": 5
+    },
+    {
+      "documentId": "spring-chapter-00-jpa",
+      "sourcePageId": "3a26e559a650814b952af54630ddb03a",
+      "sourceFile": "notion/chapter-00-jpa.md",
+      "sourceCharacters": 13311,
+      "sourceLines": 534,
+      "generatedBlocks": 147,
+      "codeBlocks": 45,
+      "tables": 6
+    },
+    {
+      "documentId": "spring-chapter-01",
+      "sourcePageId": "f4b6e559a650828c8990810c3241cb1b",
+      "sourceFile": "notion/chapter-01.md",
+      "sourceCharacters": 11831,
+      "sourceLines": 321,
+      "generatedBlocks": 68,
+      "codeBlocks": 13,
+      "tables": 3
+    },
+    {
+      "documentId": "spring-chapter-02",
+      "sourcePageId": "3a26e559a65081929b36e14020bfd09d",
+      "sourceFile": "notion/chapter-02.md",
+      "sourceCharacters": 13384,
+      "sourceLines": 478,
+      "generatedBlocks": 128,
+      "codeBlocks": 25,
+      "tables": 4
+    },
+    {
+      "documentId": "spring-chapter-03",
+      "sourcePageId": "3a26e559a650819bab6bf0b61c5dbe46",
+      "sourceFile": "notion/chapter-03.md",
+      "sourceCharacters": 15567,
+      "sourceLines": 598,
+      "generatedBlocks": 145,
+      "codeBlocks": 35,
+      "tables": 5
+    },
+    {
+      "documentId": "spring-chapter-03-relations",
+      "sourcePageId": "3a26e559a6508110aa08db06cbff0987",
+      "sourceFile": "notion/chapter-03-jpa-relations.md",
+      "sourceCharacters": 6837,
+      "sourceLines": 239,
+      "generatedBlocks": 70,
+      "codeBlocks": 13,
+      "tables": 4
+    },
+    {
+      "documentId": "spring-chapter-04",
+      "sourcePageId": "3a26e559a650816da3c9cd1aef6dea6f",
+      "sourceFile": "notion/chapter-04.md",
+      "sourceCharacters": 15647,
+      "sourceLines": 611,
+      "generatedBlocks": 127,
+      "codeBlocks": 32,
+      "tables": 4
+    },
+    {
+      "documentId": "spring-chapter-04-types",
+      "sourcePageId": "3a26e559a650816fbcb3f1223b0872f2",
+      "sourceFile": "notion/chapter-04-java-types.md",
+      "sourceCharacters": 6911,
+      "sourceLines": 242,
+      "generatedBlocks": 76,
+      "codeBlocks": 23,
+      "tables": 2
+    },
+    {
+      "documentId": "spring-chapter-05",
+      "sourcePageId": "3a26e559a65081b892aed658e3e11a0f",
+      "sourceFile": "notion/chapter-05.md",
+      "sourceCharacters": 15306,
+      "sourceLines": 594,
+      "generatedBlocks": 107,
+      "codeBlocks": 20,
+      "tables": 7
+    },
+    {
+      "documentId": "spring-chapter-06",
+      "sourcePageId": "3a26e559a65081a4abbac54aed375732",
+      "sourceFile": "notion/chapter-06.md",
+      "sourceCharacters": 24183,
+      "sourceLines": 852,
+      "generatedBlocks": 182,
+      "codeBlocks": 37,
+      "tables": 4
+    },
+    {
+      "documentId": "spring-chapter-06-auth",
+      "sourcePageId": "3a26e559a650816cba70c6fbc57e5300",
+      "sourceFile": "notion/chapter-06-auth-jwt.md",
+      "sourceCharacters": 9933,
+      "sourceLines": 314,
+      "generatedBlocks": 101,
+      "codeBlocks": 18,
+      "tables": 3
+    }
+  ]
+}

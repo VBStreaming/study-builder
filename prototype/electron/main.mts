@@ -4,6 +4,7 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  shell,
   type OnHeadersReceivedListenerDetails,
 } from "electron"
 import { registerIpcHandlers } from "./ipc/register-handlers.js"
@@ -171,6 +172,11 @@ function createMainWindow(): BrowserWindow {
     terminalHandlers,
     createAssistantHandlers(assistantService),
     environmentHandlers,
+    async (input) => {
+      const { url } = input as { readonly url: string }
+      await shell.openExternal(url, { activate: true })
+      return { ok: true, value: { opened: true } }
+    },
   )
   const removeHandlers = registerIpcHandlers({
     ipcMain,
@@ -204,10 +210,15 @@ function createMainWindow(): BrowserWindow {
     target,
   )
   let active = true
+  let handlersActive = true
+  const removeIpcHandlers = (): void => {
+    if (!handlersActive) return
+    handlersActive = false
+    removeHandlers()
+  }
   const dispose = async (): Promise<boolean> => {
     if (active) {
       active = false
-      removeHandlers()
       removeGuards()
       vault.clearSession()
       assistantService.dispose()
@@ -229,6 +240,7 @@ function createMainWindow(): BrowserWindow {
   window.once("ready-to-show", () => window.show())
   window.once("closed", () => {
     if (mainWindow === window) mainWindow = null
+    removeIpcHandlers()
     void dispose().then((cleaned) => {
       if (cleaned) removeShutdownGuard()
       else reportTerminalCleanupFailure()

@@ -19,17 +19,17 @@ test("keeps compact chapter navigation readable and progress truthful", async ({
       .getByRole("tab", { name: "가이드" })
       .click()
     const firstStep = fixture.page.getByRole("button", {
-      name: "01. 환경과 프로젝트 · 현재",
+      name: "01번 실습 단계 · 현재",
     })
     await expect(firstStep).toBeVisible()
     await expect(firstStep.locator(".step-copy")).toBeHidden()
     await firstStep.hover()
-    await expect(firstStep).toHaveCSS("min-height", "44px")
+    await expect(firstStep).toHaveCSS("min-height", "36px")
     await fixture.page.screenshot({
       path: testInfo.outputPath("compact-guide-navigation.png"),
     })
 
-    await fixture.page.getByRole("button", { name: "07. JWT와 Security · 대기" }).click()
+    await fixture.page.getByRole("button", { name: "16번 실습 단계 · 대기" }).click()
     await expect(fixture.page.locator(".practice-step-list button.complete")).toHaveCount(0)
     await expect(fixture.page.getByText("이번 챕터 목차")).toBeVisible()
     await expect(fixture.page.locator(".guide-outline li")).toHaveCount(4)

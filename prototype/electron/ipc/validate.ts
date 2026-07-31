@@ -227,6 +227,29 @@ function providerUrl(value: unknown): Result<string> {
   }
 }
 
+export function validateExternalOpen(
+  value: unknown,
+): Result<{ readonly url: string }> {
+  const record = exactRecord(value, ["url"])
+  if (!record.ok) return record
+  const bounded = boundedString(record.value["url"], 1, 2_048)
+  if (!bounded.ok) return bounded
+  try {
+    const parsed = new URL(bounded.value)
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username !== "" ||
+      parsed.password !== ""
+    ) {
+      return failure("INVALID_INPUT")
+    }
+    return success({ url: parsed.toString() })
+  } catch (error) {
+    if (error instanceof TypeError) return failure("INVALID_INPUT")
+    throw error
+  }
+}
+
 export function validateAppStateUpdate(
   value: unknown,
 ): Result<{
@@ -787,6 +810,7 @@ export function validateAssistantCancel(
 }
 
 export const INPUT_VALIDATORS = {
+  "navigation.openExternal": validateExternalOpen,
   "appState.update": validateAppStateUpdate,
   "wiki.list": validateWikiList,
   "wiki.get": validateWikiGet,

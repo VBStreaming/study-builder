@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { launchElectron } from "./helpers/electron-app.js"
 
-test("starts with the real seven-chapter Studymate curriculum and no fake history", async ({}, testInfo) => {
+test("starts with the complete hierarchical Studymate curriculum and no fake history", async ({}, testInfo) => {
   const fixture = await launchElectron(testInfo)
 
   try {
@@ -19,12 +19,27 @@ test("starts with the real seven-chapter Studymate curriculum and no fake histor
     ).toHaveAttribute("aria-valuenow", "0")
 
     await fixture.page.locator(".library-main").click()
-    await expect(fixture.page.locator(".spring-document-list button")).toHaveCount(7)
-    await fixture.page.getByRole("button", { name: "Chapter 06. JWT와 Spring Security" }).click()
+    await expect(fixture.page.locator(".spring-course-tree-row > button:last-child")).toHaveCount(8)
+    await fixture.page.getByRole("button", {
+      name: "Chapter 06. JWT와 Spring Security",
+      exact: true,
+    }).click()
     await expect(
       fixture.page.getByRole("heading", { name: "Chapter 06. JWT와 Spring Security" }),
     ).toBeVisible()
-    await expect(fixture.page.getByRole("button", { name: "출처 1개" })).toBeEnabled()
+    await expect(fixture.page.getByRole("heading", { name: "인증과 인가" })).toBeVisible()
+    await fixture.page.getByRole("button", {
+      name: "Chapter 06. JWT와 Spring Security 펼치기",
+      exact: true,
+    }).click()
+    await expect(
+      fixture.page
+        .getByLabel("학습서 목차")
+        .getByRole("button", { name: "인증·인가·Filter·JWT", exact: true }),
+    ).toBeVisible()
+    await fixture.page.screenshot({
+      path: testInfo.outputPath("complete-course-reader.png"),
+    })
   } finally {
     await fixture.close()
   }

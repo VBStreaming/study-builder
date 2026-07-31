@@ -35,11 +35,13 @@ describe("browser app service fallback", () => {
     // Then
     expect(created.revision).toBe(initial.revision + 1);
     expect(updated.document.title).toBe("브라우저 수정 문서");
-    expect(listed).toContainEqual({
+    expect(listed).toContainEqual(expect.objectContaining({
       id: created.document.id,
       bookId: "spring",
       title: "브라우저 수정 문서",
-    });
+      kind: "user",
+      readOnly: false,
+    }));
     await expect(appService.getDocument(created.document.id)).rejects.toMatchObject({
       code: "NOT_FOUND",
     });
@@ -59,7 +61,7 @@ describe("browser app service fallback", () => {
     const approved = await appService.savePracticeNote(
       "spring-chapter-00",
       current.revision,
-      "spring-chapter-00-content",
+      current.document.blocks[0].id,
       "경로를 고친 뒤 테스트가 통과했다.",
       "BUILD SUCCESSFUL",
     );
@@ -71,7 +73,7 @@ describe("browser app service fallback", () => {
       appService.savePracticeNote(
         "spring-chapter-00",
         current.revision,
-        "spring-chapter-00-content",
+        current.document.blocks[0].id,
         "경로를 고친 뒤 테스트가 통과했다.",
         "BUILD SUCCESSFUL",
       ),

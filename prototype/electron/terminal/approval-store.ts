@@ -1,26 +1,9 @@
 import { randomBytes } from "node:crypto"
 import { lstat } from "node:fs/promises"
 import { join } from "node:path"
+import { COURSE_APPROVED_COMMANDS } from "./course-approved-commands.js"
 
-export const APPROVED_COMMANDS = [
-  ["chapter-00-test", "*StudymateApplicationTests"],
-  ["chapter-01-test", "*StudyQueryControllerTest"],
-  ["chapter-02-test", "*StudyCrudControllerTest"],
-  ["chapter-03-test", "*TodoControllerTest"],
-  ["chapter-04-test", "*GlobalExceptionHandlerTest"],
-  ["chapter-05-test", "*AuthControllerTest"],
-  ["chapter-06-test", "*SecurityFlowTest"],
-].map(([commandId, testName]) => ({
-  commandId,
-  display: `./gradlew test --tests '${testName}'`,
-  executable: "./gradlew",
-  args: ["test", "--tests", testName],
-})) as readonly {
-  readonly commandId: string
-  readonly display: string
-  readonly executable: "./gradlew"
-  readonly args: readonly [string, string, string]
-}[]
+export const APPROVED_COMMANDS = COURSE_APPROVED_COMMANDS
 
 export const APPROVED_COMMAND = APPROVED_COMMANDS[0]!
 export type ApprovedCommand = (typeof APPROVED_COMMANDS)[number]

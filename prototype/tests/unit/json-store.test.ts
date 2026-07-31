@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 describe("JsonStore", () => {
-  it("seeds schema v1 with the seven-page Studymate course on first load", async () => {
+  it("seeds schema v1 with the complete hierarchical Studymate course on first load", async () => {
     // Given
     const root = await temporaryRoot();
     const store = new JsonStore({ userDataRoot: root, clock });
@@ -39,10 +39,12 @@ describe("JsonStore", () => {
     // Then
     expect(data.schemaVersion).toBe(1);
     expect(data.books.map((book) => book.id)).toEqual(["spring"]);
-    expect(data.wikiDocuments).toHaveLength(7);
+    expect(data.wikiDocuments).toHaveLength(16);
     expect(data.wikiDocuments.every((document) => document.bookId === "spring")).toBe(true);
-    expect(data.wikiDocuments[0]?.blocks.length).toBeGreaterThan(50);
-    expect(data.wikiDocuments[6]?.blocks.length).toBeGreaterThan(100);
+    expect(data.wikiDocuments.reduce((sum, document) => sum + document.blocks.length, 0))
+      .toBe(1_527);
+    expect(data.wikiDocuments.flatMap((document) => document.blocks)
+      .filter((block) => block.kind === "code")).toHaveLength(362);
     expect(data.navigation.currentPageId).toBe("spring-chapter-00");
     expect(store.dataPath.startsWith(root)).toBe(true);
   });

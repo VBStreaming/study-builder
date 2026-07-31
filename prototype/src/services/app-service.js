@@ -1,3 +1,5 @@
+import { springCourseContent } from "../course/spring-course-content.js";
+
 export class AppServiceError extends Error {
   constructor(error) {
     super(error.message);
@@ -7,29 +9,7 @@ export class AppServiceError extends Error {
   }
 }
 
-const coursePages = [
-  ["spring-chapter-00", "Chapter 00. Spring Boot 시작과 프로젝트 생성", "Spring Boot 프로젝트와 패키지 구조를 만들고 실행합니다."],
-  ["spring-chapter-01", "Chapter 01. Study 조회 API", "Study 목록·상세 조회 요청의 Controller → Service → Repository 흐름을 확인합니다."],
-  ["spring-chapter-02", "Chapter 02. Study CRUD와 Validation", "Study 생성·수정·삭제와 Bean Validation을 구현합니다."],
-  ["spring-chapter-03", "Chapter 03. Study와 Todo 관계", "JPA 연관관계로 Study별 Todo를 구현합니다."],
-  ["spring-chapter-04", "Chapter 04. 공통 응답과 예외 처리", "ApiResponse와 전역 예외 처리를 적용합니다."],
-  ["spring-chapter-05", "Chapter 05. 회원가입과 로그인", "BCrypt 기반 회원가입과 로그인 검증을 구현합니다."],
-  ["spring-chapter-06", "Chapter 06. JWT와 Spring Security", "JWT 인증과 Spring Security 인가 흐름을 구현합니다."],
-].map(([id, title, content]) => ({
-  id,
-  bookId: "spring",
-  title,
-  blocks: [
-    { id: `${id}-objective`, type: "heading", content: "학습 목표" },
-    { id: `${id}-content`, type: "paragraph", content },
-    {
-      id: `${id}-source`,
-      type: "source",
-      content:
-        "DUCAMI Spring Boot 강의 원문\nhttps://app.notion.com/p/SpringBoot-3aa6e559a65080b8ace0f98e381cd264",
-    },
-  ],
-}));
+const coursePages = springCourseContent;
 
 const memory = {
   revision: 0,
@@ -55,7 +35,7 @@ const memory = {
           title: "SpringBoot를 이용한 백엔드 서비스 만들기",
           goal: "Studymate의 Study·Todo·인증 API를 직접 구현하기",
           currentPageId: "spring-chapter-00",
-          currentPageTitle: "Chapter 00. Spring Boot 시작과 프로젝트 생성",
+          currentPageTitle: "Chapter 00. Spring Boot 프로젝트 생성",
           progress: 0,
           kind: "practice",
         },
@@ -85,6 +65,12 @@ function memoryApi() {
     expectedRevision === memory.revision;
 
   return {
+    navigation: {
+      openExternal: ({ url }) => {
+        window.open(url, "_blank", "noopener,noreferrer");
+        return success({ opened: true });
+      },
+    },
     appState: {
       get: () =>
         success({ revision: memory.revision, state: copy(memory.state) }),
@@ -106,7 +92,13 @@ function memoryApi() {
         success(
           memory.documents
             .filter((document) => document.bookId === bookId)
-            .map(({ id, title }) => ({ id, bookId, title })),
+            .map(({ blocks: _blocks, ...document }) => ({
+              ...document,
+              bookId,
+              searchText:
+                document.searchText ??
+                `${document.title}\n${_blocks.map((block) => block.content).join("\n")}`.toLowerCase(),
+            })),
         ),
       get: ({ documentId }) => {
         const document = find(documentId);
@@ -120,6 +112,14 @@ function memoryApi() {
           bookId,
           title,
           blocks: copy(blocks),
+          kind: "user",
+          readOnly: false,
+          parentId: null,
+          order: Number.MAX_SAFE_INTEGER,
+          chapterLabel: null,
+          objective: null,
+          readingMinutes: null,
+          practiceUnitIds: [],
         };
         memory.documents.push(document);
         memory.revision += 1;
@@ -130,6 +130,9 @@ function memoryApi() {
           (document) => document.id === documentId,
         );
         if (index < 0) return failure("NOT_FOUND", "요청한 문서를 찾을 수 없습니다.");
+        if (memory.documents[index].readOnly) {
+          return failure("PERMISSION_DENIED", "기본 강의는 직접 수정할 수 없습니다.");
+        }
         if (!checkRevision(expectedRevision)) {
           return failure("CONFLICT", "다른 변경과 충돌했습니다.");
         }
@@ -146,6 +149,9 @@ function memoryApi() {
           (document) => document.id === documentId,
         );
         if (index < 0) return failure("NOT_FOUND", "요청한 문서를 찾을 수 없습니다.");
+        if (memory.documents[index].readOnly) {
+          return failure("PERMISSION_DENIED", "기본 강의는 삭제할 수 없습니다.");
+        }
         if (!checkRevision(expectedRevision)) {
           return failure("CONFLICT", "다른 변경과 충돌했습니다.");
         }
@@ -186,6 +192,7 @@ function unwrap(result) {
 const api = window.studyBuilder ?? memoryApi();
 
 export const appService = {
+  openExternal: (url) => api.navigation.openExternal({ url }).then(unwrap),
   getState: () => api.appState.get().then(unwrap),
   updateState: (expectedRevision, patch) =>
     api.appState.update({ expectedRevision, patch }).then(unwrap),

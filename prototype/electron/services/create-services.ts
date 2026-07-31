@@ -25,12 +25,14 @@ export function createServices(
   terminalHandlers?: TerminalHandlers,
   assistantHandlers?: AssistantHandlers,
   environmentHandlers?: EnvironmentHandlers,
+  openExternal?: ServiceHandler,
 ): ServiceCollection {
   let active = true
   const handler: ServiceHandler = async (input, ownerId) =>
     active ? placeholder(input, ownerId) : failure("UNAVAILABLE")
   return {
     handlers: {
+      "navigation.openExternal": openExternal ?? handler,
       "appState.get": appHandlers?.["appState.get"] ?? handler,
       "appState.update": appHandlers?.["appState.update"] ?? handler,
       "wiki.list": appHandlers?.["wiki.list"] ?? handler,

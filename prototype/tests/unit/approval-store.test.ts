@@ -8,8 +8,8 @@ import {
 import { practiceSteps } from "../../src/practice/practiceData.js"
 
 describe("ApprovalStore", () => {
-  it("allows only the seven chapter test commands", () => {
-    expect(APPROVED_COMMANDS).toHaveLength(7)
+  it("allows only the eighteen section-level course verification commands", () => {
+    expect(APPROVED_COMMANDS).toHaveLength(18)
     expect(practiceSteps.map((step) => step.command)).toEqual(APPROVED_COMMANDS)
     expect(APPROVED_COMMANDS.every((command) => approvedCommand(command) === command)).toBe(true)
     expect(approvedCommand({

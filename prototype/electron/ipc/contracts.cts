@@ -21,6 +21,7 @@ const BOUNDS = {
 }
 
 const IPC_CONTRACTS = [
+  { member: "navigation.openExternal", channel: "sb:navigation:open-external", kind: "invoke", payload: ["url"], success: ["opened"], prerequisite: "explicit course link click and HTTPS URL", failures: ["INVALID_INPUT", "UNAVAILABLE"], cancellation: "none" },
   { member: "appState.get", channel: "sb:app-state:get", kind: "invoke", payload: [], success: ["revision", "state"], prerequisite: "app ready", failures: ["IO_ERROR", "UNAVAILABLE"], cancellation: "none" },
   { member: "appState.update", channel: "sb:app-state:update", kind: "invoke", payload: ["expectedRevision", "patch"], success: ["revision", "state"], prerequisite: "loaded revision", failures: ["INVALID_INPUT", "CONFLICT", "IO_ERROR"], cancellation: "none" },
   { member: "wiki.list", channel: "sb:wiki:list", kind: "invoke", payload: ["bookId"], success: ["documents"], prerequisite: "app ready", failures: ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], cancellation: "none" },

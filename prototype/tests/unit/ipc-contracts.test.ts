@@ -45,6 +45,7 @@ const Contracts: ContractModule = createRequire(import.meta.url)(
 )
 
 const EXPECTED_ROWS = [
+  ["navigation.openExternal", "sb:navigation:open-external", ["url"], ["opened"]],
   ["appState.get", "sb:app-state:get", [], ["revision", "state"]],
   ["appState.update", "sb:app-state:update", ["expectedRevision", "patch"], ["revision", "state"]],
   ["wiki.list", "sb:wiki:list", ["bookId"], ["documents"]],
@@ -91,6 +92,7 @@ const EXPECTED_ROWS = [
 ] as const
 
 const EXPECTED_POLICIES = [
+  ["navigation.openExternal", "explicit course link click and HTTPS URL", ["INVALID_INPUT", "UNAVAILABLE"], "none"],
   ["appState.get", "app ready", ["IO_ERROR", "UNAVAILABLE"], "none"],
   ["appState.update", "loaded revision", ["INVALID_INPUT", "CONFLICT", "IO_ERROR"], "none"],
   ["wiki.list", "app ready", ["INVALID_INPUT", "NOT_FOUND", "IO_ERROR"], "none"],
@@ -151,7 +153,7 @@ describe("IPC contracts", () => {
   })
 
   it("defines exactly every public method and event", () => {
-    // Given: the authoritative 42-row preload table.
+    // Given: the authoritative preload table.
     const publicRows = Contracts.IPC_CONTRACTS.map(
       ({ member, channel, payload, success }) => [
         member,
@@ -166,8 +168,8 @@ describe("IPC contracts", () => {
 
     // Then: every row and fixed channel is exact and unique.
     expect(publicRows).toEqual(EXPECTED_ROWS)
-    expect(new Set(channels).size).toBe(43)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(38)
+    expect(new Set(channels).size).toBe(44)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(39)
     expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(5)
   })
 
@@ -186,7 +188,7 @@ describe("IPC contracts", () => {
     const policyCount = policies.length
 
     // Then: every policy and shared bound is pinned exactly.
-    expect(policyCount).toBe(43)
+    expect(policyCount).toBe(44)
     expect(policies).toEqual(EXPECTED_POLICIES)
     expect(Contracts.ERROR_CODES).toEqual([
       "INVALID_INPUT",
@@ -264,8 +266,8 @@ describe("IPC contracts", () => {
       ]
     })
 
-    // Then: all 172 mutations are observable contract failures.
-    expect(mutations).toHaveLength(43 * 4)
+    // Then: every mutation is an observable contract failure.
+    expect(mutations).toHaveLength(44 * 4)
     expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 
@@ -273,6 +275,7 @@ describe("IPC contracts", () => {
     // Given: one valid payload for every capability that accepts input.
     const block = { id: "block_1", type: "paragraph", content: "본문" }
     const cases = [
+      [INPUT_VALIDATORS["navigation.openExternal"], { url: "https://docs.spring.io/" }],
       [INPUT_VALIDATORS["appState.update"], { expectedRevision: 0, patch: { screen: "home" } }],
       [INPUT_VALIDATORS["wiki.list"], { bookId: "book_1" }],
       [INPUT_VALIDATORS["wiki.get"], { documentId: "doc_1" }],

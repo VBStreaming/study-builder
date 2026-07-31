@@ -7,6 +7,7 @@ import { isTrustedIpcSender, type RendererTarget } from "./security.js"
 import { INPUT_VALIDATORS } from "./validate.js"
 
 export const INVOKE_CHANNELS = {
+  "navigation.openExternal": "sb:navigation:open-external",
   "appState.get": "sb:app-state:get",
   "appState.update": "sb:app-state:update",
   "wiki.list": "sb:wiki:list",
@@ -49,6 +50,7 @@ export const INVOKE_CHANNELS = {
 
 export type InvokeMember = keyof typeof INVOKE_CHANNELS
 const INVOKE_MEMBERS = [
+  "navigation.openExternal",
   "appState.get",
   "appState.update",
   "wiki.list",
@@ -103,6 +105,7 @@ type IpcRegistrar = {
 }
 
 const VALIDATORS: Readonly<Record<InvokeMember, InputValidator | null>> = {
+  "navigation.openExternal": INPUT_VALIDATORS["navigation.openExternal"],
   "appState.get": null,
   "appState.update": INPUT_VALIDATORS["appState.update"],
   "wiki.list": INPUT_VALIDATORS["wiki.list"],

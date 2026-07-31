@@ -161,6 +161,30 @@
   line-height: 1.7;
 }
 
+.guide-observation-checklist {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.guide-observation-checklist label {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: var(--type-ui);
+  line-height: 1.55;
+  cursor: pointer;
+}
+
+.guide-observation-checklist input {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+
 .guide-action-group,
 .guide-command {
   margin-top: var(--space-6);

@@ -44,7 +44,7 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
     const expectedSnapshot = {
       question: "현재 테스트 실패 원인과 다음 수정 단계를 설명해 주세요.",
       page: "Chapter 00",
-      step: "환경과 프로젝트",
+      step: "프로젝트 생성과 패키지 구조",
       selectedFile: {
         relativePath: selected.relativePath,
         revision: selected.revision,

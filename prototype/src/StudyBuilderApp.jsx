@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { App as LegacyWiki } from "./App.jsx";
 import { HomeScreen } from "./home/HomeScreen.jsx";
 import { PracticeScreen } from "./practice/PracticeScreen.jsx";
+import { findPracticeStep } from "./practice/practiceData.js";
 import { SpringWikiScreen } from "./wiki/SpringWikiScreen.jsx";
 import { ComponentShowcase } from "./ui/ComponentShowcase.jsx";
 import { IconAction } from "./ui/UiPrimitives.jsx";
@@ -394,6 +395,21 @@ export function StudyBuilderApp() {
     return saved;
   };
 
+  const openPractice = async (stepId) => {
+    const step = stepId ? findPracticeStep(stepId) : null;
+    if (
+      step &&
+      !(await builder.updatePosition({
+        step: step.id,
+        page: step.pageId,
+        run: null,
+      }))
+    ) {
+      return false;
+    }
+    return open("practice", "spring", step?.pageId ?? builder.state.page);
+  };
+
   const screen = builder.state.screen;
   const springOpen = screen === "spring-wiki" || screen === "practice";
 
@@ -449,7 +465,7 @@ export function StudyBuilderApp() {
                 onSaveDocument={saveDocument}
                 onRemoveDocument={removeDocument}
                 onHome={() => void open("home")}
-                onOpenPractice={() => void open("practice")}
+                onOpenPractice={(stepId) => void openPractice(stepId)}
               />
             </div>
             <div className="screen-stage" hidden={screen !== "practice"}>

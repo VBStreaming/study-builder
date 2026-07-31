@@ -3,6 +3,7 @@ import {
   FileCode2,
   Play,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
   practiceOutline,
   practiceStep,
@@ -22,6 +23,11 @@ export function LearningGuide({
   const current = practiceStep(currentStep);
   const outline = practiceOutline(current);
   const fileName = file?.relativePath.split("/").at(-1) ?? current.file.split("/").at(-1);
+  const observation = current.verification.kind === "observation";
+  const [checkedTasks, setCheckedTasks] = useState([]);
+  useEffect(() => setCheckedTasks([]), [currentStep]);
+  const observationReady =
+    !observation || checkedTasks.length === current.task.length;
 
   return (
     <section className="learning-guide" aria-labelledby="guide-title">
@@ -59,7 +65,28 @@ export function LearningGuide({
         </div>
         <div className="task-box">
           <span>직접 구현하고 확인할 작업</span>
-          <ul>{current.task.map((item) => <li key={item}>{item}</li>)}</ul>
+          {observation ? (
+            <div className="guide-observation-checklist">
+              {current.task.map((item, index) => (
+                <label key={item}>
+                  <input
+                    type="checkbox"
+                    checked={checkedTasks.includes(index)}
+                    onChange={(event) =>
+                      setCheckedTasks((value) =>
+                        event.target.checked
+                          ? [...value, index]
+                          : value.filter((candidate) => candidate !== index),
+                      )
+                    }
+                  />
+                  <span>{item}</span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <ul>{current.task.map((item) => <li key={item}>{item}</li>)}</ul>
+          )}
         </div>
         <div className="guide-check">
           <span>학습 확인</span>
@@ -80,8 +107,17 @@ export function LearningGuide({
         <ActionButton tone="ghost" icon={BookOpenText} onClick={onOpenGuide}>
           전체 설명 보기
         </ActionButton>
-        <ActionButton tone="primary" icon={Play} onClick={onRunTest}>
-          테스트 실행
+        <ActionButton
+          tone="primary"
+          icon={Play}
+          disabled={!observationReady}
+          onClick={onRunTest}
+        >
+          {observation
+            ? observationReady
+              ? "확인 명령 실행"
+              : "체크리스트를 먼저 완료하세요"
+            : "테스트 실행"}
         </ActionButton>
       </footer>
     </section>

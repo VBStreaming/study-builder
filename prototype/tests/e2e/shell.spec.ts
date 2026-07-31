@@ -65,6 +65,7 @@ test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
         "assistant.cancel", "assistant.onChunk", "assistant.onEnd", "assistant.preview", "assistant.start",
         "environment.inspect",
         "file.create", "file.read", "file.write",
+        "navigation.openExternal",
         "provider.authStatus", "provider.cancelTest", "provider.clearKey", "provider.list", "provider.login", "provider.remove", "provider.replaceKey", "provider.save", "provider.setDefault", "provider.test",
         "terminal.approve", "terminal.cancel", "terminal.onData", "terminal.onExit", "terminal.resize", "terminal.start",
         "wiki.create", "wiki.get", "wiki.list", "wiki.remove", "wiki.savePracticeNote", "wiki.update",
@@ -125,11 +126,15 @@ test("keeps the bridge out of subframes and blocks navigation", async ({}, testI
   }
 })
 
-test("fails closed for an invalid renderer URL", async () => {
+test("fails closed for an invalid renderer URL", async ({}, testInfo) => {
   // Given: the real Electron binary with an untrusted renderer environment.
   const environment = { ...process.env }
   delete environment["ELECTRON_RUN_AS_NODE"]
-  const child = spawn(process.execPath, [electronCli, mainPath], {
+  const child = spawn(process.execPath, [
+    electronCli,
+    mainPath,
+    `--user-data-dir=${testInfo.outputPath("invalid-renderer-user-data")}`,
+  ], {
     cwd: projectRoot,
     env: {
       ...environment,

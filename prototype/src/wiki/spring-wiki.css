@@ -152,7 +152,9 @@
   gap: 2px;
 }
 
-.spring-document-list button {
+.spring-document-list > button,
+.spring-course-tree-row > button:last-child,
+.spring-personal-documents button {
   min-height: 36px;
   padding: 7px var(--space-2);
   border-radius: var(--radius-small);
@@ -164,6 +166,47 @@
   background: var(--accent-soft);
   color: var(--accent-dark);
   font-weight: 650;
+}
+
+.spring-course-tree-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  padding-left: calc(var(--tree-depth) * 14px);
+}
+
+.spring-course-tree-row .spring-course-toggle {
+  width: 24px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--tertiary);
+}
+
+.spring-course-toggle-spacer {
+  width: 24px;
+}
+
+.spring-course-tree-row > button:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spring-personal-documents {
+  display: grid;
+  gap: 2px;
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.spring-personal-documents > span {
+  padding: 0 var(--space-2) var(--space-1);
+  color: var(--tertiary);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .spring-document-outline {
@@ -225,6 +268,15 @@
   letter-spacing: -0.035em;
 }
 
+.course-reading-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
+}
+
 .spring-objective {
   display: flex;
   align-items: flex-start;
@@ -251,8 +303,12 @@
   font-size: var(--type-caption);
 }
 
-.spring-learning-page section {
+.spring-learning-page .course-heading-section {
   margin-top: var(--space-10);
+}
+
+.spring-learning-page .course-content-section {
+  margin-top: var(--space-3);
 }
 
 .spring-learning-page h2 {
@@ -260,15 +316,126 @@
   font-size: 22px;
 }
 
-.spring-learning-page section > p {
+.spring-learning-page h3 {
+  margin: 0 0 var(--space-3);
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.spring-learning-page h4 {
+  margin: 0 0 var(--space-2);
+  font-size: 16px;
+}
+
+.spring-learning-page section > p,
+.course-paragraphs p {
   margin: 0;
   font-size: 17px;
   line-height: 1.74;
   word-break: keep-all;
 }
 
+.course-paragraphs {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.course-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: 1.4em;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.course-callout {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-left: 3px solid var(--accent);
+  background: var(--accent-faint);
+  color: var(--ink);
+}
+
+.course-callout svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.course-callout p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.course-inline-link {
+  width: auto !important;
+  min-height: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--accent-dark) !important;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.course-practice-link {
+  width: auto !important;
+  min-height: 38px;
+  margin: 0 0 var(--space-4);
+  padding: 0 var(--space-3) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: var(--radius-control);
+  background: var(--accent-faint) !important;
+  color: var(--accent-dark) !important;
+  font-size: var(--type-caption);
+  font-weight: 700;
+}
+
+.course-code-block {
+  position: relative;
+}
+
+.course-code-block > span {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-2);
+  right: var(--space-3);
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
 .spring-learning-page section code {
   font-family: var(--font-mono);
+}
+
+.course-image {
+  margin: var(--space-8) 0;
+}
+
+.course-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.course-image figcaption {
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  text-align: center;
 }
 
 .spring-learning-page pre {
@@ -422,7 +589,8 @@
 }
 
 .wiki-table-actions button,
-.wiki-source-block button {
+.wiki-source-block button,
+.wiki-source-block a {
   min-height: 32px;
   border: 1px solid var(--line);
   border-radius: var(--radius-small);

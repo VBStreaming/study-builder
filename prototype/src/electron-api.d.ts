@@ -131,6 +131,9 @@ type AssistantContextManifest = {
 }
 
 interface StudyBuilderApi {
+  readonly navigation: {
+    readonly openExternal: (input: { readonly url: string }) => Promise<IpcResult<{ readonly opened: true }>>
+  }
   readonly appState: {
     readonly get: () => Promise<IpcResult<{ readonly revision: number; readonly state: Readonly<Record<string, JsonValue>> }>>
     readonly update: (input: { readonly expectedRevision: number; readonly patch: AppStatePatch }) => Promise<IpcResult<{ readonly revision: number; readonly state: Readonly<Record<string, JsonValue>> }>>

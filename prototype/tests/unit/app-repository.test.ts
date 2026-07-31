@@ -109,7 +109,65 @@ describe("AppRepository", () => {
     // Then: only step 7 is recorded and a repeat run does not inflate progress.
     expect(repeated.state.library.recentLearning.map((entry) => entry.id))
       .toEqual(["practice-step-7"]);
-    expect(repeated.state.library.books[0]?.progress).toBe(14);
+    expect(repeated.state.library.books[0]?.progress).toBe(6);
+  });
+
+  it("completes an observation practice only after its checklist result is saved", async () => {
+    // Given: the observation-based Gradle practice is open.
+    const { repository: subject } = await repository();
+    const initial = await subject.getAppState();
+    const opened = await subject.updateAppState(initial.revision, {
+      page: "spring-chapter-00-gradle",
+      step: 2,
+      run: null,
+    });
+
+    // When: the approved observation command succeeds but no note is saved yet.
+    const passed = await subject.updateAppState(opened.revision, {
+      run: {
+        commandLabel: "./gradlew tasks",
+        status: "passed",
+        finishedAt: clock().toISOString(),
+        summary: "Build tasks\nVerification tasks",
+        truncated: false,
+      },
+    });
+
+    // Then: command success alone is not completion.
+    expect(passed.state.library.recentLearning).toEqual([]);
+    expect(passed.state.library.books[0]?.progress).toBe(0);
+
+    // When: the learner saves the non-empty observation result.
+    const document = await subject.getWikiDocument("spring-chapter-00-gradle");
+    await subject.savePracticeNote({
+      documentId: document.document.id,
+      expectedRevision: document.revision,
+      anchorId: document.document.blocks[0]!.id,
+      note: "tasks 결과에서 build와 test 작업을 확인했습니다.",
+      runSummary: "Build tasks\nVerification tasks",
+    });
+    const completed = await subject.getAppState();
+
+    // Then: the note closes only that observation unit.
+    expect(completed.state.library.recentLearning.map((entry) => entry.id))
+      .toEqual(["practice-step-2"]);
+    expect(completed.state.library.books[0]?.progress).toBe(6);
+  });
+
+  it("keeps built-in course documents read-only at the repository boundary", async () => {
+    const { repository: subject } = await repository();
+    const course = await subject.getWikiDocument("spring-chapter-01");
+
+    await expect(subject.updateWikiDocument({
+      documentId: course.document.id,
+      expectedRevision: course.revision,
+      title: "변조",
+      blocks: [],
+    })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+    await expect(subject.removeWikiDocument({
+      documentId: course.document.id,
+      expectedRevision: course.revision,
+    })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
   });
 
   it("creates, updates, lists, and deletes a revisioned wiki document", async () => {
@@ -138,11 +196,13 @@ describe("AppRepository", () => {
     // Then
     expect(created.revision).toBe(initial.revision + 1);
     expect(updated.document.title).toBe("수정한 문서");
-    expect(listed).toContainEqual({
+    expect(listed).toContainEqual(expect.objectContaining({
       id: created.document.id,
       bookId: "spring",
       title: "수정한 문서",
-    });
+      kind: "user",
+      readOnly: false,
+    }));
     await expect(subject.getWikiDocument(created.document.id)).rejects.toMatchObject({
       code: "NOT_FOUND",
     });

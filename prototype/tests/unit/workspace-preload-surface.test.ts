@@ -17,7 +17,7 @@ const Contracts: ContractModule = createRequire(import.meta.url)(
 )
 
 describe("Workspace preload surface", () => {
-  it("defines exactly 43 fixed capabilities including recent workspace restoration", () => {
+  it("defines exactly 44 fixed capabilities including safe external navigation", () => {
     // Given: the authoritative contract used by main and preload.
     const members = Contracts.IPC_CONTRACTS.map(({ member }) => member)
 
@@ -41,8 +41,8 @@ describe("Workspace preload surface", () => {
 
     // Then: all eleven exist exactly once and the complete surface stays closed.
     expect(additions).toHaveLength(12)
-    expect(new Set(members).size).toBe(43)
-    expect(members).toHaveLength(43)
+    expect(new Set(members).size).toBe(44)
+    expect(members).toHaveLength(44)
   })
 
   it("rejects malformed watcher events and filters ownership and sequence", () => {

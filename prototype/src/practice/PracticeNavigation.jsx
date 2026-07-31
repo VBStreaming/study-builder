@@ -48,7 +48,7 @@ export function PracticeNavigation({
             className={`${status}${completed ? " complete" : ""}`}
             data-tooltip={`${step.chapter} · ${step.title} — ${step.objective}`}
             aria-current={status === "current" ? "step" : undefined}
-            aria-label={`${stepNumber}. ${step.title} · ${
+            aria-label={`${stepNumber}번 실습 단계 · ${
               completed
                 ? "완료"
                 : status === "current"

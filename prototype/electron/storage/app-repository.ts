@@ -13,6 +13,16 @@ import {
   StorageUnavailableError,
 } from "./app-schema.js";
 import type { JsonStore } from "./json-store.js";
+import { LEGACY_SPRING_COURSE_WIKI_DOCUMENTS } from "./legacy-spring-course-seed.js";
+import {
+  SPRING_COURSE_DOCUMENT_IDS,
+  SPRING_COURSE_METADATA,
+  SPRING_COURSE_WIKI_DOCUMENTS,
+} from "./spring-course-seed.js";
+import {
+  SPRING_PRACTICE_COUNT,
+  SPRING_PRACTICE_VERIFICATION,
+} from "./course-practice.js";
 
 export type WikiBlock = {
   readonly id: string;
@@ -25,6 +35,14 @@ export type WikiDocument = {
   readonly bookId: string;
   readonly title: string;
   readonly blocks: readonly WikiBlock[];
+  readonly kind: "course" | "user";
+  readonly readOnly: boolean;
+  readonly parentId: string | null;
+  readonly order: number;
+  readonly chapterLabel: string | null;
+  readonly objective: string | null;
+  readonly readingMinutes: number | null;
+  readonly practiceUnitIds: readonly string[];
 };
 
 export type AppState = {
@@ -197,16 +215,104 @@ function appState(data: AppData): AppState {
   };
 }
 
-function externalDocument(document: StoredWikiDocument): WikiDocument {
+function metadataFor(documentId: string) {
+  return SPRING_COURSE_METADATA.find((document) => document.id === documentId);
+}
+
+function sameDocument(
+  left: StoredWikiDocument,
+  right: StoredWikiDocument,
+): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function withoutPracticeNotes(document: StoredWikiDocument): StoredWikiDocument {
+  return {
+    ...document,
+    blocks: document.blocks.filter((block) => !block.id.startsWith("practice-note-")),
+  };
+}
+
+function normalizeSpringCourse(data: AppData): AppData {
+  const legacyById = new Map<string, StoredWikiDocument>(
+    LEGACY_SPRING_COURSE_WIKI_DOCUMENTS.map((document) => [document.id, document]),
+  );
+  const canonicalById = new Map<string, StoredWikiDocument>(
+    SPRING_COURSE_WIKI_DOCUMENTS.map((document) => [document.id, document]),
+  );
+  const retained: StoredWikiDocument[] = [];
+  const retainedIds = new Set<string>();
+
+  for (const document of data.wikiDocuments) {
+    if (!SPRING_COURSE_DOCUMENT_IDS.has(document.id)) {
+      retained.push(document);
+      retainedIds.add(document.id);
+      continue;
+    }
+    const canonical = canonicalById.get(document.id);
+    const legacy = legacyById.get(document.id);
+    const content = withoutPracticeNotes(document);
+    if (
+      (canonical !== undefined && sameDocument(content, canonical)) ||
+      (legacy !== undefined && sameDocument(content, legacy))
+    ) {
+      continue;
+    }
+    const copyId = `legacy-copy-${document.id}`;
+    if (retainedIds.has(copyId)) continue;
+    retained.push({
+      ...document,
+      id: copyId,
+      title: `${document.title} (이전 편집본)`,
+      blocks: content.blocks,
+    });
+    retainedIds.add(copyId);
+  }
+
+  const wikiDocuments = [
+    ...retained,
+    ...SPRING_COURSE_WIKI_DOCUMENTS,
+  ] satisfies readonly StoredWikiDocument[];
+  return JSON.stringify(wikiDocuments) === JSON.stringify(data.wikiDocuments)
+    ? data
+    : { ...data, wikiDocuments };
+}
+
+function externalDocument(
+  document: StoredWikiDocument,
+  data: AppData,
+): WikiDocument {
+  const metadata = metadataFor(document.id);
+  const noteBlocks =
+    metadata === undefined
+      ? []
+      : data.notes
+          .filter((note) => note.documentId === document.id)
+          .map((note) => ({
+            id: note.id,
+            type: "paragraph",
+            content: note.content,
+          }));
   return {
     id: document.id,
     bookId: document.bookId,
     title: document.title,
-    blocks: document.blocks.map((block) => ({
-      id: block.id,
-      type: block.kind,
-      content: block.content,
-    })),
+    blocks: [
+      ...document.blocks.map((block) => ({
+        id: block.id,
+        type: block.kind,
+        content: block.content,
+      })),
+      ...noteBlocks,
+    ],
+    kind: metadata === undefined ? "user" : "course",
+    readOnly: metadata !== undefined,
+    parentId: metadata?.parentId ?? null,
+    order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
+    chapterLabel: metadata?.chapterLabel ?? null,
+    objective: metadata?.objective ?? null,
+    readingMinutes: metadata?.readingMinutes ?? null,
+    practiceUnitIds: metadata?.practiceUnitIds ?? [],
   };
 }
 
@@ -262,7 +368,9 @@ export class AppRepository {
               : current.navigation.mode);
       const completionId = `practice-step-${practiceStep}`;
       const recentLearning =
-        patch.run?.status === "passed" && bookId === "spring"
+        patch.run?.status === "passed" &&
+        bookId === "spring" &&
+        SPRING_PRACTICE_VERIFICATION.get(practiceStep) !== "observation"
           ? [
               {
                 id: completionId,
@@ -276,7 +384,7 @@ export class AppRepository {
             ]
           : current.recentLearning;
       const completedCount = recentLearning.filter((entry) =>
-        /^practice-step-[1-7]$/u.test(entry.id),
+        /^practice-step-(?:[1-9]|1[0-8])$/u.test(entry.id),
       ).length;
       return {
         ...current,
@@ -285,7 +393,7 @@ export class AppRepository {
             ? {
                 ...book,
                 currentPageId: pageId,
-                progress: Math.round((completedCount / 7) * 100),
+                progress: Math.round((completedCount / SPRING_PRACTICE_COUNT) * 100),
               }
             : book,
         ),
@@ -312,7 +420,20 @@ export class AppRepository {
 
   listWikiDocuments(
     bookId: string,
-  ): Promise<readonly { readonly id: string; readonly bookId: string; readonly title: string }[]> {
+  ): Promise<readonly {
+    readonly id: string;
+    readonly bookId: string;
+    readonly title: string;
+    readonly kind: "course" | "user";
+    readonly readOnly: boolean;
+    readonly parentId: string | null;
+    readonly order: number;
+    readonly chapterLabel: string | null;
+    readonly objective: string | null;
+    readonly readingMinutes: number | null;
+    readonly practiceUnitIds: readonly string[];
+    readonly searchText: string;
+  }[]> {
     return this.serialized(async () => {
       const data = await this.load();
       if (!data.books.some((book) => book.id === bookId)) {
@@ -320,15 +441,38 @@ export class AppRepository {
       }
       return data.wikiDocuments
         .filter((document) => document.bookId === bookId)
-        .map(({ id, title }) => ({ id, bookId, title }));
+        .map((document) => {
+          const { id, title } = document;
+          const metadata = metadataFor(id);
+          return {
+            id,
+            bookId,
+            title,
+            kind: metadata === undefined ? "user" as const : "course" as const,
+            readOnly: metadata !== undefined,
+            parentId: metadata?.parentId ?? null,
+            order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
+            chapterLabel: metadata?.chapterLabel ?? null,
+            objective: metadata?.objective ?? null,
+            readingMinutes: metadata?.readingMinutes ?? null,
+            practiceUnitIds: metadata?.practiceUnitIds ?? [],
+            searchText:
+              metadata?.searchText ??
+              `${title}\n${document.blocks.map((block) => block.content).join("\n")}`.toLowerCase(),
+          };
+        })
+        .sort((left, right) => left.order - right.order);
     });
   }
 
   getWikiDocument(documentId: string): Promise<RevisionedDocument> {
-    return this.serialized(async () => ({
-      revision: this.revision,
-      document: externalDocument(this.findDocument(await this.load(), documentId)),
-    }));
+    return this.serialized(async () => {
+      const data = await this.load();
+      return {
+        revision: this.revision,
+        document: externalDocument(this.findDocument(data, documentId), data),
+      };
+    });
   }
 
   createWikiDocument(input: {
@@ -349,12 +493,18 @@ export class AppRepository {
       return { ...current, wikiDocuments: [...current.wikiDocuments, document] };
     }).then(({ revision, data }) => ({
       revision,
-      document: externalDocument(data.wikiDocuments.at(-1) ?? this.unreachable()),
+      document: externalDocument(
+        data.wikiDocuments.at(-1) ?? this.unreachable(),
+        data,
+      ),
     }));
   }
 
   updateWikiDocument(input: WikiWrite): Promise<RevisionedDocument> {
     return this.write(input.expectedRevision, (current) => {
+      if (SPRING_COURSE_DOCUMENT_IDS.has(input.documentId)) {
+        throw new IpcContractError("PERMISSION_DENIED");
+      }
       this.findDocument(current, input.documentId);
       return {
         ...current,
@@ -366,7 +516,7 @@ export class AppRepository {
       };
     }).then(({ revision, data }) => ({
       revision,
-      document: externalDocument(this.findDocument(data, input.documentId)),
+      document: externalDocument(this.findDocument(data, input.documentId), data),
     }));
   }
 
@@ -375,6 +525,9 @@ export class AppRepository {
     readonly expectedRevision: number;
   }): Promise<{ readonly documentId: string }> {
     return this.write(input.expectedRevision, (current) => {
+      if (SPRING_COURSE_DOCUMENT_IDS.has(input.documentId)) {
+        throw new IpcContractError("PERMISSION_DENIED");
+      }
       this.findDocument(current, input.documentId);
       return {
         ...current,
@@ -394,17 +547,53 @@ export class AppRepository {
         (block) => block.id === input.anchorId,
       );
       if (anchorIndex < 0) throw new IpcContractError("NOT_FOUND");
+      const courseDocument = SPRING_COURSE_DOCUMENT_IDS.has(document.id);
       const blocks = [...document.blocks];
-      blocks.splice(anchorIndex + 1, 0, {
-        id: blockId,
-        kind: "paragraph",
-        content: input.note,
-      });
+      if (!courseDocument) {
+        blocks.splice(anchorIndex + 1, 0, {
+          id: blockId,
+          kind: "paragraph",
+          content: input.note,
+        });
+      }
+      const practiceStep = current.navigation.practiceStep;
+      const observationCompleted =
+        SPRING_PRACTICE_VERIFICATION.get(practiceStep) === "observation" &&
+        current.latestRunSummary?.status === "passed" &&
+        input.note.trim().length > 0;
+      const completionId = `practice-step-${practiceStep}`;
+      const recentLearning = observationCompleted
+        ? [
+            {
+              id: completionId,
+              bookId: current.navigation.currentBookId,
+              title: document.title,
+              occurredAt: this.clock().toISOString(),
+            },
+            ...current.recentLearning.filter((entry) => entry.id !== completionId),
+          ]
+        : current.recentLearning;
+      const completedCount = recentLearning.filter((entry) =>
+        /^practice-step-(?:[1-9]|1[0-8])$/u.test(entry.id),
+      ).length;
       return {
         ...current,
-        wikiDocuments: current.wikiDocuments.map((candidate) =>
-          candidate.id === document.id ? { ...candidate, blocks } : candidate,
+        books: current.books.map((book) =>
+          book.id === "spring"
+            ? {
+                ...book,
+                progress: Math.round(
+                  (completedCount / SPRING_PRACTICE_COUNT) * 100,
+                ),
+              }
+            : book,
         ),
+        recentLearning,
+        wikiDocuments: courseDocument
+          ? current.wikiDocuments
+          : current.wikiDocuments.map((candidate) =>
+              candidate.id === document.id ? { ...candidate, blocks } : candidate,
+            ),
         notes: [
           ...current.notes,
           {
@@ -425,7 +614,7 @@ export class AppRepository {
       };
     }).then(({ revision, data }) => ({
       revision,
-      document: externalDocument(this.findDocument(data, input.documentId)),
+      document: externalDocument(this.findDocument(data, input.documentId), data),
     }));
   }
 
@@ -442,7 +631,10 @@ export class AppRepository {
   private async load(): Promise<AppData> {
     if (this.data !== null) return this.data;
     try {
-      this.data = await this.store.load();
+      const loaded = await this.store.load();
+      const normalized = normalizeSpringCourse(loaded);
+      if (normalized !== loaded) await this.store.save(normalized);
+      this.data = normalized;
       return this.data;
     } catch (error) {
       return publicStorageError(error);

@@ -249,6 +249,10 @@ function subscribeTerminalExit(
 }
 
 const studyBuilder = {
+  navigation: {
+    openExternal: (input: unknown) =>
+      ipcRenderer.invoke("sb:navigation:open-external", input),
+  },
   appState: {
     get: () => ipcRenderer.invoke("sb:app-state:get"),
     update: (input: unknown) => ipcRenderer.invoke("sb:app-state:update", input),
