@@ -124,9 +124,21 @@ type AssistantContextManifest = {
     readonly byteCount: number
     readonly revision: number
   }
+  readonly relatedFiles: readonly {
+    readonly relativePath: string
+    readonly byteCount: number
+    readonly includedByteCount: number
+    readonly revision: number
+    readonly truncated: boolean
+  }[]
+  readonly history: {
+    readonly messageCount: number
+    readonly byteCount: number
+  }
   readonly terminal: {
     readonly byteCount: number
     readonly truncated: boolean
+    readonly included: boolean
   }
 }
 
@@ -179,6 +191,7 @@ interface StudyBuilderApi {
   readonly terminal: {
     readonly approve: (input: { readonly commandId: string; readonly display: string; readonly executable: string; readonly args: readonly string[] }) => Promise<IpcResult<{ readonly approvalToken: string; readonly expiresAt: number }>>
     readonly start: (input: { readonly approvalToken: string; readonly cols: number; readonly rows: number }) => Promise<IpcResult<{ readonly sessionId: string }>>
+    readonly input: (input: { readonly sessionId: string; readonly data: string }) => Promise<IpcResult<{ readonly sessionId: string; readonly accepted: true }>>
     readonly resize: (input: { readonly sessionId: string; readonly cols: number; readonly rows: number }) => Promise<IpcResult<{ readonly sessionId: string }>>
     readonly cancel: (input: { readonly sessionId: string }) => Promise<IpcResult<{ readonly sessionId: string; readonly stopped: boolean }>>
     readonly onData: (listener: (event: { readonly sessionId: string; readonly chunk: string }) => void) => Unsubscribe

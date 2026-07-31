@@ -6,6 +6,10 @@ const ENV_KEYS = [
   "LANG",
   "LC_ALL",
   "JAVA_HOME",
+  "SHELL",
+  "USER",
+  "LOGNAME",
+  "COMSPEC",
 ] as const
 
 export function reducedTerminalEnvironment(
@@ -16,8 +20,9 @@ export function reducedTerminalEnvironment(
     const value = source[key]
     if (value !== undefined) environment[key] = value
   }
-  if (source["TERM"] !== undefined) environment["TERM"] = "xterm-256color"
-  if (source["COLORTERM"] !== undefined) environment["COLORTERM"] = "truecolor"
+  environment["TERM"] = "xterm-256color"
+  environment["COLORTERM"] = "truecolor"
+  environment["TERM_PROGRAM"] = "Study Builder"
   return environment
 }
 

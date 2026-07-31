@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto"
+import { access, constants } from "node:fs/promises"
+import { isAbsolute } from "node:path"
 import { spawn } from "node-pty"
 import { failure, type IpcResult } from "../ipc/errors.js"
 import {
   approvedCommand,
   approvedExecutable,
+  INTERACTIVE_SHELL_COMMAND,
 } from "./approval-store.js"
 import {
   reducedTerminalEnvironment,
@@ -23,10 +26,45 @@ import type {
 
 export type { PtyFactory, TerminalPty } from "./terminal-types.js"
 
-const MAX_TAIL_BYTES = 1_024 * 1_024, MAX_SUMMARY_BYTES = 64 * 1_024
+const MAX_TAIL_BYTES = 1_024 * 1_024
+const MAX_SUMMARY_BYTES = 64 * 1_024
+const MAX_INPUT_BYTES = 64 * 1_024
 
 function success<T>(value: T): IpcResult<T> {
   return { ok: true, value }
+}
+
+async function executable(candidate: string | undefined): Promise<string | null> {
+  if (candidate === undefined || candidate.trim() === "") return null
+  if (!isAbsolute(candidate)) return null
+  try {
+    await access(candidate, constants.X_OK)
+    return candidate
+  } catch {
+    return null
+  }
+}
+
+async function resolveShell(
+  environment: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): Promise<{ readonly executable: string; readonly args: string[] } | null> {
+  if (platform === "win32") {
+    const command = environment["COMSPEC"]?.trim()
+    return command ? { executable: command, args: [] } : null
+  }
+
+  const candidates = [
+    environment["SHELL"],
+    platform === "darwin" ? "/bin/zsh" : undefined,
+    "/bin/bash",
+    "/bin/sh",
+  ]
+  for (const candidate of candidates) {
+    const resolved = await executable(candidate)
+    if (resolved !== null) return { executable: resolved, args: ["-l"] }
+  }
+  return null
 }
 
 export class TerminalService {
@@ -35,12 +73,14 @@ export class TerminalService {
   readonly summaries = new Map<number, string>()
   readonly ptyFactory: PtyFactory
   readonly environment: NodeJS.ProcessEnv
+  readonly platform: NodeJS.Platform
   readonly setTimer: typeof setTimeout
   readonly processControl: TerminalProcessControl
 
   constructor(private readonly options: TerminalServiceOptions) {
     this.ptyFactory = options.ptyFactory ?? spawn
     this.environment = options.environment ?? process.env
+    this.platform = options.platform ?? process.platform
     this.setTimer = options.setTimer ?? setTimeout
     this.processControl = options.processControl ?? nativeTerminalProcessControl
   }
@@ -59,7 +99,18 @@ export class TerminalService {
     if (this.sessions.has(ownerId)) return failure("CONFLICT")
     const command = approvedCommand(input)
     if (command === null) return failure("PERMISSION_DENIED")
-    if (await approvedExecutable(root) === null) return failure("PERMISSION_DENIED")
+    if (
+      command.commandId !== INTERACTIVE_SHELL_COMMAND.commandId
+      && await approvedExecutable(root) === null
+    ) {
+      return failure("PERMISSION_DENIED")
+    }
+    if (
+      command.commandId === INTERACTIVE_SHELL_COMMAND.commandId
+      && await resolveShell(this.environment, this.platform) === null
+    ) {
+      return failure("UNAVAILABLE")
+    }
     return success(this.options.approvals.create(ownerId, root, command))
   }
 
@@ -80,14 +131,21 @@ export class TerminalService {
       root,
     )
     if (command === null) return failure("PERMISSION_DENIED")
-    const executable = await approvedExecutable(root)
-    if (executable === null) return failure("PERMISSION_DENIED")
+
+    const shell = command.commandId === INTERACTIVE_SHELL_COMMAND.commandId
+      ? await resolveShell(this.environment, this.platform)
+      : null
+    const commandExecutable = shell?.executable ?? await approvedExecutable(root)
+    if (commandExecutable === null) return failure("PERMISSION_DENIED")
+    const args = shell?.args ?? [...command.args]
+    const kind = shell === null ? "command" as const : "shell" as const
+
     this.endedSessionIds.delete(ownerId)
     const sessionId = randomUUID()
     try {
       const child = this.ptyFactory(
-        executable,
-        [...command.args],
+        commandExecutable,
+        args,
         {
           name: "xterm-256color",
           cols: input.cols,
@@ -99,6 +157,7 @@ export class TerminalService {
       const session: TerminalSession = {
         ownerId,
         sessionId,
+        kind,
         pty: child,
         subscriptions: [],
         timers: [],
@@ -114,6 +173,27 @@ export class TerminalService {
       )
       this.sessions.set(ownerId, session)
       return success({ sessionId })
+    } catch (error) {
+      if (error instanceof Error) return failure("PROCESS_ERROR")
+      throw error
+    }
+  }
+
+  input(
+    ownerId: number,
+    input: { readonly sessionId: string; readonly data: string },
+  ): IpcResult<{ readonly sessionId: string; readonly accepted: true }> {
+    const session = this.ownedSession(ownerId, input.sessionId)
+    if (session === null || session.kind !== "shell") {
+      return failure("PERMISSION_DENIED")
+    }
+    if (Buffer.byteLength(input.data, "utf8") > MAX_INPUT_BYTES) {
+      return failure("INVALID_INPUT")
+    }
+    if (typeof session.pty.write !== "function") return failure("PROCESS_ERROR")
+    try {
+      session.pty.write(input.data)
+      return success({ sessionId: input.sessionId, accepted: true })
     } catch (error) {
       if (error instanceof Error) return failure("PROCESS_ERROR")
       throw error
@@ -187,6 +267,13 @@ export class TerminalService {
 
   latestSummary(ownerId: number): string {
     return this.summaries.get(ownerId) ?? ""
+  }
+
+  contextSummary(ownerId: number): string {
+    const active = this.sessions.get(ownerId)
+    return active === undefined
+      ? this.latestSummary(ownerId)
+      : utf8Tail(active.tail, MAX_SUMMARY_BYTES)
   }
 
   private ownedSession(ownerId: number, sessionId: string): TerminalSession | null {

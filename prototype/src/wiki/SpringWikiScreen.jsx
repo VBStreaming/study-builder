@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FilePlus2,
   FileUp,
+  FlaskConical,
   GripVertical,
   Lightbulb,
   List,
@@ -724,6 +725,11 @@ function ReadDocument({
   onOpenPractice,
 }) {
   const [sourceMessage, setSourceMessage] = useState("");
+  useEffect(() => {
+    if (!sourceMessage) return undefined;
+    const timeout = window.setTimeout(() => setSourceMessage(""), 3200);
+    return () => window.clearTimeout(timeout);
+  }, [sourceMessage]);
   const courseDocuments = orderedCourseDocuments(documents);
   const currentIndex = courseDocuments.findIndex(
     (candidate) => candidate.id === document.id,
@@ -781,6 +787,24 @@ function ReadDocument({
               {document.objective}
             </p>
           </aside>
+        ) : null}
+        {documentPractices.length > 0 ? (
+          <section className="spring-practice-entry" aria-label="이 페이지의 실습">
+            <div>
+              <span>연결된 실습</span>
+              <strong>{documentPractices[0].title}</strong>
+              <small>현재 위키 페이지와 연결된 파일·테스트 환경으로 이동합니다.</small>
+            </div>
+            <ActionButton
+              tone="primary"
+              icon={FlaskConical}
+              onClick={(event) =>
+                onOpenPractice(documentPractices[0].id, navigationOptions(event))
+              }
+            >
+              바로 실습하기
+            </ActionButton>
+          </section>
         ) : null}
         <PageOutline items={outlineItems} />
       </header>
@@ -949,6 +973,12 @@ export function SpringWikiScreen({
   const [dirty, setDirty] = useState(false);
   const [saveState, setSaveState] = useState("idle");
   const [importMessage, setImportMessage] = useState("");
+
+  useEffect(() => {
+    if (!importMessage) return undefined;
+    const timer = window.setTimeout(() => setImportMessage(""), 3200);
+    return () => window.clearTimeout(timer);
+  }, [importMessage]);
   const [query, setQuery] = useState("");
   const [tocCollapsed, setTocCollapsed] = useState(false);
   const editMode = documentMode === "edit";

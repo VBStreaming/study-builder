@@ -8,6 +8,7 @@ import {
   Play,
   RefreshCcw,
   Save,
+  SquareTerminal,
   TerminalSquare,
   TestTube2,
   X,
@@ -35,26 +36,23 @@ import "monaco-editor/languages/definitions/sql/register.js";
 import "monaco-editor/languages/definitions/typescript/register.js";
 import "monaco-editor/languages/definitions/xml/register.js";
 import "monaco-editor/languages/definitions/yaml/register.js";
-import {
-  command,
-} from "./practiceData.js";
+import { ActionButton, IconAction } from "../ui/UiPrimitives.jsx";
+import { ResizeHandle } from "./ResizeHandle.jsx";
 import {
   editorOptionsForPath,
   editorStatusForPath,
   registerJavaSpringEditor,
 } from "./java-editor-setup.js";
-import { ActionButton, IconAction } from "../ui/UiPrimitives.jsx";
-import { ResizeHandle } from "./ResizeHandle.jsx";
 
 globalThis.MonacoEnvironment = {
   getWorker: (_workerId, label) =>
     label === "json" ? new JsonWorker() : new EditorWorker(),
-}
-loader.config({ monaco })
-registerJavaSpringEditor(monaco)
+};
+loader.config({ monaco });
+registerJavaSpringEditor(monaco);
 
 export function languageForPath(relativePath) {
-  const extension = relativePath?.split(".").at(-1)?.toLowerCase()
+  const extension = relativePath?.split(".").at(-1)?.toLowerCase();
   return {
     c: "c",
     cpp: "cpp",
@@ -66,7 +64,9 @@ export function languageForPath(relativePath) {
     json: "json",
     jsx: "javascript",
     kt: "kotlin",
+    kts: "kotlin",
     md: "markdown",
+    properties: "properties",
     py: "python",
     rs: "rust",
     sh: "shell",
@@ -76,7 +76,7 @@ export function languageForPath(relativePath) {
     xml: "xml",
     yaml: "yaml",
     yml: "yaml",
-  }[extension] ?? "plaintext"
+  }[extension] ?? "plaintext";
 }
 
 function CodeEditor({
@@ -88,9 +88,9 @@ function CodeEditor({
   onSave,
   onReload,
 }) {
-  const saveRef = useRef(onSave)
-  saveRef.current = onSave
-  const editorStatus = editorStatusForPath(file?.relativePath)
+  const saveRef = useRef(onSave);
+  saveRef.current = onSave;
+  const editorStatus = editorStatusForPath(file?.relativePath);
 
   if (!file) {
     return (
@@ -102,7 +102,7 @@ function CodeEditor({
           <span>바이너리, 비밀 파일, 2 MiB를 넘는 파일은 열지 않습니다.</span>
         </div>
       </div>
-    )
+    );
   }
 
   return (
@@ -138,12 +138,12 @@ function CodeEditor({
         theme="vs"
         loading={<span className="editor-loading">편집기를 불러오는 중…</span>}
         onChange={(value) => onChange(value ?? "")}
-        onMount={(editor, monaco) => {
-          registerJavaSpringEditor(monaco)
+        onMount={(editor, monacoApi) => {
+          registerJavaSpringEditor(monacoApi);
           editor.addCommand(
-            monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
+            monacoApi.KeyMod.CtrlCmd | monacoApi.KeyCode.KeyS,
             () => saveRef.current(),
-          )
+          );
         }}
         options={{
           ...editorOptionsForPath(file.relativePath),
@@ -171,42 +171,42 @@ function CodeEditor({
   );
 }
 
-function CommandApproval({ onConfirm, onCancel }) {
-  return (
-    <div className="command-approval">
-      <div>
-        <span>실행하려는 명령</span>
-        <code>{command.display}</code>
-        <dl className="command-tuple">
-          <div><dt>실행 파일</dt><dd><code>{command.executable}</code></dd></div>
-          <div><dt>인자</dt><dd><code>{JSON.stringify(command.args)}</code></dd></div>
-        </dl>
-        <p>프로젝트 테스트를 실행하며 파일을 직접 수정하지 않습니다.</p>
-      </div>
-      <div>
-        <ActionButton onClick={onCancel}>취소</ActionButton>
-        <ActionButton tone="primary" icon={Play} onClick={onConfirm}>
-          실행
-        </ActionButton>
-      </div>
-    </div>
-  );
+function terminalDimensions(host) {
+  const width = Math.max(140, host.clientWidth - 20);
+  const height = Math.max(90, host.clientHeight - 20);
+  return {
+    cols: Math.max(20, Math.min(400, Math.floor(width / 7.2))),
+    rows: Math.max(5, Math.min(200, Math.floor(height / 16.5))),
+  };
 }
 
-function TerminalOutput({ output }) {
-  const host = useRef(null)
-  const terminal = useRef(null)
-  const written = useRef(0)
+function TerminalSurface({
+  output,
+  interactive = false,
+  onInput,
+  onResize,
+  label = "터미널 출력",
+}) {
+  const host = useRef(null);
+  const terminal = useRef(null);
+  const outputRef = useRef("");
+  const inputRef = useRef(onInput);
+  const resizeRef = useRef(onResize);
+  inputRef.current = onInput;
+  resizeRef.current = onResize;
 
   useEffect(() => {
-    if (host.current === null) return undefined
+    if (host.current === null) return undefined;
     const instance = new Terminal({
       cols: 120,
       rows: 30,
       convertEol: true,
-      disableStdin: true,
+      cursorBlink: interactive,
+      cursorStyle: "bar",
+      disableStdin: !interactive,
       fontFamily: "var(--font-mono)",
       fontSize: 12,
+      scrollback: 8_000,
       theme: {
         background: "#19201c",
         foreground: "#dce6df",
@@ -229,27 +229,85 @@ function TerminalOutput({ output }) {
         brightCyan: "#56b6c2",
         brightWhite: "#ffffff",
       },
-    })
-    instance.open(host.current)
-    terminal.current = instance
+    });
+    instance.open(host.current);
+    terminal.current = instance;
+    outputRef.current = output;
+    if (output) instance.write(output);
+
+    const inputSubscription = interactive
+      ? instance.onData((data) => inputRef.current?.(data))
+      : null;
+    let lastDimensions = { cols: 0, rows: 0 };
+    const resize = () => {
+      if (host.current === null) return;
+      const next = terminalDimensions(host.current);
+      if (next.cols === lastDimensions.cols && next.rows === lastDimensions.rows) return;
+      lastDimensions = next;
+      instance.resize(next.cols, next.rows);
+      resizeRef.current?.(next.cols, next.rows);
+    };
+    const observer = typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver(resize);
+    observer?.observe(host.current);
+    resize();
+    if (interactive) window.requestAnimationFrame(() => instance.focus());
+
     return () => {
-      instance.dispose()
-      terminal.current = null
-      written.current = 0
-    }
-  }, [])
+      observer?.disconnect();
+      inputSubscription?.dispose();
+      instance.dispose();
+      terminal.current = null;
+      outputRef.current = "";
+    };
+  }, [interactive]);
 
   useEffect(() => {
-    const next = output.slice(written.current)
-    if (next.length === 0 || terminal.current === null) return
-    terminal.current.write(next)
-    written.current = output.length
-  }, [output])
+    const instance = terminal.current;
+    if (instance === null || output === outputRef.current) return;
+    if (output.startsWith(outputRef.current)) {
+      instance.write(output.slice(outputRef.current.length));
+    } else {
+      instance.reset();
+      if (output) instance.write(output);
+    }
+    outputRef.current = output;
+  }, [output]);
 
-  return <div className="terminal-xterm" ref={host} aria-label="터미널 출력" />
+  return (
+    <div
+      className={`terminal-xterm ${interactive ? "interactive" : ""}`}
+      ref={host}
+      aria-label={label}
+      onClick={() => terminal.current?.focus()}
+    />
+  );
 }
 
-function TerminalContent({
+function CommandApproval({ command, onConfirm, onCancel }) {
+  return (
+    <div className="command-approval">
+      <div>
+        <span>실행하려는 명령</span>
+        <code>{command.display}</code>
+        <dl className="command-tuple">
+          <div><dt>실행 파일</dt><dd><code>{command.executable}</code></dd></div>
+          <div><dt>인자</dt><dd><code>{JSON.stringify(command.args)}</code></dd></div>
+        </dl>
+        <p>프로젝트 테스트를 실행하며 파일을 직접 수정하지 않습니다.</p>
+      </div>
+      <div>
+        <ActionButton onClick={onCancel}>취소</ActionButton>
+        <ActionButton tone="primary" icon={Play} onClick={onConfirm}>
+          실행
+        </ActionButton>
+      </div>
+    </div>
+  );
+}
+
+function TestTerminalContent({
   testState,
   output,
   error,
@@ -264,10 +322,9 @@ function TerminalContent({
         <div className="terminal-live-header">
           <span className="terminal-loader" />
           <strong>Studymate 테스트 실행 중</strong>
-          <code>{command.display}</code>
           <ActionButton onClick={onCancel}>중지</ActionButton>
         </div>
-        <TerminalOutput output={output} />
+        <TerminalSurface output={output} />
       </div>
     );
   }
@@ -278,7 +335,7 @@ function TerminalContent({
         <div>
           <strong><CircleX size={15} /> 테스트 결과 · 실패</strong>
           {error ? <p role="alert">{error}</p> : null}
-          <TerminalOutput output={output} />
+          <TerminalSurface output={output} />
         </div>
         <ActionButton tone="primary" icon={Bot} onClick={onFindCause}>
           AI와 원인 찾기
@@ -291,14 +348,31 @@ function TerminalContent({
     <div className="terminal-result passed" role="status">
       <div>
         <strong><CheckCircle2 size={15} /> 테스트 결과 · 통과</strong>
-        <TerminalOutput output={output} />
+        <TerminalSurface output={output} />
       </div>
       <div>
         <ActionButton icon={Play} onClick={onRerun}>다시 실행</ActionButton>
-        <ActionButton onClick={onSaveNote}>
-          결과를 노트로 저장
-        </ActionButton>
+        <ActionButton onClick={onSaveNote}>결과를 노트로 저장</ActionButton>
       </div>
+    </div>
+  );
+}
+
+function InteractiveTerminal({ output, error, onInput, onResize }) {
+  return (
+    <div className="interactive-terminal" role="region" aria-label="상호작용 터미널">
+      <div className="interactive-terminal-heading">
+        <span><SquareTerminal size={15} /> 프로젝트 터미널</span>
+        <small>현재 실습 폴더에서 실행됩니다.</small>
+      </div>
+      {error ? <p className="interactive-terminal-error" role="alert">{error}</p> : null}
+      <TerminalSurface
+        output={output}
+        interactive
+        onInput={onInput}
+        onResize={onResize}
+        label="상호작용 가능한 프로젝트 터미널"
+      />
     </div>
   );
 }
@@ -313,6 +387,7 @@ export function CodeWorkspace({
   onReloadFile,
   bottomState,
   testState,
+  runCommand,
   terminalOutput,
   terminalError,
   onApproveRun,
@@ -321,13 +396,20 @@ export function CodeWorkspace({
   onFindCause,
   onRunTest,
   onSaveNote,
+  onOpenShell,
+  onTerminalInput,
+  onTerminalResize,
   onClosePanel,
   terminalHeight,
   onTerminalHeightChange,
 }) {
+  const panelOpen = bottomState !== "closed";
+  const shellOpen = bottomState === "shell";
+  const testOpen = bottomState === "approval" || bottomState === "terminal";
+
   return (
     <section
-      className={`code-workspace ${bottomState === "closed" ? "terminal-closed" : ""}`}
+      className={`code-workspace ${panelOpen ? "" : "terminal-closed"}`}
       aria-label="코드 작업공간"
     >
       <CodeEditor
@@ -339,33 +421,50 @@ export function CodeWorkspace({
         onSave={onSaveFile}
         onReload={onReloadFile}
       />
-      {bottomState !== "closed" ? (
+      {panelOpen ? (
         <ResizeHandle
           orientation="horizontal"
           label="터미널 높이 조절"
           value={terminalHeight}
           min={160}
-          max={420}
+          max={520}
           direction={-1}
           onResize={onTerminalHeightChange}
         />
       ) : null}
       <section
-        className={`bottom-panel ${bottomState === "closed" ? "closed" : ""}`}
+        className={`bottom-panel ${panelOpen ? "" : "closed"}`}
         aria-label="터미널과 테스트"
       >
         <header>
           <nav aria-label="하단 패널">
-            <button type="button" className="selected">
+            <button
+              type="button"
+              className={shellOpen ? "selected" : ""}
+              onClick={onOpenShell}
+            >
               <TerminalSquare size={14} /> 터미널
             </button>
-            <button type="button" disabled aria-disabled="true" title="테스트 결과는 터미널 탭에 표시됩니다."><TestTube2 size={14} /> 테스트</button>
-            <button type="button" disabled aria-disabled="true" title="문제 패널은 MVP 범위에서 비활성화되어 있습니다.">문제 0</button>
+            <button
+              type="button"
+              className={testOpen ? "selected" : ""}
+              onClick={onRunTest}
+            >
+              <TestTube2 size={14} /> 테스트
+            </button>
+            <button type="button" disabled aria-disabled="true" title="문제 진단은 Java Language Server 연동 이후 제공됩니다.">
+              문제 0
+            </button>
           </nav>
-          {bottomState === "closed" ? (
-            <ActionButton tone="ghost" icon={Play} onClick={onRunTest}>
-              테스트 실행
-            </ActionButton>
+          {!panelOpen ? (
+            <div className="bottom-panel-closed-actions">
+              <ActionButton tone="ghost" icon={TerminalSquare} onClick={onOpenShell}>
+                터미널 열기
+              </ActionButton>
+              <ActionButton tone="ghost" icon={Play} onClick={onRunTest}>
+                테스트 실행
+              </ActionButton>
+            </div>
           ) : (
             <div className="bottom-panel-controls">
               <button type="button" aria-label="패널 접기" onClick={onClosePanel}>
@@ -376,10 +475,14 @@ export function CodeWorkspace({
           )}
         </header>
         {bottomState === "approval" ? (
-          <CommandApproval onConfirm={onApproveRun} onCancel={onCancelRun} />
+          <CommandApproval
+            command={runCommand}
+            onConfirm={onApproveRun}
+            onCancel={onCancelRun}
+          />
         ) : null}
         {bottomState === "terminal" ? (
-          <TerminalContent
+          <TestTerminalContent
             testState={testState}
             output={terminalOutput}
             error={terminalError}
@@ -387,6 +490,14 @@ export function CodeWorkspace({
             onFindCause={onFindCause}
             onRerun={onRunTest}
             onSaveNote={onSaveNote}
+          />
+        ) : null}
+        {bottomState === "shell" ? (
+          <InteractiveTerminal
+            output={terminalOutput}
+            error={terminalError}
+            onInput={onTerminalInput}
+            onResize={onTerminalResize}
           />
         ) : null}
       </section>

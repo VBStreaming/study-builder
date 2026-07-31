@@ -87,6 +87,12 @@ export function transitionLearningState(state, event) {
         : rejected(state);
     case "RESET_ENVIRONMENT":
       return accepted(state, { environment: "empty" });
+    case "OPEN_TERMINAL":
+      return state.terminal === "inactive"
+        ? accepted(state, { terminal: "active" })
+        : accepted(state, {});
+    case "CLOSE_TERMINAL":
+      return accepted(state, { terminal: "inactive" });
     case "REQUEST_RUN":
       return state.editorBuffer === "clean" &&
         (state.run === "idle" ||
@@ -117,8 +123,8 @@ export function transitionLearningState(state, event) {
         ? accepted(state, { agent: "summary" })
         : rejected(state);
     case "START_ASSISTANT":
-      return state.agent === "summary" && state.assistant === "inactive"
-        ? accepted(state, { assistant: "streaming" })
+      return state.agent !== "closed" && state.assistant === "inactive"
+        ? accepted(state, { assistant: "streaming", agent: "summary" })
         : rejected(state);
     case "SHOW_AGENT_HINT":
       return state.agent === "summary" && state.assistant === "streaming"

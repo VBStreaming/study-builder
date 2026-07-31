@@ -18,7 +18,7 @@ const context: ApprovedContext = {
         byteCount: 4,
         revision: 7,
       },
-      terminal: { byteCount: 0, truncated: false },
+      terminal: { byteCount: 0, truncated: false, included: false },
     },
     byteCount: 2,
   },

@@ -1,5 +1,6 @@
 import {
   BookOpenText,
+  CheckCircle2,
   FileCode2,
   Play,
 } from "lucide-react";
@@ -16,13 +17,15 @@ export function LearningGuide({
   file,
   relatedFileExists,
   templateName,
+  savedNote = false,
   onOpenFile,
   onOpenGuide,
   onRunTest,
 }) {
   const current = practiceStep(currentStep);
   const outline = practiceOutline(current);
-  const fileName = file?.relativePath.split("/").at(-1) ?? current.file.split("/").at(-1);
+  const targetFileName = current.file.split("/").at(-1);
+  const openFileName = file?.relativePath.split("/").at(-1) ?? targetFileName;
   const observation = current.verification.kind === "observation";
   const [checkedTasks, setCheckedTasks] = useState([]);
   useEffect(() => setCheckedTasks([]), [currentStep]);
@@ -38,6 +41,22 @@ export function LearningGuide({
         <p className="guide-objective">
           {current.objective}
         </p>
+
+        <div className="guide-quick-start" aria-label="바로 실습">
+          <ActionButton
+            tone="primary"
+            icon={FileCode2}
+            onClick={() => onOpenFile(current.file)}
+          >
+            {relatedFileExists
+              ? `${targetFileName}에서 바로 실습하기`
+              : `${targetFileName} 만들고 바로 실습하기`}
+          </ActionButton>
+          <ActionButton tone="ghost" icon={BookOpenText} onClick={onOpenGuide}>
+            전체 설명 보기
+          </ActionButton>
+        </div>
+
         <section className="guide-outline" aria-labelledby="practice-outline-title">
           <div>
             <span id="practice-outline-title">이번 챕터 목차</span>
@@ -58,7 +77,7 @@ export function LearningGuide({
         <div className="guide-divider" />
         <span className="guide-current">현재 단계 · {currentStep} / {practiceSteps.length}</span>
         <h2>{current.heading}</h2>
-        <p>{fileName}을 시작점으로 이번 챕터의 요청 흐름을 직접 구현하고 확인합니다.</p>
+        <p>{openFileName}을 시작점으로 이번 챕터의 요청 흐름을 직접 구현하고 확인합니다.</p>
         <div className="guide-concepts">
           <span>먼저 이해할 개념</span>
           <ul>{current.concepts.map((item) => <li key={item}>{item}</li>)}</ul>
@@ -95,7 +114,7 @@ export function LearningGuide({
         <div className="guide-action-group">
           <span>관련 파일</span>
           <ActionButton tone="ghost" icon={FileCode2} onClick={() => onOpenFile(current.file)}>
-            {fileName} {relatedFileExists ? "열기" : "직접 만들기"}
+            {targetFileName} {relatedFileExists ? "열기" : "직접 만들기"}
           </ActionButton>
         </div>
         <div className="guide-command">
@@ -104,9 +123,10 @@ export function LearningGuide({
         </div>
       </div>
       <footer className="guide-footer">
-        <ActionButton tone="ghost" icon={BookOpenText} onClick={onOpenGuide}>
-          전체 설명 보기
-        </ActionButton>
+        <span className={`guide-note-state ${savedNote ? "saved" : ""}`}>
+          {savedNote ? <CheckCircle2 size={14} /> : null}
+          {savedNote ? "이 단계의 실습 노트가 저장되어 있습니다." : "실습 결과를 위키 노트로 저장할 수 있습니다."}
+        </span>
         <ActionButton
           tone="primary"
           icon={Play}

@@ -292,6 +292,7 @@ const studyBuilder = {
   terminal: {
     approve: (input: unknown) => ipcRenderer.invoke("sb:terminal:approve", input),
     start: startTerminal,
+    input: (input: unknown) => ipcRenderer.invoke("sb:terminal:input", input),
     resize: (input: unknown) => ipcRenderer.invoke("sb:terminal:resize", input),
     cancel: (input: unknown) => ipcRenderer.invoke("sb:terminal:cancel", input),
     onData: subscribeTerminalData,

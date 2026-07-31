@@ -7,6 +7,13 @@ export class TerminalServiceError extends Error {
   }
 }
 
+const INTERACTIVE_SHELL_COMMAND = {
+  commandId: "interactive-shell",
+  display: "Interactive workspace terminal",
+  executable: "__workspace_shell__",
+  args: [],
+}
+
 function api() {
   if (window.studyBuilder === undefined) {
     throw new TerminalServiceError({
@@ -40,8 +47,17 @@ export function appendTerminalTail(current, chunk) {
 
 export const terminalService = {
   approve: async (command) => unwrap(await api().approve(command)),
-  start: async (approvalToken) =>
-    unwrap(await api().start({ approvalToken, cols: 120, rows: 30 })),
+  start: async (approvalToken, dimensions = { cols: 120, rows: 30 }) =>
+    unwrap(await api().start({ approvalToken, ...dimensions })),
+  openShell: async (dimensions = { cols: 120, rows: 30 }) => {
+    const approval = unwrap(await api().approve(INTERACTIVE_SHELL_COMMAND))
+    return unwrap(await api().start({
+      approvalToken: approval.approvalToken,
+      ...dimensions,
+    }))
+  },
+  input: async (sessionId, data) =>
+    unwrap(await api().input({ sessionId, data })),
   resize: async (sessionId, cols, rows) =>
     unwrap(await api().resize({ sessionId, cols, rows })),
   cancel: async (sessionId) => unwrap(await api().cancel({ sessionId })),

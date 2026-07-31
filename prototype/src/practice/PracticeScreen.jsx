@@ -9,6 +9,7 @@ import { PracticeNavigation } from "./PracticeNavigation.jsx";
 import { ProjectFileTree } from "./ProjectFileTree.jsx";
 import { ResizeHandle } from "./ResizeHandle.jsx";
 import { SaveToWikiPreview } from "./SaveToWikiPreview.jsx";
+import { TransientNotice } from "./TransientNotice.jsx";
 import { WorkspaceActionDialog } from "./WorkspaceActionDialog.jsx";
 import { useWorkspaceEditor } from "../hooks/useWorkspaceEditor.js";
 import { useAssistantSession } from "../hooks/useAssistantSession.js";
@@ -21,9 +22,21 @@ import {
   practiceNoteForRun,
   practiceStep,
 } from "./practiceData.js";
-import { appendTerminalTail, terminalService } from "../services/terminal-service.js";
+import {
+  appendTerminalTail,
+  terminalService,
+} from "../services/terminal-service.js";
 import { environmentService } from "../services/environment-service.js";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
+
+// study-builder-practice-runtime: interactive terminal and conversational assistant
+import { createJavaFileContent, isJavaFilePath } from "./java-file-template.js";
+
+const TERMINAL_IDLE_TIMEOUT = 5_000;
+
+function sleep(milliseconds) {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
 
 export function PracticeScreen({
   onHome,
@@ -44,6 +57,7 @@ export function PracticeScreen({
   });
   const [terminalSummary, setTerminalSummary] = useState("");
   const [terminalSessionId, setTerminalSessionId] = useState(null);
+  const [terminalKind, setTerminalKind] = useState(null);
   const [terminalError, setTerminalError] = useState(null);
   const [environmentReport, setEnvironmentReport] = useState(null);
   const [environmentOpen, setEnvironmentOpen] = useState(false);
@@ -53,18 +67,23 @@ export function PracticeScreen({
   const positionChangeRef = useRef(onPositionChange);
   const learningStateRef = useRef(learningState);
   const terminalSessionRef = useRef(terminalSessionId);
+  const terminalKindRef = useRef(terminalKind);
   const terminalBufferRef = useRef(terminalBuffer);
   positionChangeRef.current = onPositionChange;
   learningStateRef.current = learningState;
   terminalSessionRef.current = terminalSessionId;
+  terminalKindRef.current = terminalKind;
   terminalBufferRef.current = terminalBuffer;
+
   const testState = learningState.run;
   const bottomState =
-    testState === "idle"
-      ? "closed"
-      : testState === "awaitingApproval"
-        ? "approval"
-        : "terminal";
+    terminalKind === "shell"
+      ? "shell"
+      : testState === "idle"
+        ? "closed"
+        : testState === "awaitingApproval"
+          ? "approval"
+          : "terminal";
   const changeEnvironment = useCommittedEnvironmentTransition(
     learningState.environment,
     onLearningEvent,
@@ -99,6 +118,8 @@ export function PracticeScreen({
   );
   const agent = useAssistantSession({
     file: workspace.file,
+    entries: workspace.entries,
+    stepFile: currentChapter.file,
     setContent: workspace.setContent,
     terminalSummary,
     page: currentChapter.chapter,
@@ -115,6 +136,7 @@ export function PracticeScreen({
 
   useEffect(() => {
     const stopData = terminalService.onData((event) => {
+      if (event.sessionId !== terminalSessionRef.current) return;
       setTerminalBuffer((current) => {
         const next = appendTerminalTail(current.output, event.chunk);
         return {
@@ -124,8 +146,21 @@ export function PracticeScreen({
       });
     });
     const stopExit = terminalService.onExit((event) => {
+      if (event.sessionId !== terminalSessionRef.current) return;
+      const completedKind = terminalKindRef.current;
       setTerminalSessionId(null);
+      setTerminalKind(null);
+      terminalSessionRef.current = null;
+      terminalKindRef.current = null;
       setTerminalSummary(event.summary);
+      if (completedKind === "shell") {
+        onLearningEvent({ type: "CLOSE_TERMINAL" });
+        setTerminalBuffer((current) => ({
+          ...current,
+          output: `${current.output}\r\n[Study Builder] 터미널 세션이 종료되었습니다.\r\n`,
+        }));
+        return;
+      }
       if (learningStateRef.current.run !== "running") return;
       const status =
         event.exitCode === 0 && event.signal === null ? "passed" : "failed";
@@ -134,7 +169,7 @@ export function PracticeScreen({
       });
       void positionChangeRef.current({
         run: {
-          commandLabel: "Studymate tests",
+          commandLabel: currentChapter.command.display,
           status,
           finishedAt: new Date().toISOString(),
           summary: event.summary,
@@ -146,15 +181,22 @@ export function PracticeScreen({
       stopData();
       stopExit();
     };
-  }, [onLearningEvent]);
+  }, [currentChapter.command.display, onLearningEvent]);
 
   useEffect(() => {
     if (
-      agent.stage === "complete" &&
-      learningState.agent === "summary" &&
-      learningState.assistant === "streaming"
+      agent.stage === "complete"
+      && learningState.agent === "summary"
+      && learningState.assistant === "streaming"
     ) {
       onLearningEvent({ type: "SHOW_AGENT_HINT" });
+      return;
+    }
+    if (
+      agent.stage === "error"
+      && learningState.assistant === "streaming"
+    ) {
+      onLearningEvent({ type: "CANCEL_ASSISTANT" });
     }
   }, [
     agent.stage,
@@ -251,7 +293,29 @@ export function PracticeScreen({
     }
   };
 
-  const requestRun = () => {
+  const waitForTerminalIdle = async (timeout = TERMINAL_IDLE_TIMEOUT) => {
+    const startedAt = Date.now();
+    while (terminalSessionRef.current !== null) {
+      if (Date.now() - startedAt >= timeout) return false;
+      await sleep(50);
+    }
+    return true;
+  };
+
+  const stopActiveTerminal = async () => {
+    const sessionId = terminalSessionRef.current;
+    if (sessionId === null) return true;
+    try {
+      await terminalService.cancel(sessionId);
+      return waitForTerminalIdle();
+    } catch (error) {
+      setTerminalError(error instanceof Error ? error.message : "터미널을 중지하지 못했습니다.");
+      return false;
+    }
+  };
+
+  const requestRun = async () => {
+    if (terminalKindRef.current === "shell" && !(await stopActiveTerminal())) return;
     if (!environmentReport?.ready) {
       setTerminalError("실행 전에 Java 21과 Spring Boot 실습 환경을 점검하세요.");
       setEnvironmentOpen(true);
@@ -274,21 +338,94 @@ export function PracticeScreen({
     setTerminalError(null);
     setTerminalBuffer({ output: "", truncated: false });
     setTerminalSummary("");
+    setTerminalKind("test");
+    terminalKindRef.current = "test";
     try {
       const approval = await terminalService.approve(currentChapter.command);
       const session = await terminalService.start(approval.approvalToken);
       setTerminalSessionId(session.sessionId);
+      terminalSessionRef.current = session.sessionId;
     } catch (error) {
+      setTerminalKind(null);
+      terminalKindRef.current = null;
       setTerminalError(error instanceof Error ? error.message : "터미널을 시작하지 못했습니다.");
       onLearningEvent({ type: "RUN_FAILED" });
     }
   };
 
-  const cancelRun = async () => {
+  const openShell = async () => {
+    if (workspace.grant === null) {
+      setTerminalError("상호작용 터미널을 열려면 실습 폴더를 먼저 선택하세요.");
+      return;
+    }
+    if (terminalKindRef.current === "shell" && terminalSessionRef.current !== null) return;
+    if (learningStateRef.current.run === "running") {
+      setTerminalError("테스트가 실행 중입니다. 완료하거나 중지한 뒤 터미널을 여세요.");
+      return;
+    }
+    if (terminalSessionRef.current !== null && !(await stopActiveTerminal())) return;
+    if (learningStateRef.current.run !== "idle") {
+      onLearningEvent({ type: "RESET_RUN" });
+    }
+    setTerminalError(null);
+    setTerminalSummary("");
+    setTerminalBuffer({
+      output: "[Study Builder] 실습 폴더에서 터미널을 시작합니다…\r\n",
+      truncated: false,
+    });
+    setTerminalKind("shell");
+    terminalKindRef.current = "shell";
+    try {
+      const session = await terminalService.openShell();
+      setTerminalSessionId(session.sessionId);
+      terminalSessionRef.current = session.sessionId;
+      onLearningEvent({ type: "OPEN_TERMINAL" });
+    } catch (error) {
+      setTerminalKind(null);
+      terminalKindRef.current = null;
+      setTerminalError(error instanceof Error ? error.message : "상호작용 터미널을 시작하지 못했습니다.");
+    }
+  };
+
+  const writeShell = async (data) => {
     const sessionId = terminalSessionRef.current;
-    const transition = onLearningEvent({ type: "CANCEL_RUN" });
-    if (transition.ok) learningStateRef.current = transition.state;
+    if (sessionId === null || terminalKindRef.current !== "shell") return;
+    try {
+      await terminalService.input(sessionId, data);
+    } catch (error) {
+      setTerminalError(error instanceof Error ? error.message : "터미널 입력을 전달하지 못했습니다.");
+    }
+  };
+
+  const resizeTerminal = async (cols, rows) => {
+    const sessionId = terminalSessionRef.current;
     if (sessionId === null) return;
+    try {
+      await terminalService.resize(sessionId, cols, rows);
+    } catch {
+      // The PTY may have exited between ResizeObserver and this request.
+    }
+  };
+
+  const cancelRun = async () => {
+    const kind = terminalKindRef.current;
+    const sessionId = terminalSessionRef.current;
+    const run = learningStateRef.current.run;
+    if (run === "awaitingApproval" || run === "running") {
+      const transition = onLearningEvent({ type: "CANCEL_RUN" });
+      if (transition.ok) learningStateRef.current = transition.state;
+    } else if (run === "failed" || run === "passed") {
+      const transition = onLearningEvent({ type: "RESET_RUN" });
+      if (transition.ok) learningStateRef.current = transition.state;
+    }
+    if (sessionId === null) {
+      if (kind === "shell") {
+        setTerminalKind(null);
+        terminalKindRef.current = null;
+        onLearningEvent({ type: "CLOSE_TERMINAL" });
+      }
+      return;
+    }
     try {
       await terminalService.cancel(sessionId);
     } catch (error) {
@@ -299,7 +436,9 @@ export function PracticeScreen({
   useEffect(
     () =>
       registerCleanup(async (cleanup) => {
-        if (cleanup.includes("terminal")) await cancelRun();
+        if (cleanup.includes("terminal") || terminalSessionRef.current !== null) {
+          await cancelRun();
+        }
         if (cleanup.includes("assistant")) {
           agent.cancel();
           agent.close();
@@ -313,19 +452,32 @@ export function PracticeScreen({
     [agent, onLearningEvent, registerCleanup, workspace],
   );
 
+  const openAgent = () => {
+    if (learningStateRef.current.agent === "closed") {
+      const result = onLearningEvent({ type: "OPEN_AGENT_SUMMARY" });
+      if (result.ok) learningStateRef.current = result.state;
+    }
+    agent.openPanel();
+  };
+
   const findCause = async () => {
-    const result = onLearningEvent({ type: "OPEN_AGENT_SUMMARY" });
-    if (result.ok) await agent.findCause();
+    openAgent();
+    await agent.findCause();
   };
 
   const confirmContext = async () => {
-    const result = onLearningEvent({ type: "START_ASSISTANT" });
-    if (result.ok) await agent.start();
+    const transition = onLearningEvent({ type: "START_ASSISTANT" });
+    if (!transition.ok) return;
+    learningStateRef.current = transition.state;
+    if (!(await agent.start())) {
+      const cancelled = onLearningEvent({ type: "CANCEL_ASSISTANT" });
+      if (cancelled.ok) learningStateRef.current = cancelled.state;
+    }
   };
 
   const reviewDiff = () => {
-    const result = onLearningEvent({ type: "REVIEW_DIFF" });
-    if (result.ok) agent.review();
+    onLearningEvent({ type: "REVIEW_DIFF" });
+    agent.review();
   };
 
   const applyDiff = () => {
@@ -396,166 +548,193 @@ export function PracticeScreen({
         <main className="practice-welcome" aria-labelledby="practice-welcome-title">
           <FolderGit2 size={36} aria-hidden="true" />
           <span>로컬 실습 환경</span>
-          <h1 id="practice-welcome-title">실습할 폴더를 먼저 선택하세요.</h1>
+          <h1 id="practice-welcome-title">
+            {workspace.pending ? "이전에 사용한 실습 폴더를 연결하는 중입니다." : "실습할 폴더를 먼저 선택하세요."}
+          </h1>
           <p>
             빈 폴더를 선택하면 Studymate Spring Boot 프로젝트를 생성할 수 있습니다.
             기존 폴더를 선택하면 파일을 그대로 사용하며 덮어쓰지 않습니다.
           </p>
-          {workspace.error || workspace.message ? (
-            <p role={workspace.error ? "alert" : "status"}>
-              {workspace.error ?? workspace.message}
-            </p>
-          ) : null}
-          <div>
-            <ActionButton icon={BookOpenText} onClick={onOpenWiki}>
-              강의 먼저 보기
-            </ActionButton>
-            <ActionButton
-              tone="primary"
-              icon={FolderGit2}
-              aria-label="작업공간 폴더 선택"
-              onClick={() => void selectWorkspace()}
-            >
-              실습 폴더 선택
-            </ActionButton>
-          </div>
-        </main>
-      ) : (
-      <div className="practice-body">
-        <PracticeNavigation
-          workspace={workspace.grant}
-          environmentReport={environmentReport}
-          currentStep={position.step}
-          completedSteps={completedSteps}
-          onStepChange={(step, event) => {
-            if (onNavigateStep) {
-              void onNavigateStep(step, event);
-              return;
-            }
-            onLearningEvent({ type: "RESET_RUN" });
-            void onPositionChange({
-              step: step.id,
-              page: step.pageId,
-              run: null,
-            });
-          }}
-          onChangeWorkspace={() => void selectWorkspace()}
-        />
-        <ResizeHandle
-          label="실습 목록 너비 조절"
-          value={layout.values.nav}
-          min={layout.compact ? 56 : 180}
-          max={300}
-          onResize={layout.setNavigationWidth}
-        />
-        {!agent.open ? (
-          <>
-            <LearningGuide
-              currentStep={position.step}
-              file={workspace.file}
-              relatedFileExists={relatedFile !== undefined}
-              templateName={environmentReport?.template?.displayName}
-              onOpenFile={async (relativePath) => {
-                const existing = workspace.entries.find(
-                  (entry) => entry.relativePath === relativePath,
-                );
-                if (existing) {
-                  await workspace.selectEntry(existing);
-                  return;
-                }
-                await workspace.create("file", relativePath);
-              }}
-              onOpenGuide={onOpenWiki}
-              onRunTest={requestRun}
-            />
-            <ResizeHandle
-              label="학습 가이드 너비 조절"
-              value={layout.values.guide}
-              min={240}
-              max={480}
-              onResize={layout.setGuideWidth}
-            />
-          </>
-        ) : null}
-        <div className="workspace-region">
-          <ProjectFileTree
-            grant={workspace.grant}
-            action={workspaceActions.action}
-            onActionConfirm={workspaceActions.confirm}
-            onActionCancel={workspaceActions.cancel}
-            entries={workspace.entries}
-            selectedPath={workspace.selectedPath}
-            dirtyPath={workspace.dirty ? workspace.file?.relativePath : null}
-            pending={workspace.pending}
-            onConnect={() => void selectWorkspace()}
-            onSelect={(entry) => void workspace.selectEntry(entry)}
-            onCreateFile={workspaceActions.createFile}
-            onCreateDirectory={workspaceActions.createDirectory}
-            onRename={workspaceActions.rename}
-            onTrash={workspaceActions.trash}
-            onRefresh={workspace.refreshTree}
-            query={fileQuery}
-          />
-          <ResizeHandle
-            label="파일 목록 너비 조절"
-            value={layout.values.file}
-            min={144}
-            max={280}
-            onResize={layout.setFileTreeWidth}
-          />
-          <CodeWorkspace
-            file={workspace.file}
-            dirty={workspace.dirty}
-            conflict={workspace.conflict}
-            pending={workspace.pending}
-            onFileChange={workspace.setContent}
-            onSaveFile={() => void saveEditor()}
-            onReloadFile={() => void workspace.reload()}
-            bottomState={bottomState}
-            testState={testState}
-            terminalOutput={terminalBuffer.output}
-            terminalError={terminalError}
-            onApproveRun={() => void approveRun()}
-            onCancelRun={() => onLearningEvent({ type: "CANCEL_RUN" })}
-            onCancelTerminal={() => void cancelRun()}
-            onFindCause={() => void findCause()}
-            onRunTest={requestRun}
-            onSaveNote={showSavePreview}
-            onClosePanel={() => void cancelRun()}
-            terminalHeight={layout.values.terminal}
-            onTerminalHeightChange={layout.setTerminalHeight}
-          />
-          {workspace.message || workspace.error ? (
-            <div
-              className={`workspace-feedback ${workspace.error ? "error" : ""}`}
-              role={workspace.error ? "alert" : "status"}
-            >
-              {workspace.error ?? workspace.message}
+          {!workspace.pending ? (
+            <div>
+              <ActionButton icon={BookOpenText} onClick={onOpenWiki}>
+                강의 먼저 보기
+              </ActionButton>
+              <ActionButton
+                tone="primary"
+                icon={FolderGit2}
+                aria-label="작업공간 폴더 선택"
+                onClick={() => void selectWorkspace()}
+              >
+                실습 폴더 선택
+              </ActionButton>
             </div>
           ) : null}
+        </main>
+      ) : (
+        <div className="practice-body">
+          <PracticeNavigation
+            workspace={workspace.grant}
+            environmentReport={environmentReport}
+            currentStep={position.step}
+            completedSteps={completedSteps}
+            onStepChange={(step, event) => {
+              if (onNavigateStep) {
+                void onNavigateStep(step, event);
+                return;
+              }
+              onLearningEvent({ type: "RESET_RUN" });
+              void onPositionChange({
+                step: step.id,
+                page: step.pageId,
+                run: null,
+              });
+            }}
+            onChangeWorkspace={() => void selectWorkspace()}
+          />
+          <ResizeHandle
+            label="실습 목록 너비 조절"
+            value={layout.values.nav}
+            min={layout.compact ? 56 : 180}
+            max={300}
+            onResize={layout.setNavigationWidth}
+          />
+          {!agent.open ? (
+            <>
+              <LearningGuide
+                currentStep={position.step}
+                file={workspace.file}
+                relatedFileExists={relatedFile !== undefined}
+                templateName={environmentReport?.template?.displayName}
+                savedNote={savedNote}
+                onOpenFile={async (relativePath) => {
+                  const existing = workspace.entries.find(
+                    (entry) => entry.relativePath === relativePath,
+                  );
+                  if (existing) {
+                    await workspace.selectEntry(existing);
+                    return;
+                  }
+                  const segments = relativePath.split("/").filter(Boolean);
+                  const knownDirectories = new Set(
+                    workspace.entries
+                      .filter((entry) => entry.kind === "directory")
+                      .map((entry) => entry.relativePath),
+                  );
+                  let parent = "";
+                  for (const segment of segments.slice(0, -1)) {
+                    parent = parent ? `${parent}/${segment}` : segment;
+                    if (knownDirectories.has(parent)) continue;
+                    if (!(await workspace.create("directory", parent))) return;
+                    knownDirectories.add(parent);
+                  }
+                  await workspace.create(
+                    "file",
+                    relativePath,
+                    isJavaFilePath(relativePath)
+                      ? createJavaFileContent(relativePath, "auto")
+                      : "",
+                  );
+                }}
+                onOpenGuide={onOpenWiki}
+                onRunTest={() => void requestRun()}
+              />
+              <ResizeHandle
+                label="학습 가이드 너비 조절"
+                value={layout.values.guide}
+                min={240}
+                max={480}
+                onResize={layout.setGuideWidth}
+              />
+            </>
+          ) : null}
+          <div className="workspace-region">
+            <ProjectFileTree
+              grant={workspace.grant}
+              action={workspaceActions.action}
+              onActionConfirm={workspaceActions.confirm}
+              onActionCancel={workspaceActions.cancel}
+              entries={workspace.entries}
+              selectedPath={workspace.selectedPath}
+              dirtyPath={workspace.dirty ? workspace.file?.relativePath : null}
+              pending={workspace.pending}
+              onConnect={() => void selectWorkspace()}
+              onSelect={(entry) => void workspace.selectEntry(entry)}
+              onCreateFile={workspaceActions.createFile}
+              onCreateDirectory={workspaceActions.createDirectory}
+              onRename={workspaceActions.rename}
+              onTrash={workspaceActions.trash}
+              onRefresh={workspace.refreshTree}
+              query={fileQuery}
+            />
+            <ResizeHandle
+              label="파일 목록 너비 조절"
+              value={layout.values.file}
+              min={144}
+              max={320}
+              onResize={layout.setFileTreeWidth}
+            />
+            <CodeWorkspace
+              file={workspace.file}
+              dirty={workspace.dirty}
+              conflict={workspace.conflict}
+              pending={workspace.pending}
+              onFileChange={workspace.setContent}
+              onSaveFile={() => void saveEditor()}
+              onReloadFile={() => void workspace.reload()}
+              bottomState={bottomState}
+              testState={testState}
+              runCommand={currentChapter.command}
+              terminalOutput={terminalBuffer.output}
+              terminalError={terminalError}
+              onApproveRun={() => void approveRun()}
+              onCancelRun={() => void cancelRun()}
+              onCancelTerminal={() => void cancelRun()}
+              onFindCause={() => void findCause()}
+              onRunTest={() => void requestRun()}
+              onSaveNote={showSavePreview}
+              onOpenShell={() => void openShell()}
+              onTerminalInput={(data) => void writeShell(data)}
+              onTerminalResize={(cols, rows) => void resizeTerminal(cols, rows)}
+              onClosePanel={() => void cancelRun()}
+              terminalHeight={layout.values.terminal}
+              onTerminalHeightChange={layout.setTerminalHeight}
+            />
+          </div>
+          <AgentPanel
+            open={agent.open}
+            stage={agent.stage}
+            preview={agent.preview}
+            messages={agent.messages}
+            draft={agent.draft}
+            error={agent.error}
+            proposal={agent.proposal}
+            file={workspace.file}
+            relatedPaths={agent.relatedPaths}
+            includeTerminal={agent.includeTerminal}
+            onIncludeTerminalChange={agent.setIncludeTerminal}
+            onDraftChange={agent.setDraft}
+            onPrepareQuestion={agent.prepare}
+            onOpen={openAgent}
+            onClose={closeAgent}
+            onConfirmContext={() => void confirmContext()}
+            onReviewDiff={reviewDiff}
+            onApply={applyDiff}
+            onCancelDiff={() => {
+              agent.cancelReview();
+              onLearningEvent({ type: "RETURN_TO_HINT" });
+            }}
+            onCancelRequest={cancelAssistant}
+            onRerun={() => void requestRun()}
+            onResetConversation={agent.resetConversation}
+          />
         </div>
-        <AgentPanel
-          open={agent.open}
-          stage={agent.stage}
-          preview={agent.preview}
-          content={agent.content}
-          error={agent.error}
-          proposal={agent.proposal}
-          file={workspace.file}
-          onOpen={() => void findCause()}
-          onClose={closeAgent}
-          onConfirmContext={() => void confirmContext()}
-          onReviewDiff={reviewDiff}
-          onApply={applyDiff}
-          onCancelDiff={() => {
-            agent.cancelReview();
-            onLearningEvent({ type: "RETURN_TO_HINT" });
-          }}
-          onCancelRequest={cancelAssistant}
-          onRerun={requestRun}
-        />
-      </div>
       )}
+      <TransientNotice
+        message={workspace.error ?? workspace.message}
+        tone={workspace.error ? "error" : "success"}
+        onDismiss={workspace.clearFeedback}
+      />
       {savePreview.open ? (
         <SaveToWikiPreview
           note={practiceNote}
@@ -564,11 +743,6 @@ export function PracticeScreen({
           error={savePreview.error}
           onSave={() => void saveNote()}
         />
-      ) : null}
-      {savedNote ? (
-        <div className="practice-saved-note" role="status">
-          이전 실습 노트가 이 페이지의 위키에 저장되어 있습니다.
-        </div>
       ) : null}
       {workspaceActions.action?.type === "trash" ? (
         <WorkspaceActionDialog

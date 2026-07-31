@@ -1,5 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { assistantService } from "../services/assistant-service.js";
+import {
+  contextSummary,
+  relatedContextPaths,
+} from "../practice/assistant-context.js";
+
+const GENERIC_QUESTION =
+  "현재 파일과 관련 파일의 역할을 연결해서 설명하고, 다음 구현 순서를 알려주세요.";
+const FAILURE_QUESTION =
+  "현재 코드와 테스트 또는 터미널 결과를 함께 보고 실패 원인, 관련 코드 위치, 다음 수정 순서를 설명해 주세요.";
 
 export function useAssistantSession({
   file,
@@ -7,22 +16,55 @@ export function useAssistantSession({
   terminalSummary,
   page,
   step,
+  entries = [],
+  stepFile = "",
 }) {
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState("summary");
   const [preview, setPreview] = useState(null);
-  const [content, setResponseContent] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState("");
   const [error, setError] = useState(null);
   const [proposal, setProposal] = useState(null);
+  const [includeTerminal, setIncludeTerminal] = useState(true);
   const requestRef = useRef(null);
-  const pendingTextRef = useRef("");
-  const pendingEndRef = useRef(null);
+  const preparedQuestionRef = useRef("");
+  const activeAssistantIdRef = useRef(null);
   const fileRef = useRef(file);
   fileRef.current = file;
 
+  const relatedPaths = useMemo(
+    () => relatedContextPaths(entries, file?.relativePath, stepFile),
+    [entries, file?.relativePath, stepFile],
+  );
+
   useEffect(() => {
-    const complete = (event) => {
-      pendingEndRef.current = null;
+    const stopChunk = assistantService.onChunk((event) => {
+      if (event.requestId !== requestRef.current) return;
+      const assistantId = activeAssistantIdRef.current;
+      if (assistantId === null) return;
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === assistantId
+            ? { ...message, content: message.content + event.text }
+            : message,
+        ),
+      );
+    });
+
+    const stopEnd = assistantService.onEnd((event) => {
+      if (event.requestId !== requestRef.current) return;
+      requestRef.current = null;
+      activeAssistantIdRef.current = null;
+      if (event.outcome === "cancelled") {
+        setStage("complete");
+        return;
+      }
+      if (event.outcome === "failed") {
+        setError("AI 응답을 완료하지 못했습니다. 제공자 설정과 네트워크 상태를 확인해 주세요.");
+        setStage("error");
+        return;
+      }
       const current = fileRef.current;
       setProposal(
         event.proposal
@@ -32,49 +74,10 @@ export function useAssistantSession({
           : null,
       );
       setStage("complete");
-    };
-    const reveal = window.setInterval(() => {
-      const pending = pendingTextRef.current;
-      if (pending.length === 0) {
-        if (pendingEndRef.current !== null) complete(pendingEndRef.current);
-        return;
-      }
-      const size = Math.min(64, Math.max(4, Math.ceil(pending.length / 120)));
-      pendingTextRef.current = pending.slice(size);
-      setResponseContent((current) => current + pending.slice(0, size));
-      if (pendingTextRef.current.length === 0 && pendingEndRef.current !== null) {
-        complete(pendingEndRef.current);
-      }
-    }, 16);
-    const stopChunk = assistantService.onChunk((event) => {
-      if (event.requestId !== requestRef.current) return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        setResponseContent((current) => current + event.text);
-      } else {
-        pendingTextRef.current += event.text;
-      }
+      setDraft("");
     });
-    const stopEnd = assistantService.onEnd((event) => {
-      if (event.requestId !== requestRef.current) return;
-      requestRef.current = null;
-      if (event.outcome === "cancelled") {
-        pendingTextRef.current = "";
-        pendingEndRef.current = null;
-        setStage("summary");
-        return;
-      }
-      if (event.outcome === "failed") {
-        pendingTextRef.current = "";
-        pendingEndRef.current = null;
-        setError("AI 응답을 완료하지 못했습니다. 제공자 설정을 확인해 주세요.");
-        setStage("error");
-        return;
-      }
-      if (pendingTextRef.current.length === 0) complete(event);
-      else pendingEndRef.current = event;
-    });
+
     return () => {
-      window.clearInterval(reveal);
       stopChunk();
       stopEnd();
       if (requestRef.current !== null) {
@@ -84,61 +87,131 @@ export function useAssistantSession({
   }, []);
 
   useEffect(() => {
-    if (requestRef.current === null) return;
-    void assistantService.cancel(requestRef.current);
-    requestRef.current = null;
+    if (requestRef.current !== null) {
+      void assistantService.cancel(requestRef.current);
+      requestRef.current = null;
+    }
+    setPreview(null);
+    setMessages([]);
+    setDraft("");
+    setProposal(null);
+    setError(null);
     setStage("summary");
   }, [file?.relativePath]);
 
-  const findCause = async () => {
+  const prepare = async (question = draft) => {
+    const normalized = question.trim();
     setOpen(true);
-    setResponseContent("");
     setProposal(null);
     setError(null);
     if (file === null) {
       setError("도움을 받을 텍스트 파일을 먼저 선택해 주세요.");
       setStage("error");
-      return;
+      return false;
     }
+    if (file.content !== file.savedContent) {
+      setError("AI가 최신 코드를 읽을 수 있도록 현재 파일을 먼저 저장해 주세요.");
+      setStage("error");
+      return false;
+    }
+    if (!normalized) {
+      setError("질문을 입력해 주세요.");
+      setStage("error");
+      return false;
+    }
+    preparedQuestionRef.current = normalized;
+    setDraft(normalized);
     setStage("loadingPreview");
     try {
       const nextPreview = await assistantService.preview({
         relativePath: file.relativePath,
-        question: "현재 테스트 실패 원인과 다음 수정 단계를 설명해 주세요.",
+        question: normalized,
         page,
         step,
         terminalSummary,
+        includeTerminal,
+        relatedPaths,
+        history: messages,
       });
       setPreview(nextPreview);
       setStage("preview");
+      return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "문맥을 확인하지 못했습니다.");
       setStage("error");
+      return false;
     }
   };
 
+  const invalidatePreview = () => {
+    setPreview(null);
+    preparedQuestionRef.current = "";
+    if (stage === "preview") setStage("summary");
+  };
+
+  const changeDraft = (value) => {
+    setDraft(value);
+    if (preview !== null) invalidatePreview();
+  };
+
+  const changeIncludeTerminal = (value) => {
+    setIncludeTerminal(value);
+    if (preview !== null) invalidatePreview();
+  };
+
+  const findCause = async () => {
+    const question = terminalSummary.trim() ? FAILURE_QUESTION : GENERIC_QUESTION;
+    setDraft(question);
+    return prepare(question);
+  };
+
   const start = async () => {
-    if (preview === null) return;
-    setResponseContent("");
-    pendingTextRef.current = "";
-    pendingEndRef.current = null;
+    if (preview === null || !preparedQuestionRef.current) return false;
+    const question = preparedQuestionRef.current;
+    const userMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      content: question,
+    };
+    const assistantMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: "",
+    };
+    activeAssistantIdRef.current = assistantMessage.id;
+    setMessages((current) => [...current, userMessage, assistantMessage]);
     setError(null);
     setStage("streaming");
+    const requestId = crypto.randomUUID();
+    requestRef.current = requestId;
     try {
-      const started = await assistantService.start(preview.previewToken);
-      requestRef.current = started.requestId;
+      await assistantService.start(preview.previewToken, requestId);
+      return true;
     } catch (caught) {
+      requestRef.current = null;
+      activeAssistantIdRef.current = null;
+      setMessages((current) => current.filter(
+        (message) => message.id !== assistantMessage.id && message.id !== userMessage.id,
+      ));
       setError(caught instanceof Error ? caught.message : "AI 요청을 시작하지 못했습니다.");
       setStage("error");
+      return false;
     }
   };
 
   const cancel = () => {
-    pendingTextRef.current = "";
-    pendingEndRef.current = null;
+    const assistantId = activeAssistantIdRef.current;
     if (requestRef.current !== null) {
       void assistantService.cancel(requestRef.current);
+      requestRef.current = null;
     }
+    activeAssistantIdRef.current = null;
+    if (assistantId !== null) {
+      setMessages((current) => current.filter(
+        (message) => message.id !== assistantId || message.content.trim() !== "",
+      ));
+    }
+    setStage("complete");
   };
 
   const apply = () => {
@@ -161,10 +234,18 @@ export function useAssistantSession({
     open,
     stage,
     preview,
-    content,
+    messages,
+    draft,
     error,
     proposal,
+    includeTerminal,
+    relatedPaths,
+    contextLabel: contextSummary(relatedPaths),
+    openPanel: () => setOpen(true),
+    setDraft: changeDraft,
+    setIncludeTerminal: changeIncludeTerminal,
     findCause,
+    prepare,
     start,
     cancel,
     apply,
@@ -174,5 +255,14 @@ export function useAssistantSession({
     },
     review: () => setStage("diff"),
     cancelReview: () => setStage("complete"),
+    resetConversation: () => {
+      cancel();
+      setMessages([]);
+      setPreview(null);
+      setProposal(null);
+      setDraft("");
+      setError(null);
+      setStage("summary");
+    },
   };
 }

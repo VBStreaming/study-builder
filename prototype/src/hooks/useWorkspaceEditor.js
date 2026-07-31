@@ -52,6 +52,13 @@ export function useWorkspaceEditor({
     dirtyChangeRef.current?.(dirty)
   }, [dirty])
 
+  // study-builder-practice-runtime: transient feedback
+  useEffect(() => {
+    if (message === null || error !== null) return undefined
+    const timer = window.setTimeout(() => setMessage(null), 4200)
+    return () => window.clearTimeout(timer)
+  }, [message, error])
+
   useEffect(() => () => connectionAbortRef.current?.abort(), [])
 
   useEffect(() => {
@@ -428,6 +435,10 @@ export function useWorkspaceEditor({
     pending,
     message,
     error,
+    clearFeedback: () => {
+      setMessage(null)
+      setError(null)
+    },
     connect,
     selectEntry,
     setContent: (content) => setFile((current) =>

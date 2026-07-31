@@ -3,10 +3,35 @@ import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 import { COURSE_APPROVED_COMMANDS } from "./course-approved-commands.js"
 
+export const INTERACTIVE_SHELL_COMMAND = {
+  commandId: "interactive-shell",
+  display: "Interactive workspace terminal",
+  executable: "__workspace_shell__",
+  args: [],
+} as const
+
 export const APPROVED_COMMANDS = COURSE_APPROVED_COMMANDS
 
 export const APPROVED_COMMAND = APPROVED_COMMANDS[0]!
-export type ApprovedCommand = (typeof APPROVED_COMMANDS)[number]
+export type ApprovedCommand =
+  | (typeof APPROVED_COMMANDS)[number]
+  | typeof INTERACTIVE_SHELL_COMMAND
+
+function sameCommand(
+  value: {
+    readonly commandId: string
+    readonly display: string
+    readonly executable: string
+    readonly args: readonly string[]
+  },
+  command: ApprovedCommand,
+): boolean {
+  return value.commandId === command.commandId
+    && value.display === command.display
+    && value.executable === command.executable
+    && value.args.length === command.args.length
+    && value.args.every((arg, index) => arg === command.args[index])
+}
 
 export function approvedCommand(value: {
   readonly commandId: string
@@ -14,13 +39,10 @@ export function approvedCommand(value: {
   readonly executable: string
   readonly args: readonly string[]
 }): ApprovedCommand | null {
-  return APPROVED_COMMANDS.find((command) =>
-    value.commandId === command.commandId
-    && value.display === command.display
-    && value.executable === command.executable
-    && value.args.length === command.args.length
-    && value.args.every((arg, index) => arg === command.args[index])
-  ) ?? null
+  if (sameCommand(value, INTERACTIVE_SHELL_COMMAND)) {
+    return INTERACTIVE_SHELL_COMMAND
+  }
+  return APPROVED_COMMANDS.find((command) => sameCommand(value, command)) ?? null
 }
 
 export async function approvedExecutable(

@@ -16,6 +16,7 @@ const BOUNDS = {
   wikiDocumentBytes: 1_024 * 1_024,
   terminalArgs: 32,
   terminalArg: 1_024,
+  terminalInputBytes: 64 * 1_024,
   eventChunkBytes: 64 * 1_024,
   proposalBytes: 2 * 1_024 * 1_024,
 }
@@ -46,6 +47,7 @@ const IPC_CONTRACTS = [
   { member: "workspace.onDidChange", channel: "sb:workspace:did-change", kind: "event", payload: ["watchId", "sequence", "changes"], success: ["unsubscribe"], prerequisite: "owned watch ID and monotonic sequence", failures: [], cancellation: "synchronous idempotent listener unsubscribe; watcher remains active" },
   { member: "terminal.approve", channel: "sb:terminal:approve", kind: "invoke", payload: ["commandId", "display", "executable", "args"], success: ["approvalToken", "expiresAt"], prerequisite: "selected workspace, no active PTY, CommandApproval confirmed", failures: ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT"], cancellation: "none" },
   { member: "terminal.start", channel: "sb:terminal:start", kind: "invoke", payload: ["approvalToken", "cols", "rows"], success: ["sessionId"], prerequisite: "matching unexpired one-use approval", failures: ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROCESS_ERROR"], cancellation: "none" },
+  { member: "terminal.input", channel: "sb:terminal:input", kind: "invoke", payload: ["sessionId", "data"], success: ["sessionId", "accepted"], prerequisite: "owned interactive terminal session", failures: ["INVALID_INPUT", "PERMISSION_DENIED", "PROCESS_ERROR"], cancellation: "none" },
   { member: "terminal.resize", channel: "sb:terminal:resize", kind: "invoke", payload: ["sessionId", "cols", "rows"], success: ["sessionId"], prerequisite: "active owned session", failures: ["INVALID_INPUT", "NOT_FOUND", "PROCESS_ERROR"], cancellation: "none" },
   { member: "terminal.cancel", channel: "sb:terminal:cancel", kind: "invoke", payload: ["sessionId"], success: ["sessionId", "stopped"], prerequisite: "owned session or already ended", failures: ["INVALID_INPUT", "PROCESS_ERROR"], cancellation: "idempotent" },
   { member: "terminal.onData", channel: "sb:terminal:data", kind: "event", payload: ["sessionId", "chunk"], success: ["unsubscribe"], prerequisite: "owned session ID", failures: [], cancellation: "synchronous idempotent unsubscribe; no replay" },

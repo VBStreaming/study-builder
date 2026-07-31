@@ -600,6 +600,17 @@ export function validateTerminalStart(
   return success({ approvalToken: approvalToken.value, ...dimensions.value })
 }
 
+export function validateTerminalInput(
+  value: unknown,
+): Result<{ readonly sessionId: string; readonly data: string }> {
+  const record = exactRecord(value, ["sessionId", "data"])
+  if (!record.ok) return record
+  const sessionId = identifier(record.value["sessionId"])
+  const data = boundedBytes(record.value["data"], 1, 64 * 1_024)
+  if (!sessionId.ok || !data.ok) return failure("INVALID_INPUT")
+  return success({ sessionId: sessionId.value, data: data.value })
+}
+
 export function validateTerminalResize(
   value: unknown,
 ): Result<{ readonly sessionId: string; readonly cols: number; readonly rows: number }> {
@@ -829,6 +840,7 @@ export const INPUT_VALIDATORS = {
   "workspace.initializeTemplate": validateWorkspaceInitializeTemplate,
   "terminal.approve": validateTerminalApprove,
   "terminal.start": validateTerminalStart,
+  "terminal.input": validateTerminalInput,
   "terminal.resize": validateTerminalResize,
   "terminal.cancel": validateTerminalCancel,
   "provider.save": validateProviderSave,

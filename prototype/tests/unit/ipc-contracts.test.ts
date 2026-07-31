@@ -70,6 +70,7 @@ const EXPECTED_ROWS = [
   ["workspace.onDidChange", "sb:workspace:did-change", ["watchId", "sequence", "changes"], ["unsubscribe"]],
   ["terminal.approve", "sb:terminal:approve", ["commandId", "display", "executable", "args"], ["approvalToken", "expiresAt"]],
   ["terminal.start", "sb:terminal:start", ["approvalToken", "cols", "rows"], ["sessionId"]],
+  ["terminal.input", "sb:terminal:input", ["sessionId", "data"], ["sessionId", "accepted"]],
   ["terminal.resize", "sb:terminal:resize", ["sessionId", "cols", "rows"], ["sessionId"]],
   ["terminal.cancel", "sb:terminal:cancel", ["sessionId"], ["sessionId", "stopped"]],
   ["terminal.onData", "sb:terminal:data", ["sessionId", "chunk"], ["unsubscribe"]],
@@ -117,6 +118,7 @@ const EXPECTED_POLICIES = [
   ["workspace.onDidChange", "owned watch ID and monotonic sequence", [], "synchronous idempotent listener unsubscribe; watcher remains active"],
   ["terminal.approve", "selected workspace, no active PTY, CommandApproval confirmed", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT"], "none"],
   ["terminal.start", "matching unexpired one-use approval", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROCESS_ERROR"], "none"],
+  ["terminal.input", "owned interactive terminal session", ["INVALID_INPUT", "PERMISSION_DENIED", "PROCESS_ERROR"], "none"],
   ["terminal.resize", "active owned session", ["INVALID_INPUT", "NOT_FOUND", "PROCESS_ERROR"], "none"],
   ["terminal.cancel", "owned session or already ended", ["INVALID_INPUT", "PROCESS_ERROR"], "idempotent"],
   ["terminal.onData", "owned session ID", [], "synchronous idempotent unsubscribe; no replay"],
@@ -168,8 +170,8 @@ describe("IPC contracts", () => {
 
     // Then: every row and fixed channel is exact and unique.
     expect(publicRows).toEqual(EXPECTED_ROWS)
-    expect(new Set(channels).size).toBe(44)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(39)
+    expect(new Set(channels).size).toBe(45)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(40)
     expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(5)
   })
 
@@ -188,7 +190,7 @@ describe("IPC contracts", () => {
     const policyCount = policies.length
 
     // Then: every policy and shared bound is pinned exactly.
-    expect(policyCount).toBe(44)
+    expect(policyCount).toBe(45)
     expect(policies).toEqual(EXPECTED_POLICIES)
     expect(Contracts.ERROR_CODES).toEqual([
       "INVALID_INPUT",
@@ -219,6 +221,7 @@ describe("IPC contracts", () => {
       wikiDocumentBytes: 1_048_576,
       terminalArgs: 32,
       terminalArg: 1_024,
+      terminalInputBytes: 65_536,
       eventChunkBytes: 65_536,
       proposalBytes: 2_097_152,
     })

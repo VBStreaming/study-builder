@@ -20,6 +20,16 @@ export type {
 
 const PREVIEW_TTL_MS = 60_000
 const MAX_RESPONSE_BYTES = 2 * 1_024 * 1_024
+const ASSISTANT_SYSTEM_PROMPT = [
+  "You are the Study Builder programming tutor embedded in a local Java and Spring Boot workspace.",
+  "Answer in the language used by the learner.",
+  "Use the selected file, related files, terminal output, and prior conversation provided in the JSON snapshot.",
+  "Do not pretend that a test failed when no failure appears in the terminal context.",
+  "Explain the reasoning, relevant project flow, and the smallest useful next action.",
+  "When suggesting code, respect the existing package structure and project conventions.",
+  "Only emit a <study-builder-proposal> block when a concrete full-file replacement is genuinely useful.",
+  "Never claim that a file or command was changed or executed; the learner must approve those actions separately.",
+].join("\n")
 
 type AssistantOptions = {
   readonly readFile: ContextFileReader
@@ -98,10 +108,7 @@ export class AssistantService {
     input: { readonly previewToken: string; readonly requestId: string },
   ): Promise<IpcResult<{ readonly requestId: string }>> {
     const preview = this.previews.get(input.previewToken)
-    if (
-      preview === undefined
-      || preview.ownerId !== ownerId
-    ) {
+    if (preview === undefined || preview.ownerId !== ownerId) {
       return failure("PERMISSION_DENIED")
     }
     this.previews.delete(input.previewToken)
@@ -148,10 +155,7 @@ export class AssistantService {
     if (request?.requestId !== input.requestId) {
       return {
         ok: true,
-        value: {
-          requestId: input.requestId,
-          cancelled: false,
-        },
+        value: { requestId: input.requestId, cancelled: false },
       }
     }
     request.controller.abort()
@@ -183,7 +187,10 @@ export class AssistantService {
       await streamProvider({
         connection: provider,
         ...(this.options.codex === undefined ? {} : { codex: this.options.codex }),
-        messages: [{ role: "user", content: request.context.snapshot }],
+        messages: [
+          { role: "system", content: ASSISTANT_SYSTEM_PROMPT },
+          { role: "user", content: request.context.snapshot },
+        ],
         timeoutMs: 30_000,
         maxBytes: 1_024 * 1_024,
         signal: request.controller.signal,

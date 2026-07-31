@@ -56,6 +56,7 @@ export function createServices(
       "environment.inspect": environmentHandlers?.["environment.inspect"] ?? handler,
       "terminal.approve": terminalHandlers?.handlers["terminal.approve"] ?? handler,
       "terminal.start": terminalHandlers?.handlers["terminal.start"] ?? handler,
+      "terminal.input": terminalHandlers?.handlers["terminal.input"] ?? handler,
       "terminal.resize": terminalHandlers?.handlers["terminal.resize"] ?? handler,
       "terminal.cancel": terminalHandlers?.handlers["terminal.cancel"] ?? handler,
       "provider.list": providerHandlers?.["provider.list"] ?? handler,

@@ -20,6 +20,7 @@ export type TerminalPty = {
     listener: (event: { readonly exitCode: number; readonly signal?: number }) => void,
   ) => { readonly dispose: () => void }
   readonly resize: (cols: number, rows: number) => void
+  readonly write?: (data: string) => void
   readonly kill: (signal?: string) => void
 }
 
@@ -38,6 +39,7 @@ export type PtyFactory = (
 export type TerminalSession = {
   readonly ownerId: number
   readonly sessionId: string
+  readonly kind: "command" | "shell"
   readonly pty: TerminalPty
   readonly subscriptions: Array<{ readonly dispose: () => void }>
   timers: NodeJS.Timeout[]
@@ -55,6 +57,7 @@ export type TerminalServiceOptions = {
   readonly emitExit: (ownerId: number, event: TerminalExitEvent) => void
   readonly ptyFactory?: PtyFactory
   readonly environment?: NodeJS.ProcessEnv
+  readonly platform?: NodeJS.Platform
   readonly setTimer?: typeof setTimeout
   readonly processControl?: TerminalProcessControl
   readonly reportCleanupFailure?: (ownerId: number, sessionId: string) => void

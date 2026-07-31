@@ -1,0 +1,520 @@
+/* Study Builder runtime interaction fixes */
+
+.spring-practice-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--accent-faint);
+}
+
+.spring-practice-entry > div {
+  min-width: 0;
+}
+
+.spring-practice-entry span,
+.spring-practice-entry strong,
+.spring-practice-entry small {
+  display: block;
+}
+
+.spring-practice-entry span {
+  color: var(--accent);
+  font-size: var(--type-caption);
+  font-weight: 700;
+}
+
+.spring-practice-entry strong {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--type-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spring-practice-entry small {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.spring-practice-entry .sb-action {
+  flex: 0 0 auto;
+}
+
+.guide-start-practice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--accent-faint);
+}
+
+.guide-start-practice > div {
+  min-width: 0;
+}
+
+.guide-start-practice span,
+.guide-start-practice strong,
+.guide-start-practice small {
+  display: block;
+}
+
+.guide-start-practice span {
+  color: var(--accent);
+  font-size: var(--type-caption);
+  font-weight: 700;
+}
+
+.guide-start-practice strong {
+  margin-top: 3px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--type-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guide-start-practice small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.guide-start-practice .sb-action {
+  flex: 0 0 auto;
+}
+
+.workspace-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.workspace-feedback > span {
+  min-width: 0;
+  flex: 1;
+}
+
+.workspace-feedback > button {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+}
+
+.workspace-feedback > button:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* The former "saved note" banner represented durable state as a permanent toast. */
+.practice-saved-note {
+  display: none !important;
+}
+
+.bottom-panel-closed-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.bottom-panel.closed nav button {
+  cursor: pointer;
+}
+
+.interactive-terminal {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--terminal-surface);
+}
+
+.interactive-terminal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--terminal-text);
+}
+
+.interactive-terminal-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-caption);
+  font-weight: 650;
+}
+
+.interactive-terminal-heading small {
+  color: var(--terminal-muted);
+  font-size: 10.5px;
+}
+
+.interactive-terminal-error {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--terminal-danger);
+  border-radius: var(--radius-small);
+  color: var(--terminal-danger);
+  font-size: var(--type-caption);
+}
+
+.terminal-xterm.interactive {
+  min-height: 0;
+  cursor: text;
+}
+
+.agent-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.agent-context-heading,
+.agent-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.agent-context-heading > span {
+  color: var(--tertiary);
+  font-size: 10.5px;
+}
+
+.agent-context-files {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-context-files li {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-context-files li span {
+  margin-left: auto;
+  color: var(--accent);
+  font-family: var(--font-sans);
+  font-size: 9px;
+}
+
+.agent-terminal-context {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  cursor: pointer;
+}
+
+.agent-terminal-context input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.agent-terminal-context small {
+  color: var(--tertiary);
+  font-size: 10px;
+}
+
+.agent-empty-conversation {
+  display: grid;
+  place-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-7) var(--space-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  text-align: center;
+}
+
+.agent-empty-conversation svg {
+  color: var(--accent);
+}
+
+.agent-empty-conversation strong {
+  color: var(--ink);
+  font-size: var(--type-label);
+}
+
+.agent-empty-conversation p {
+  margin: 0;
+  font-size: var(--type-caption);
+  line-height: 1.55;
+}
+
+.agent-conversation {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.agent-message {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.agent-message.user {
+  margin-left: var(--space-5);
+  border-color: var(--accent-soft);
+  background: var(--accent-faint);
+}
+
+.agent-message.assistant {
+  margin-right: var(--space-3);
+  background: var(--soft);
+}
+
+.agent-message > span {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.agent-message > p {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--type-label);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.assistant-thinking {
+  color: var(--muted) !important;
+  font-style: italic;
+}
+
+.agent-composer {
+  position: sticky;
+  bottom: calc(var(--space-4) * -1);
+  z-index: 4;
+  margin: var(--space-5) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
+  padding: var(--space-4);
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper) 96%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.agent-quick-questions {
+  display: flex;
+  gap: 6px;
+  padding-bottom: var(--space-2);
+  overflow-x: auto;
+}
+
+.agent-quick-questions button {
+  flex: 0 0 auto;
+  max-width: 230px;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--soft);
+  color: var(--muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.agent-quick-questions button:hover {
+  border-color: var(--accent);
+  color: var(--accent-dark);
+}
+
+.agent-composer textarea {
+  width: 100%;
+  min-height: 92px;
+  padding: var(--space-3);
+  resize: vertical;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-label);
+  line-height: 1.55;
+}
+
+.agent-composer textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.agent-composer-footer {
+  margin-top: var(--space-2);
+}
+
+.agent-composer-footer small {
+  color: var(--tertiary);
+  font-size: 10px;
+}
+
+.agent-preview-actions {
+  padding: var(--space-3);
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-control);
+  background: var(--warning-soft);
+}
+
+@media (max-width: 1120px) {
+  .spring-practice-entry,
+  .guide-start-practice {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .spring-practice-entry .sb-action,
+  .guide-start-practice .sb-action {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+
+/* Transient feedback and compact guide state */
+.guide-quick-start {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding: var(--space-3);
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-control);
+  background: var(--accent-faint);
+}
+
+.guide-quick-start .sb-action-primary {
+  min-height: 42px;
+  justify-content: center;
+}
+
+.guide-quick-start .sb-action-ghost {
+  white-space: nowrap;
+}
+
+.guide-note-state {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  color: var(--tertiary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.guide-note-state.saved {
+  color: var(--success);
+}
+
+.practice-notice {
+  position: absolute;
+  z-index: 80;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  max-width: min(480px, calc(100% - var(--space-8)));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border: 1px solid var(--success-line);
+  border-radius: var(--radius-control);
+  background: var(--success-soft);
+  color: var(--success);
+  box-shadow: var(--shadow-float);
+  font-size: var(--type-caption);
+}
+
+.practice-notice.error {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.practice-notice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.practice-notice button {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+}
+
+.practice-notice button:hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+@media (max-width: 1180px) {
+  .guide-quick-start {
+    grid-template-columns: 1fr;
+  }
+
+  .guide-quick-start .sb-action {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+.agent-quick-questions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

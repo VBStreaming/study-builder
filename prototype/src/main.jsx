@@ -17,6 +17,7 @@ import "./practice/practice-guide-tree.css";
 import "./practice/vscode-explorer.css";
 import "./practice/practice-editor.css";
 import "./practice/practice-agent.css";
+import "./practice/runtime-fixes.css";
 import "./wiki/spring-wiki.css";
 
 const userAgent = navigator.userAgent;
