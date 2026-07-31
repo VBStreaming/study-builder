@@ -640,27 +640,13 @@ export function AIExplanation() {
   );
 }
 
-export function AnswerActionBar({ onAddToBook, onSecondary }) {
-  const secondary = [
-    "선택 문장 교체",
-    "예시로 추가",
-    "내 노트로 저장",
-    "문제로 만들기",
-    "다시 생성",
-  ];
+export function AnswerActionBar({ onAddToBook }) {
   return (
     <div className="answer-action-bar">
       <button className="primary-panel-action" type="button" onClick={onAddToBook}>
         <Plus size={16} />
         본문에 추가
       </button>
-      <div className="secondary-actions">
-        {secondary.map((label) => (
-          <button key={label} type="button" onClick={() => onSecondary(label)}>
-            {label}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -673,7 +659,6 @@ export function ContextPanel({
   onClose,
   onReturn,
   onAddToBook,
-  onSecondary,
 }) {
   return (
     <aside className="context-panel" aria-label="선택 문장 질문 패널">
@@ -724,10 +709,7 @@ export function ContextPanel({
               <p>{question}</p>
             </div>
             <AIExplanation />
-            <AnswerActionBar
-              onAddToBook={onAddToBook}
-              onSecondary={onSecondary}
-            />
+            <AnswerActionBar onAddToBook={onAddToBook} />
           </>
         )}
       </div>
@@ -822,13 +804,13 @@ export function PageNavigation({ previous, next, onNavigate }) {
   );
 }
 
-export function RevisionIndicator({ visible }) {
-  if (!visible) return null;
+export function RevisionIndicator({ notice }) {
+  if (!notice) return null;
   return (
     <div className="revision-indicator" role="status">
       <CheckCircle2 size={17} />
-      설명이 학습서에 반영되었습니다.
-      <span>수정 기록에 저장됨</span>
+      {notice.message}
+      <span>{notice.detail}</span>
     </div>
   );
 }
@@ -1308,7 +1290,7 @@ export function App() {
   const [proposalEditing, setProposalEditing] = useState(false);
   const [proposalText, setProposalText] = useState(proposedExplanation);
   const [applied, setApplied] = useState(initialState === "approved");
-  const [revisionVisible, setRevisionVisible] = useState(false);
+  const [revisionNotice, setRevisionNotice] = useState(null);
   const [showMore, setShowMore] = useState(false);
   const [blocks, setBlocks] = useState([
     {
@@ -1348,10 +1330,10 @@ export function App() {
   }, [panelOpen]);
 
   useEffect(() => {
-    if (!revisionVisible) return undefined;
-    const timer = window.setTimeout(() => setRevisionVisible(false), 3500);
+    if (!revisionNotice) return undefined;
+    const timer = window.setTimeout(() => setRevisionNotice(null), 3500);
     return () => window.clearTimeout(timer);
-  }, [revisionVisible]);
+  }, [revisionNotice]);
 
   const navigate = (id) => {
     setCurrentPageId(id);
@@ -1425,7 +1407,17 @@ export function App() {
         0,
       );
     } else if (kind === "history") {
-      setRevisionVisible(true);
+      setRevisionNotice(
+        applied
+          ? {
+              message: "이 세션에서 본문 설명을 추가했습니다.",
+              detail: "가장 최근 수정 기록",
+            }
+          : {
+              message: "아직 수정 기록이 없습니다.",
+              detail: "본문 변경을 적용하면 여기에 표시됩니다.",
+            },
+      );
     }
   };
 
@@ -1474,7 +1466,10 @@ export function App() {
               setApplied(true);
               setProposal(false);
               setProposalEditing(false);
-              setRevisionVisible(true);
+              setRevisionNotice({
+                message: "설명이 학습서에 반영되었습니다.",
+                detail: "수정 기록에 저장됨",
+              });
             }}
             onEditProposal={() => setProposalEditing(true)}
             onCancelProposal={() => {
@@ -1511,11 +1506,10 @@ export function App() {
                 0,
               );
             }}
-            onSecondary={() => setRevisionVisible(true)}
           />
         )}
       </div>
-      <RevisionIndicator visible={revisionVisible} />
+      <RevisionIndicator notice={revisionNotice} />
     </div>
   );
 }
