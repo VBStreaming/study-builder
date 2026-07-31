@@ -40,8 +40,10 @@ test("creates the real Studymate project without completing chapters by navigati
     ).rejects.toMatchObject({ code: "ENOENT" })
 
     await fixture.page.getByRole("button", { name: "닫기", exact: true }).click()
-    await fixture.page.getByRole("button", { name: /03\. Study CRUD/u }).click()
-    await expect(fixture.page.getByRole("heading", { name: "Study CRUD" })).toBeVisible()
+    await fixture.page.getByRole("button", { name: /03\. Study 생성·수정·삭제/u }).click()
+    await expect(
+      fixture.page.getByRole("heading", { name: "Study 생성·수정·삭제" }),
+    ).toBeVisible()
     await fixture.page.getByRole("button", { name: "홈으로" }).click()
     await expect(
       fixture.page.getByRole("progressbar", {

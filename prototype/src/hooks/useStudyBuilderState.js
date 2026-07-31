@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { appService } from "../services/app-service.js";
 
 export function useStudyBuilderState() {
+  const revisionRef = useRef(0);
+  const positionQueueRef = useRef(Promise.resolve());
   const [model, setModel] = useState({
     status: "loading",
     error: null,
@@ -22,6 +24,7 @@ export function useStudyBuilderState() {
       const document = selected
         ? (await appService.getDocument(selected.id)).document
         : null;
+      revisionRef.current = current.revision;
       setModel({
         status: "ready",
         error: null,
@@ -54,22 +57,28 @@ export function useStudyBuilderState() {
   }, []);
 
   const updatePosition = useCallback(
-    async (patch) => {
-      setModel((current) => ({ ...current, operation: "pending", error: null }));
-      try {
-        const result = await appService.updateState(model.revision, patch);
-        setModel((current) => ({
-          ...current,
-          operation: "success",
-          revision: result.revision,
-          state: result.state,
-        }));
-        return result;
-      } catch (error) {
-        return fail(error);
-      }
+    (patch) => {
+      const update = async () => {
+        setModel((current) => ({ ...current, operation: "pending", error: null }));
+        try {
+          const result = await appService.updateState(revisionRef.current, patch);
+          revisionRef.current = result.revision;
+          setModel((current) => ({
+            ...current,
+            operation: "success",
+            revision: result.revision,
+            state: result.state,
+          }));
+          return result;
+        } catch (error) {
+          return fail(error);
+        }
+      };
+      const queued = positionQueueRef.current.then(update, update);
+      positionQueueRef.current = queued.then(() => undefined, () => undefined);
+      return queued;
     },
-    [fail, model.revision],
+    [fail],
   );
 
   const open = useCallback(
@@ -90,6 +99,7 @@ export function useStudyBuilderState() {
         const position = await appService.updateState(selected.revision, {
           page: documentId,
         });
+        revisionRef.current = position.revision;
         setModel((current) => ({
           ...current,
           operation: "success",
@@ -120,6 +130,7 @@ export function useStudyBuilderState() {
         const position = await appService.updateState(created.revision, {
           page: created.document.id,
         });
+        revisionRef.current = position.revision;
         setModel((current) => ({
           ...current,
           operation: "success",
@@ -153,6 +164,7 @@ export function useStudyBuilderState() {
           title,
           blocks,
         );
+        revisionRef.current = saved.revision;
         setModel((current) => ({
           ...current,
           operation: "success",
@@ -199,6 +211,7 @@ export function useStudyBuilderState() {
         documents,
         document,
       }));
+      revisionRef.current = current.revision;
       return { removedId, document };
     } catch (error) {
       return fail(error);
@@ -221,6 +234,7 @@ export function useStudyBuilderState() {
         screen: "spring-wiki",
         mode: "wiki",
       });
+      revisionRef.current = position.revision;
       setModel((current) => ({
         ...current,
         operation: "success",

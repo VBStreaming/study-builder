@@ -2,26 +2,42 @@ import { randomBytes } from "node:crypto"
 import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 
-export const APPROVED_COMMAND = {
-  commandId: "studymate-test",
-  display: "./gradlew test",
+export const APPROVED_COMMANDS = [
+  ["chapter-00-test", "*StudymateApplicationTests"],
+  ["chapter-01-test", "*StudyQueryControllerTest"],
+  ["chapter-02-test", "*StudyCrudControllerTest"],
+  ["chapter-03-test", "*TodoControllerTest"],
+  ["chapter-04-test", "*GlobalExceptionHandlerTest"],
+  ["chapter-05-test", "*AuthControllerTest"],
+  ["chapter-06-test", "*SecurityFlowTest"],
+].map(([commandId, testName]) => ({
+  commandId,
+  display: `./gradlew test --tests '${testName}'`,
   executable: "./gradlew",
-  args: ["test"],
-} as const
+  args: ["test", "--tests", testName],
+})) as readonly {
+  readonly commandId: string
+  readonly display: string
+  readonly executable: "./gradlew"
+  readonly args: readonly [string, string, string]
+}[]
 
-export type ApprovedCommand = typeof APPROVED_COMMAND
+export const APPROVED_COMMAND = APPROVED_COMMANDS[0]!
+export type ApprovedCommand = (typeof APPROVED_COMMANDS)[number]
 
-export function isApprovedCommand(value: {
+export function approvedCommand(value: {
   readonly commandId: string
   readonly display: string
   readonly executable: string
   readonly args: readonly string[]
-}): value is ApprovedCommand {
-  return value.commandId === APPROVED_COMMAND.commandId
-    && value.display === APPROVED_COMMAND.display
-    && value.executable === APPROVED_COMMAND.executable
-    && value.args.length === APPROVED_COMMAND.args.length
-    && value.args.every((arg, index) => arg === APPROVED_COMMAND.args[index])
+}): ApprovedCommand | null {
+  return APPROVED_COMMANDS.find((command) =>
+    value.commandId === command.commandId
+    && value.display === command.display
+    && value.executable === command.executable
+    && value.args.length === command.args.length
+    && value.args.every((arg, index) => arg === command.args[index])
+  ) ?? null
 }
 
 export async function approvedExecutable(

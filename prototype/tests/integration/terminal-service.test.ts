@@ -2,19 +2,17 @@ import { chmod, mkdtemp, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { describe, expect, it, vi } from "vitest"
-import { ApprovalStore } from "../../electron/terminal/approval-store.js"
+import {
+  APPROVED_COMMAND,
+  ApprovalStore,
+} from "../../electron/terminal/approval-store.js"
 import { TerminalService } from "../../electron/terminal/terminal-service.js"
 import type {
   PtyFactory,
   TerminalPty,
 } from "../../electron/terminal/terminal-service.js"
 
-const COMMAND = {
-  commandId: "studymate-test",
-  display: "./gradlew test",
-  executable: "./gradlew",
-  args: ["test"],
-} as const
+const COMMAND = APPROVED_COMMAND
 
 async function fixture(exitCode = 0): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "study-builder-terminal-"))
@@ -204,7 +202,7 @@ describe("TerminalService", () => {
     expect(duplicate).toMatchObject({ ok: false, error: { code: "CONFLICT" } })
     expect(receipt).toEqual([
       join(root, "gradlew"),
-      ["test"],
+      [...COMMAND.args],
       {
         name: "xterm-256color",
         cols: 120,

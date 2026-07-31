@@ -74,7 +74,9 @@ test("runs one approved command and reports real output", async ({}, testInfo) =
   try {
     const approval = page.locator(".command-approval")
     await expect(approval).toContainText("./gradlew test")
-    await expect(approval).toContainText('["test"]')
+    await expect(approval).toContainText(
+      '["test","--tests","*StudymateApplicationTests"]',
+    )
     await expect(access(receipt).then(() => true, () => false)).resolves.toBe(false)
 
     // When: the user explicitly activates the approval button.

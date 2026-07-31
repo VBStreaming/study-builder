@@ -17,7 +17,6 @@ import { usePracticeLayout } from "../hooks/usePracticeLayout.js";
 import { useSavePreview } from "../hooks/useSavePreview.js";
 import { useWorkspaceActions } from "../hooks/useWorkspaceActions.js";
 import {
-  command,
   completedPracticeSteps,
   practiceNoteForRun,
   practiceStep,
@@ -275,7 +274,7 @@ export function PracticeScreen({
     setTerminalBuffer({ output: "", truncated: false });
     setTerminalSummary("");
     try {
-      const approval = await terminalService.approve(command);
+      const approval = await terminalService.approve(currentChapter.command);
       const session = await terminalService.start(approval.approvalToken);
       setTerminalSessionId(session.sessionId);
     } catch (error) {

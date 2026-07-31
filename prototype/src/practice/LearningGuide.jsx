@@ -4,7 +4,6 @@ import {
   Play,
 } from "lucide-react";
 import {
-  command,
   practiceOutline,
   practiceStep,
   practiceSteps,
@@ -74,7 +73,7 @@ export function LearningGuide({
         </div>
         <div className="guide-command">
           <span>실행 명령</span>
-          <code>{command.display}</code>
+          <code>{current.command.display}</code>
         </div>
       </div>
       <footer className="guide-footer">

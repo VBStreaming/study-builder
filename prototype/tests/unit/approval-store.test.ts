@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest"
 import {
   APPROVED_COMMAND,
+  APPROVED_COMMANDS,
   ApprovalStore,
+  approvedCommand,
 } from "../../electron/terminal/approval-store.js"
+import { practiceSteps } from "../../src/practice/practiceData.js"
 
 describe("ApprovalStore", () => {
+  it("allows only the seven chapter test commands", () => {
+    expect(APPROVED_COMMANDS).toHaveLength(7)
+    expect(practiceSteps.map((step) => step.command)).toEqual(APPROVED_COMMANDS)
+    expect(APPROVED_COMMANDS.every((command) => approvedCommand(command) === command)).toBe(true)
+    expect(approvedCommand({
+      ...APPROVED_COMMAND,
+      args: ["test"],
+    })).toBeNull()
+  })
+
   it("creates a cryptographic 32-byte base64url token bound for 60 seconds", () => {
     // Given: the production random-token source and a fixed clock.
     const store = new ApprovalStore(() => 1_000)

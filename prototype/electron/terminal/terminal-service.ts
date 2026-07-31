@@ -2,9 +2,8 @@ import { randomUUID } from "node:crypto"
 import { spawn } from "node-pty"
 import { failure, type IpcResult } from "../ipc/errors.js"
 import {
-  APPROVED_COMMAND,
+  approvedCommand,
   approvedExecutable,
-  isApprovedCommand,
 } from "./approval-store.js"
 import {
   reducedTerminalEnvironment,
@@ -58,9 +57,10 @@ export class TerminalService {
     const root = this.options.workspaceRoot()
     if (root === null) return failure("PERMISSION_DENIED")
     if (this.sessions.has(ownerId)) return failure("CONFLICT")
-    if (!isApprovedCommand(input)) return failure("PERMISSION_DENIED")
+    const command = approvedCommand(input)
+    if (command === null) return failure("PERMISSION_DENIED")
     if (await approvedExecutable(root) === null) return failure("PERMISSION_DENIED")
-    return success(this.options.approvals.create(ownerId, root, APPROVED_COMMAND))
+    return success(this.options.approvals.create(ownerId, root, command))
   }
 
   async start(
