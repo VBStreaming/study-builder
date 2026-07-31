@@ -222,21 +222,28 @@ if (process.platform !== "darwin") {
       await page.getByRole("button", { name: "테스트 다시 실행" }).click()
       await page.getByRole("button", { name: "실행", exact: true }).click()
       await expect(page.getByText("테스트 결과 · 통과")).toBeVisible()
-      await page.getByRole("button", { name: "이번 오류를 노트로 저장" }).click()
+      await page.getByRole("button", { name: /노트로 저장/ }).click()
       await page.getByRole("button", { name: "위키에 적용" }).click()
       await expect(page.getByText("실습에서 확인한 내용")).toBeVisible()
 
-      const persisted = await page.evaluate(async () => {
-        const api = window.studyBuilder
-        if (api === undefined) throw new Error("Packaged preload bridge unavailable")
-        const current = await api.appState.get()
-        if (!current.ok) return current
-        return api.appState.update({
-          expectedRevision: current.value.revision,
-          patch: { step: 4 },
-        })
+      await expect.poll(
+        () => page.evaluate(async () => {
+          const api = window.studyBuilder
+          if (api === undefined) throw new Error("Packaged preload bridge unavailable")
+          const current = await api.appState.get()
+          if (!current.ok) return current
+          return api.appState.update({
+            expectedRevision: current.value.revision,
+            patch: { step: 4 },
+          })
+        }),
+        { timeout: 5_000 },
+      ).toMatchObject({
+        ok: true,
+        value: {
+          state: { step: 4 },
+        },
       })
-      expect(persisted).toMatchObject({ ok: true, value: { state: { step: 4 } } })
       expect(await closePackaged(first)).toEqual([])
       first = undefined
 

@@ -38,9 +38,10 @@ describe("JsonStore", () => {
 
     // Then
     expect(data.schemaVersion).toBe(1);
-    expect(data.books.map((book) => book.id)).toEqual(["spring"]);
-    expect(data.wikiDocuments).toHaveLength(16);
-    expect(data.wikiDocuments.every((document) => document.bookId === "spring")).toBe(true);
+    expect(data.books.map((book) => book.id)).toEqual(["spring", "economics"]);
+    expect(data.books.find((book) => book.id === "economics")?.kind).toBe("wiki");
+    expect(data.wikiDocuments).toHaveLength(17);
+    expect(data.wikiDocuments.some((document) => document.bookId === "economics")).toBe(true);
     expect(data.wikiDocuments.reduce((sum, document) => sum + document.blocks.length, 0))
       .toBe(1_527);
     expect(data.wikiDocuments.flatMap((document) => document.blocks)

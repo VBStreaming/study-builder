@@ -202,7 +202,7 @@ test("completes the documented 15-step learning flow", async ({}, testInfo) => {
       "passed",
     ]);
     visibleOrder.push("retest-running", "passed");
-    await page.getByRole("button", { name: "이번 오류를 노트로 저장" }).click();
+    await page.getByRole("button", { name: /노트로 저장/ }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     visibleOrder.push("note-preview");
     await page.getByRole("button", { name: "위키에 적용" }).click();

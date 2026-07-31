@@ -10,6 +10,20 @@ export class AppServiceError extends Error {
 }
 
 const coursePages = springCourseContent;
+const economicsPage = {
+  id: "economics-inflation",
+  bookId: "economics",
+  title: "03-2. 기준금리",
+  kind: "user",
+  readOnly: false,
+  parentId: null,
+  order: Number.MAX_SAFE_INTEGER,
+  chapterLabel: null,
+  objective: null,
+  readingMinutes: null,
+  practiceUnitIds: [],
+  blocks: [],
+};
 
 const memory = {
   revision: 0,
@@ -39,11 +53,20 @@ const memory = {
           progress: 0,
           kind: "practice",
         },
+        {
+          id: "economics",
+          title: "경제 뉴스를 읽기 위한 기초 경제학",
+          goal: "금리·물가·환율의 의미와 관계 이해하기",
+          currentPageId: "economics-inflation",
+          currentPageTitle: "03-2. 기준금리",
+          progress: 0,
+          kind: "wiki",
+        },
       ],
       recentLearning: [],
     },
   },
-  documents: coursePages,
+  documents: [...coursePages, economicsPage],
 };
 
 const success = (value) => Promise.resolve({ ok: true, value });

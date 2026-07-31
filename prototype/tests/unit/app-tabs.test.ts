@@ -24,6 +24,21 @@ describe("application title-bar tabs", () => {
     page: "spring-controller",
     title: "spring-study-board · 실습",
   })
+  const economics = createAppTab({
+    screen: "legacy",
+    book: "economics",
+    page: "economics-inflation",
+    title: "03-2. 기준금리",
+  })
+
+  it("keeps wiki-only books on their approved reading surface", () => {
+    expect(economics).toMatchObject({
+      id: "legacy:economics:economics-inflation",
+      screen: "legacy",
+      kind: "wiki",
+      title: "03-2. 기준금리",
+    })
+  })
 
   it("stacks unique screens in opening order", () => {
     const initial = createAppTabSession()

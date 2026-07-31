@@ -192,7 +192,28 @@ function TerminalOutput({ output }) {
       disableStdin: true,
       fontFamily: "var(--font-mono)",
       fontSize: 12,
-      theme: { background: "#fffdf8", foreground: "#3f342d" },
+      theme: {
+        background: "#19201c",
+        foreground: "#dce6df",
+        cursor: "#8fd0aa",
+        selectionBackground: "rgba(143, 208, 170, 0.3)",
+        black: "#19201c",
+        red: "#f0a49a",
+        green: "#8fd0aa",
+        yellow: "#e5c07b",
+        blue: "#61afef",
+        magenta: "#c678dd",
+        cyan: "#56b6c2",
+        white: "#dce6df",
+        brightBlack: "#5c6370",
+        brightRed: "#e06c75",
+        brightGreen: "#98c379",
+        brightYellow: "#d19a66",
+        brightBlue: "#61afef",
+        brightMagenta: "#c678dd",
+        brightCyan: "#56b6c2",
+        brightWhite: "#ffffff",
+      },
     })
     instance.open(host.current)
     terminal.current = instance
@@ -259,8 +280,8 @@ function TerminalContent({
       </div>
       <div>
         <ActionButton icon={Play} onClick={onRerun}>다시 실행</ActionButton>
-        <ActionButton tone="primary" onClick={onSaveNote}>
-          이번 오류를 노트로 저장
+        <ActionButton onClick={onSaveNote}>
+          결과를 노트로 저장
         </ActionButton>
       </div>
     </div>

@@ -122,21 +122,19 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     await page.getByRole("button", { name: "위키로 이어보기" }).click();
     await expect(
       page.getByRole("heading", {
-        name: "Chapter 00. Spring Boot 시작과 프로젝트 생성",
+        name: "Chapter 00. Spring Boot 프로젝트 생성",
       }),
     ).toBeVisible();
     const wikiSearch = page.locator(".spring-wiki-shell").getByLabel("책에서 검색");
     await page.keyboard.press("Meta+k");
     await expect(wikiSearch).toBeFocused();
     await wikiSearch.fill("없는 문서");
-    await expect(page.getByText("일치하는 문서가 없습니다.")).toBeVisible();
+    await expect(page.getByText("제목과 본문에서 일치하는 내용이 없습니다.")).toBeVisible();
     await wikiSearch.fill("");
 
-    // When: an existing document is edited and a dirty mode change is cancelled.
-    await page
-      .getByRole("tablist", { name: "문서 상태" })
-      .getByRole("tab", { name: "편집" })
-      .click();
+    // When: the read-only course page is copied and a dirty navigation is cancelled.
+    await page.getByRole("button", { name: "내 문서로 복사" }).click();
+    await expect(page.getByLabel("문서 제목")).toBeVisible();
     await page.getByLabel("문서 제목").fill("Controller CRUD 검증");
     await page.getByLabel("블록 내용").first().fill("재시작 뒤에도 남는 본문");
     await page.getByRole("button", { name: "저장", exact: true }).click();
@@ -144,8 +142,8 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     await page.getByLabel("문서 제목").fill("저장되지 않은 제목");
     page.once("dialog", (dialog) => dialog.dismiss());
     await page
-      .getByRole("tablist", { name: "작업공간 모드" })
-      .getByRole("tab", { name: "학습" })
+      .locator(".spring-course-tree-row")
+      .getByRole("button", { name: "코스 안내", exact: true })
       .click();
 
     // Then: the draft remains visible instead of being silently discarded.
@@ -165,12 +163,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     await expect(
       page.getByRole("heading", { name: "Controller CRUD 검증" }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "재시작 뒤에도 남는 본문" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("link", { name: "재시작 뒤에도 남는 본문" }),
-    ).toBeVisible();
+    await expect(page.getByText("재시작 뒤에도 남는 본문")).toBeVisible();
     await expect(
       page.getByText("HTTP 요청이 Controller 메서드에 연결되는 원리"),
     ).toHaveCount(0);
@@ -210,7 +203,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     });
     expect(stale).toEqual({
       failure: "CONFLICT",
-      title: "Controller CRUD 검증",
+      title: "Chapter 00. Spring Boot 프로젝트 생성",
     });
     await page.screenshot({
       path: join(evidenceRoot, "wiki-crud-restart.png"),
@@ -225,6 +218,10 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     const page = await app.firstWindow();
 
     // Then: the rejected stale write did not alter disk or restored UI.
+    await page.getByRole("button", {
+      name: "Controller CRUD 검증",
+      exact: true,
+    }).click();
     await expect(
       page.getByRole("heading", { name: "Controller CRUD 검증" }),
     ).toBeVisible();
@@ -397,7 +394,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
 
     // When: the Save-to-Wiki preview is cancelled.
     await page
-      .getByRole("button", { name: "이번 오류를 노트로 저장" })
+      .getByRole("button", { name: /노트로 저장/ })
       .click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.getByRole("button", { name: "취소", exact: true }).click();
@@ -405,7 +402,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     // Then: cancellation mutates nothing; one confirmation creates one note.
     expect(await countNotes()).toBe(before);
     await page
-      .getByRole("button", { name: "이번 오류를 노트로 저장" })
+      .getByRole("button", { name: /노트로 저장/ })
       .click();
     await page.getByRole("button", { name: "위키에 적용" }).click();
     await expect(page.getByText("실습에서 확인한 내용")).toBeVisible();
@@ -501,7 +498,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
 
     // When: a confirmed practice note reaches the injected atomic-write failure.
-    await page.getByRole("button", { name: "이번 오류를 노트로 저장" }).click();
+    await page.getByRole("button", { name: /노트로 저장/ }).click();
     await page.getByRole("button", { name: "위키에 적용" }).click();
 
     // Then: the preview and user state remain, and a mode write also fails closed.

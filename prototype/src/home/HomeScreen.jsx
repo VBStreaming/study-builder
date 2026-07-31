@@ -115,11 +115,12 @@ function RecentRail({ items, books, onOpenPractice, onOpenWiki }) {
         ) : null}
         {items.map((item) => {
           const book = books.find((candidate) => candidate.id === item.bookId);
+          const openWiki = () => onOpenWiki(book);
           return (
             <button
               key={item.id}
               type="button"
-              onClick={book?.kind === "practice" ? onOpenPractice : onOpenWiki}
+              onClick={book?.kind === "practice" ? onOpenPractice : openWiki}
             >
               <Edit3 size={18} aria-hidden="true" />
               <span>
@@ -138,9 +139,9 @@ function RecentRail({ items, books, onOpenPractice, onOpenWiki }) {
 export function HomeScreen({
   library,
   state,
-  onOpenLegacyWiki,
   onOpenSpringWiki,
   onOpenPractice,
+  onOpenWiki,
 }) {
   const [query, setQuery] = useState("");
   const [navigation, setNavigation] = useState("home");
@@ -159,7 +160,7 @@ export function HomeScreen({
 
   const openBook = (book) => {
     if (book.kind === "practice") onOpenSpringWiki();
-    else onOpenLegacyWiki();
+    else onOpenWiki(book);
   };
 
   return (
@@ -196,7 +197,7 @@ export function HomeScreen({
           items={recentLearning}
           books={books}
           onOpenPractice={onOpenPractice}
-          onOpenWiki={onOpenLegacyWiki}
+          onOpenWiki={onOpenWiki}
         />
       </main>
     </div>

@@ -369,7 +369,7 @@ async function openSpringWiki(page: Page): Promise<void> {
   await page.getByRole("button", { name: "위키로 이어보기" }).click()
   await expect(
     page.getByRole("heading", {
-      name: "Chapter 00. Spring Boot 시작과 프로젝트 생성",
+      name: "Chapter 00. Spring Boot 프로젝트 생성",
     }),
   ).toBeVisible()
 }
@@ -533,7 +533,7 @@ test("captures responsive approved states", async ({}, testInfo) => {
       "audit/local-prototype/test-passed-1440.png",
     )
 
-    await page.getByRole("button", { name: "이번 오류를 노트로 저장" }).click()
+    await page.getByRole("button", { name: /노트로 저장/ }).click()
     await expect(page.getByRole("dialog", { name: "실습 노트 미리보기" })).toBeVisible()
     await compareWithReference(
       page,
@@ -606,7 +606,7 @@ test("enforces compact file tree keyboard and status rules", async ({}, testInfo
     }))
     expect(reducedMotion.matches).toBe(true)
     expect(reducedMotion.animationName).toBe("none")
-    expect(luminance(reducedMotion.terminalBackground)).toBeGreaterThan(0.8)
+    expect(luminance(reducedMotion.terminalBackground)).toBeLessThan(0.2)
 
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible()
     const failedStatus = page.locator(".terminal-result.failed strong")

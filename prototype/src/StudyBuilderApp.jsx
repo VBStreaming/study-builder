@@ -160,10 +160,6 @@ export function StudyBuilderApp() {
 
       const opened = await builder.open(tab.screen, tab.book, tab.page);
       if (!opened) return false;
-      if (tab.screen === "spring-wiki" && builder.document?.id !== tab.page) {
-        const selected = await builder.selectDocument(tab.page);
-        if (!selected) return false;
-      }
       send(event);
       return true;
     },
@@ -412,6 +408,9 @@ export function StudyBuilderApp() {
 
   const screen = builder.state.screen;
   const springOpen = screen === "spring-wiki" || screen === "practice";
+  const activeBook = builder.state.library.books.find(
+    (book) => book.id === builder.state.book,
+  );
 
   return (
     <div className="study-builder-root">
@@ -421,14 +420,18 @@ export function StudyBuilderApp() {
           <HomeScreen
             library={builder.state.library}
             state={builder.state}
-            onOpenLegacyWiki={() =>
-              void open("legacy", "economics", "economics-inflation")
-            }
             onOpenSpringWiki={() =>
               void open("spring-wiki", "spring", "spring-chapter-00")
             }
             onOpenPractice={() =>
               void open("practice", "spring", "spring-chapter-00")
+            }
+            onOpenWiki={(book) =>
+              void open(
+                book.id === "economics" ? "legacy" : "spring-wiki",
+                book.id,
+                book.currentPageId,
+              )
             }
           />
         ) : null}
@@ -450,6 +453,7 @@ export function StudyBuilderApp() {
               <SpringWikiScreen
                 document={builder.document}
                 documents={builder.documents}
+                bookTitle={activeBook?.title}
                 operation={builder.operation}
                 error={builder.error}
                 documentMode={learning.document}

@@ -73,7 +73,7 @@ export function createAppTab(input) {
     screen: "spring-wiki",
     book,
     page,
-    title: input.title || "Spring Boot 위키",
+    title: input.title || "위키",
     kind: "wiki",
     closable: true,
   };

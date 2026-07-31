@@ -86,9 +86,21 @@ export function useStudyBuilderState() {
       if (!book || !page) return null;
       const mode =
         screen === "practice" ? "practice" : screen === "home" ? "home" : "wiki";
-      return updatePosition({ screen, book, page, mode });
+      const position = await updatePosition({ screen, book, page, mode });
+      if (!position || screen === "home") return position;
+      try {
+        const documents = await appService.listDocuments(book);
+        const selected = documents.find((item) => item.id === page) ?? documents[0];
+        const document = selected
+          ? (await appService.getDocument(selected.id)).document
+          : null;
+        setModel((current) => ({ ...current, documents, document }));
+        return position;
+      } catch (error) {
+        return fail(error);
+      }
     },
-    [model.state, updatePosition],
+    [fail, model.state, updatePosition],
   );
 
   const selectDocument = useCallback(

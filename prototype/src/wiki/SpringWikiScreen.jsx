@@ -43,6 +43,7 @@ function WikiHeader({
   query,
   onQueryChange,
   onEditModeChange,
+  bookTitle,
   onHome,
   onOpenPractice,
   sourceCount,
@@ -57,7 +58,7 @@ function WikiHeader({
         <IconAction label="홈으로" onClick={onHome}>
           <ArrowLeft size={18} />
         </IconAction>
-        <BookIdentity title="SpringBoot를 이용한 백엔드 서비스 만들기" compact />
+        <BookIdentity title={bookTitle ?? "위키"} compact />
       </div>
       <SegmentedControl
         value="wiki"
@@ -109,6 +110,7 @@ function WikiHeader({
 
 function WikiToc({
   documents,
+  bookTitle,
   activeDocument,
   documentId,
   onSelect,
@@ -188,7 +190,7 @@ function WikiToc({
     <aside className="spring-wiki-toc" aria-label="학습서 목차">
       <div className="spring-toc-heading">
         <span>나의 학습서</span>
-        <strong>SpringBoot를 이용한 백엔드 서비스 만들기</strong>
+        <strong>{bookTitle ?? "위키"}</strong>
       </div>
       <div className="spring-toc-label">
         <span>문서</span>
@@ -674,6 +676,7 @@ function ReadDocument({
 export function SpringWikiScreen({
   document,
   documents,
+  bookTitle,
   onDirtyChange,
   onSelectDocument,
   onCreateDocument,
@@ -719,10 +722,19 @@ export function SpringWikiScreen({
     !dirty ||
     window.confirm("저장하지 않은 변경사항이 있습니다. 변경 내용을 버릴까요?");
 
+  const scrollReadingCanvasToTop = () => {
+    window.setTimeout(() => {
+      globalThis.document.querySelector(".reading-canvas")?.scrollTo({ top: 0 });
+    }, 0);
+  };
+
   const select = async (documentId) => {
     if (documentId === document?.id || !confirmDiscard()) return;
     const selected = await onSelectDocument(documentId);
-    if (selected) onDocumentModeChange("read");
+    if (selected) {
+      onDocumentModeChange("read");
+      scrollReadingCanvasToTop();
+    }
   };
 
   const create = async () => {
@@ -825,6 +837,7 @@ export function SpringWikiScreen({
       <WikiHeader
         editMode={editMode}
         query={query}
+        bookTitle={bookTitle}
         onQueryChange={setQuery}
         onEditModeChange={changeEditMode}
         onHome={onHome}
@@ -841,6 +854,7 @@ export function SpringWikiScreen({
       />
       <WikiToc
         documents={documents}
+        bookTitle={bookTitle}
         activeDocument={document}
         documentId={document?.id}
         onSelect={select}

@@ -19,6 +19,7 @@ import {
   SPRING_COURSE_METADATA,
   SPRING_COURSE_WIKI_DOCUMENTS,
 } from "./spring-course-seed.js";
+import { createSeedData } from "./seed-data.js";
 import {
   SPRING_PRACTICE_COUNT,
   SPRING_PRACTICE_VERIFICATION,
@@ -273,9 +274,41 @@ function normalizeSpringCourse(data: AppData): AppData {
     ...retained,
     ...SPRING_COURSE_WIKI_DOCUMENTS,
   ] satisfies readonly StoredWikiDocument[];
-  return JSON.stringify(wikiDocuments) === JSON.stringify(data.wikiDocuments)
+  const withSeededSpring = {
+    ...data,
+    wikiDocuments,
+  };
+  const seed = createSeedData();
+  const economicsBook = seed.books.find((book) => book.id === "economics");
+  const economicsDocument = seed.wikiDocuments.find(
+    (document) => document.id === "economics-inflation",
+  );
+  if (economicsBook === undefined || economicsDocument === undefined) {
+    return withSeededSpring;
+  }
+  const hasEconomics = withSeededSpring.books.some((book) => book.id === "economics");
+  const hasEconomicsDocument = withSeededSpring.wikiDocuments.some(
+    (document) => document.id === "economics-inflation",
+  );
+  const withEconomics = hasEconomics
+    ? {
+        ...withSeededSpring,
+        books: withSeededSpring.books.map((book) =>
+          book.id === "economics"
+            ? { ...economicsBook, progress: book.progress }
+            : book),
+      }
+    : {
+        ...withSeededSpring,
+        books: [...withSeededSpring.books, economicsBook],
+      };
+  const withEconomicsDocument = hasEconomicsDocument
+    ? withEconomics
+    : { ...withEconomics, wikiDocuments: [...withEconomics.wikiDocuments, economicsDocument] };
+
+  return JSON.stringify(withEconomicsDocument) === JSON.stringify(data)
     ? data
-    : { ...data, wikiDocuments };
+    : withEconomicsDocument;
 }
 
 function externalDocument(

@@ -6,7 +6,7 @@ test("keeps each library progress fill inside its own track", async ({}, testInf
 
   try {
     const rows = fixture.page.locator(".book-progress")
-    await expect(rows).toHaveCount(1)
+    await expect(rows).toHaveCount(2)
 
     for (let index = 0; index < await rows.count(); index += 1) {
       const row = rows.nth(index)
