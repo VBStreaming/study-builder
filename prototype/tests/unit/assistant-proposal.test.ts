@@ -19,6 +19,8 @@ const context: ApprovedContext = {
         revision: 7,
       },
       terminal: { byteCount: 0, truncated: false, included: false },
+      relatedFiles: [],
+      history: { messageCount: 0, byteCount: 2 },
     },
     byteCount: 2,
   },

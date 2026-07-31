@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test"
 import {
   closeApp,
   launchAssistant,
+  prepareAssistantQuestion,
   relaunchAssistant,
 } from "./assistant-fixture.js"
 
@@ -13,8 +14,8 @@ const evidenceRoot = process.env["EVIDENCE_DIR"]
   ?? join(projectRoot, "..", ".omo", "evidence", "task-12")
 
 async function startStreaming(page: Awaited<ReturnType<typeof launchAssistant>>["page"]) {
-  await page.getByRole("button", { name: "현재 오류 도움 열기" }).click()
-  await page.getByRole("button", { name: /이 문맥으로 질문하기/u }).click()
+  await prepareAssistantQuestion(page)
+  await page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
   await expect(page.getByText("응답 받는 중")).toBeVisible()
 }
 

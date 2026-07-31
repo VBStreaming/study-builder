@@ -142,7 +142,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     await page.getByLabel("문서 제목").fill("저장되지 않은 제목");
     page.once("dialog", (dialog) => dialog.dismiss());
     await page
-      .locator(".spring-course-tree-row")
+      .getByRole("navigation", { name: "책의 장과 페이지" })
       .getByRole("button", { name: "코스 안내", exact: true })
       .click();
 
@@ -357,7 +357,7 @@ test("cancel saves nothing and confirm persists one practice note", async ({}, t
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
-    await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
+    await page.getByRole("button", { name: "확인하고 질문 보내기" }).click();
     await page.getByRole("button", { name: /수정안 검토/ }).click();
     await page.getByRole("button", { name: "적용", exact: true }).click();
     await page.getByRole("button", { name: "저장", exact: true }).click();
@@ -470,7 +470,7 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
     await page.getByRole("button", { name: "실행", exact: true }).click();
     await expect(page.getByText("테스트 결과 · 실패")).toBeVisible();
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click();
-    await page.getByRole("button", { name: /이 문맥으로 질문하기/ }).click();
+    await page.getByRole("button", { name: "확인하고 질문 보내기" }).click();
     await page.getByRole("button", { name: /수정안 검토/ }).click();
     await page.getByRole("button", { name: "적용", exact: true }).click();
     await page.getByRole("button", { name: "저장", exact: true }).click();

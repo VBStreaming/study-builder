@@ -87,7 +87,9 @@ describe("assistant service", () => {
       question: contextInput.question,
       page: contextInput.page,
       step: contextInput.step,
+      conversation: [],
       selectedFile,
+      relatedFiles: [],
       terminalSummary: contextInput.terminalSummary,
     }
     const chunks: Array<{ requestId: string; sequence: number; text: string }> = []
@@ -126,13 +128,19 @@ describe("assistant service", () => {
         })
         await ended
         const sent = fake.receipts[0] ?? ""
-        expect(sent).toBe(JSON.stringify(expectedSnapshot))
-        expect(JSON.parse(sent)).toEqual(expectedSnapshot)
-        expect(Object.keys(JSON.parse(sent))).toEqual([
+        const sentSnapshot = JSON.parse(sent)
+        expect(sentSnapshot).toMatchObject(expectedSnapshot)
+        expect(sentSnapshot.instructions).toEqual(expect.arrayContaining([
+          expect.stringContaining("Java와 Spring Boot"),
+        ]))
+        expect(Object.keys(sentSnapshot)).toEqual([
+          "instructions",
           "question",
           "page",
           "step",
+          "conversation",
           "selectedFile",
+          "relatedFiles",
           "terminalSummary",
         ])
         expect(Buffer.byteLength(sent, "utf8")).toBe(preview.value.byteCount)

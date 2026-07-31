@@ -43,9 +43,11 @@ test("starts with the complete hierarchical Studymate curriculum and no fake his
       .filter({ hasText: "SpringBoot를 이용한 백엔드 서비스 만들기" })
       .getByRole("button")
       .click()
-    await expect(fixture.page.locator(".spring-course-tree-row > button:last-child")).toHaveCount(8)
+    await expect(
+      fixture.page.getByRole("navigation", { name: "책의 장과 페이지" }).locator(".chapter-toggle"),
+    ).toHaveCount(7)
     await fixture.page.getByRole("button", {
-      name: "Chapter 06. JWT와 Spring Security",
+      name: "06. JWT와 Spring Security",
       exact: true,
     }).click()
     await expect(
@@ -53,13 +55,13 @@ test("starts with the complete hierarchical Studymate curriculum and no fake his
     ).toBeVisible()
     await expect(fixture.page.getByRole("heading", { name: "인증과 인가" })).toBeVisible()
     await fixture.page.getByRole("button", {
-      name: "Chapter 06. JWT와 Spring Security 펼치기",
+      name: "06. JWT와 Spring Security",
       exact: true,
     }).click()
     await expect(
       fixture.page
-        .getByLabel("학습서 목차")
-        .getByRole("button", { name: "인증·인가·Filter·JWT", exact: true }),
+        .getByRole("navigation", { name: "책의 장과 페이지" })
+        .getByRole("button", { name: "06-1. 인증·인가·Filter·JWT", exact: true }),
     ).toBeVisible()
     await fixture.page.screenshot({
       path: testInfo.outputPath("complete-course-reader.png"),

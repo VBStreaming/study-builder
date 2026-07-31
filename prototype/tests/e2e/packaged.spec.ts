@@ -212,7 +212,7 @@ if (process.platform !== "darwin") {
       await page.getByRole("button", { name: "실행", exact: true }).click()
       await expect(page.getByText("테스트 결과 · 실패")).toBeVisible()
       await page.getByRole("button", { name: "AI와 원인 찾기" }).click()
-      await page.getByRole("button", { name: /이 문맥으로 질문하기/u }).click()
+      await page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
       await page.getByRole("button", { name: /수정안 검토/u }).click()
       await page.getByRole("button", { name: "적용", exact: true }).click()
       await page.getByRole("button", { name: "저장", exact: true }).click()

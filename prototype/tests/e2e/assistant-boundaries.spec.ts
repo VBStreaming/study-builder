@@ -3,7 +3,7 @@ import { mkdir, readFile, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { expect, test } from "@playwright/test"
-import { closeApp, launchAssistant } from "./assistant-fixture.js"
+import { closeApp, launchAssistant, prepareAssistantQuestion } from "./assistant-fixture.js"
 
 const projectRoot = fileURLToPath(new URL("../..", import.meta.url))
 const evidenceRoot = process.env["EVIDENCE_DIR"]
@@ -88,9 +88,8 @@ test("cancels Diff Review without changing Monaco, dirty state, or disk", async 
     const beforeDisk = await readFile(join(running.workspace, "src", "main.ts"))
     const beforeEditor = await running.page.getByRole("textbox", { name: /코드 편집기$/u })
       .textContent()
-    const opener = running.page.getByRole("button", { name: "현재 오류 도움 열기" })
-    await opener.click()
-    await running.page.getByRole("button", { name: /이 문맥으로 질문하기/u }).click()
+    await prepareAssistantQuestion(running.page)
+    await running.page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
     await running.page.getByRole("button", { name: /수정안 검토/u }).click()
 
     // When: the user chooses Cancel instead of Apply.

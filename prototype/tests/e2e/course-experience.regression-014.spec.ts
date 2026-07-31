@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test"
-import { closeApp, launchAssistant } from "./assistant-fixture.js"
+import { closeApp, launchAssistant, prepareAssistantQuestion } from "./assistant-fixture.js"
 import { launchElectron } from "./helpers/electron-app.js"
 
 test("keeps compact chapter navigation readable and progress truthful", async ({}, testInfo) => {
@@ -37,7 +37,9 @@ test("keeps compact chapter navigation readable and progress truthful", async ({
     await expect(
       fixture.page.getByRole("heading", { name: "Chapter 06. JWT와 Spring Security" }),
     ).toBeVisible()
-    await expect(fixture.page.locator(".spring-document-outline a").first()).toBeVisible()
+    await expect(
+      fixture.page.getByRole("navigation", { name: "이 페이지의 목차" }).getByRole("link").first(),
+    ).toBeVisible()
   } finally {
     await fixture.close()
   }
@@ -57,12 +59,11 @@ test("renders assistant Markdown as structured text without horizontal overflow"
   const running = await launchAssistant(testInfo, response)
 
   try {
-    await running.page.getByRole("button", { name: "현재 오류 도움 열기" }).click()
-    await running.page.getByRole("button", { name: /이 문맥으로 질문하기/u }).click()
-    const answer = running.page.getByLabel("AI 응답")
+    await prepareAssistantQuestion(running.page)
+    await running.page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
+    const answer = running.page.getByLabel("AI 대화").locator(".agent-message.assistant")
     await expect(answer.getByRole("heading", { name: "원인" })).toBeVisible()
-    await expect(running.page.getByText("응답 받는 중")).toBeVisible()
-    await expect(running.page.getByText("응답 완료")).toBeVisible()
+    await expect(running.page.getByText("계속 질문 가능")).toBeVisible()
     await expect(answer.locator("strong")).toHaveText("실패하지 않았습니다")
     await expect(answer.locator("ol > li")).toHaveCount(3)
     await expect(answer.locator("ol > li").last()).toHaveText("Gradle 테스트를 다시 실행합니다.")

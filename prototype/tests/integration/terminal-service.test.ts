@@ -213,6 +213,7 @@ describe("TerminalService", () => {
           HOME: "/home/student",
           LANG: "ko_KR.UTF-8",
           TERM: "xterm-256color",
+          TERM_PROGRAM: "Study Builder",
           COLORTERM: "truecolor",
         },
       },

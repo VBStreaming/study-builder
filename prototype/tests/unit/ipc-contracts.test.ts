@@ -270,7 +270,7 @@ describe("IPC contracts", () => {
     })
 
     // Then: every mutation is an observable contract failure.
-    expect(mutations).toHaveLength(44 * 4)
+    expect(mutations).toHaveLength(45 * 4)
     expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 

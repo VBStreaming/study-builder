@@ -97,6 +97,16 @@ export async function launchAssistant(
   return { app, page, workspace, fake }
 }
 
+export async function prepareAssistantQuestion(
+  page: Page,
+  question = "현재 테스트 실패 원인과 다음 수정 단계를 설명해 주세요.",
+): Promise<void> {
+  await page.getByRole("button", { name: "AI 도움 열기" }).click()
+  await page.getByLabel("AI 질문").fill(question)
+  await page.getByRole("button", { name: "문맥 미리보기" }).click()
+  await expect(page.getByRole("button", { name: "확인하고 질문 보내기" })).toBeVisible()
+}
+
 export async function relaunchAssistant(testInfo: TestInfo, workspace: string) {
   const app = await electron.launch({
     args: [mainPath, `--user-data-dir=${testInfo.outputPath("user-data")}`],

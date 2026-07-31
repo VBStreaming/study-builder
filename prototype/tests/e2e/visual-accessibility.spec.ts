@@ -506,14 +506,14 @@ test("captures responsive approved states", async ({}, testInfo) => {
     )
 
     await page.getByRole("button", { name: "AI와 원인 찾기" }).click()
-    await expect(page.getByRole("button", { name: /이 문맥으로 질문하기/u })).toBeVisible()
+    await expect(page.getByRole("button", { name: "확인하고 질문 보내기" })).toBeVisible()
     await compareWithReference(
       page,
       "agent-error-1440",
       "audit/local-prototype/agent-error-1440.png",
     )
 
-    await page.getByRole("button", { name: /이 문맥으로 질문하기/u }).click()
+    await page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
     await page.getByRole("button", { name: /수정안 검토/u }).click()
     await expect(page.getByLabel("Diff Review")).toBeVisible()
     await compareWithReference(
@@ -589,12 +589,11 @@ test("enforces compact file tree keyboard and status rules", async ({}, testInfo
     await fileSeparator.press("ArrowLeft")
     await expect(fileSeparator).toHaveAttribute("aria-valuenow", String(before))
 
-    await page.getByRole("button", { name: "새 파일" }).click()
-    const workspaceDialog = page.getByRole("dialog", { name: "새 파일" })
-    await expect(workspaceDialog).toHaveAttribute("aria-modal", "true")
-    await expect(page.getByLabel("상대 경로")).toBeFocused()
-    await page.getByRole("button", { name: "취소" }).click()
-    await expect(workspaceDialog).toHaveCount(0)
+    await page.getByRole("button", { name: "새 파일", exact: true }).click()
+    const inlineFileName = page.getByLabel("항목 이름")
+    await expect(inlineFileName).toBeFocused()
+    await inlineFileName.press("Escape")
+    await expect(inlineFileName).toHaveCount(0)
 
     await page.getByRole("button", { name: "테스트 실행" }).last().click()
     await page.getByRole("button", { name: "실행", exact: true }).click()
@@ -616,10 +615,10 @@ test("enforces compact file tree keyboard and status rules", async ({}, testInfo
     const causeButton = page.getByRole("button", { name: "AI와 원인 찾기" })
     await causeButton.focus()
     await causeButton.click()
-    const agentPanel = page.getByLabel("현재 오류에 연결된 도움")
+    const agentPanel = page.getByLabel("AI 학습 도우미")
     await expect(agentPanel).toBeFocused()
     await agentPanel.press("Escape")
-    await expect(page.getByRole("button", { name: "현재 오류 도움 열기" })).toBeFocused()
+    await expect(page.getByRole("button", { name: "AI 도움 열기" })).toBeFocused()
 
     await page.getByRole("button", { name: "AI 제공자 설정" }).click()
     const providerDialog = page.getByRole("dialog", { name: "AI 제공자" })

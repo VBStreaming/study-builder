@@ -6,6 +6,7 @@ import { expect, test } from "@playwright/test"
 import {
   closeApp,
   launchAssistant,
+  prepareAssistantQuestion,
   replaceEditorText,
 } from "./assistant-fixture.js"
 
@@ -45,18 +46,17 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
       question: "현재 테스트 실패 원인과 다음 수정 단계를 설명해 주세요.",
       page: "Chapter 00",
       step: "프로젝트 생성과 패키지 구조",
+      conversation: [],
       selectedFile: {
         relativePath: selected.relativePath,
         revision: selected.revision,
         content: selected.content,
       },
+      relatedFiles: [],
       terminalSummary: "",
     }
-    const expectedSerialized = JSON.stringify(expectedSnapshot)
-    const agentButton = running.page.getByRole("button", { name: "현재 오류 도움 열기" })
-
     // When: context is previewed, explicitly confirmed, reviewed, and applied.
-    await agentButton.click()
+    await prepareAssistantQuestion(running.page)
     await expect(running.page.locator(".agent-context")).toContainText(
       expectedSnapshot.page,
     )
@@ -70,7 +70,7 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
       (await running.page.getByText(/\/ 131,072 bytes$/u).textContent())
         ?.split(" ")[0]?.replaceAll(",", ""),
     )
-    await running.page.getByRole("button", { name: /이 문맥으로 질문하기/u }).click()
+    await running.page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
     await expect(running.page.getByRole("button", { name: /수정안 검토/u })).toBeVisible()
     await running.page.getByRole("button", { name: /수정안 검토/u }).click()
     await running.page.getByRole("button", { name: "적용", exact: true }).click()
@@ -83,13 +83,20 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
     ).toBeVisible()
     await expect(running.page.locator(".view-lines")).toContainText("proposedValue")
     const receipt = running.fake.receipts.at(-1)
-    expect(receipt?.content).toBe(expectedSerialized)
-    expect(JSON.parse(receipt?.content ?? "{}")).toEqual(expectedSnapshot)
-    expect(Object.keys(JSON.parse(receipt?.content ?? "{}"))).toEqual([
+    const sentSnapshot = JSON.parse(receipt?.content ?? "{}")
+    const { instructions: _instructions, ...sentPayload } = sentSnapshot
+    expect(sentSnapshot).toMatchObject(expectedSnapshot)
+    expect(sentSnapshot.instructions).toEqual(expect.arrayContaining([
+      expect.stringContaining("Java와 Spring Boot"),
+    ]))
+    expect(Object.keys(sentSnapshot)).toEqual([
+      "instructions",
       "question",
       "page",
       "step",
+      "conversation",
       "selectedFile",
+      "relatedFiles",
       "terminalSummary",
     ])
     expect(receipt?.byteCount).toBe(previewBytes)
@@ -104,10 +111,10 @@ test("applies an approved proposal to the dirty editor buffer before separate sa
       `${JSON.stringify({
         previewBytes,
         sentBytes: receipt?.byteCount,
-        exactSnapshotMatch: receipt?.content === expectedSerialized,
-        fieldOrder: Object.keys(expectedSnapshot),
+        payloadMatchesExpected: JSON.stringify(sentPayload) === JSON.stringify(expectedSnapshot),
+        fieldOrder: Object.keys(sentSnapshot),
         expectedSnapshot,
-        sentSnapshot: JSON.parse(receipt?.content ?? "{}"),
+        sentSnapshot,
         diskBeforeApply: hash(before),
         diskAfterApply: hash(afterApply),
         diskAfterSave: hash(replacement),
@@ -136,14 +143,13 @@ test("rejects unsafe proposals and preserves dirty buffer on save conflict", asy
   await mkdir(evidenceRoot, { recursive: true })
   try {
     // When: the response completes and the selected file becomes stale before Save.
-    const opener = running.page.getByRole("button", { name: "현재 오류 도움 열기" })
+    const opener = running.page.getByRole("button", { name: "AI 도움 열기" })
     await opener.focus()
-    await opener.click()
-    await expect(running.page.getByRole("button", { name: /이 문맥으로 질문하기/u })).toBeVisible()
+    await prepareAssistantQuestion(running.page)
     await running.page.keyboard.press("Escape")
     await expect(opener).toBeFocused()
-    await opener.click()
-    await running.page.getByRole("button", { name: /이 문맥으로 질문하기/u }).click()
+    await prepareAssistantQuestion(running.page)
+    await running.page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
     await expect(running.page.getByLabel("AI 응답")).toContainText("sb:terminal:start")
     await expect(running.page.getByRole("button", { name: /수정안 검토/u })).toHaveCount(0)
     expect(running.fake.receipts.at(-1)?.content).not.toContain("must-not-send")
