@@ -1,0 +1,49 @@
+{
+  "id": "spring-boot-studymate",
+  "title": "Spring Boot를 이용한 백엔드 서비스 만들기",
+  "bookId": "spring",
+  "chapters": [
+    {
+      "id": 1,
+      "chapter": "Chapter 00",
+      "pageId": "spring-chapter-00",
+      "wikiFile": "wiki/chapter-00.md"
+    },
+    {
+      "id": 2,
+      "chapter": "Chapter 01",
+      "pageId": "spring-chapter-01",
+      "wikiFile": "wiki/chapter-01.md"
+    },
+    {
+      "id": 3,
+      "chapter": "Chapter 02",
+      "pageId": "spring-chapter-02",
+      "wikiFile": "wiki/chapter-02.md"
+    },
+    {
+      "id": 4,
+      "chapter": "Chapter 03",
+      "pageId": "spring-chapter-03",
+      "wikiFile": "wiki/chapter-03.md"
+    },
+    {
+      "id": 5,
+      "chapter": "Chapter 04",
+      "pageId": "spring-chapter-04",
+      "wikiFile": "wiki/chapter-04.md"
+    },
+    {
+      "id": 6,
+      "chapter": "Chapter 05",
+      "pageId": "spring-chapter-05",
+      "wikiFile": "wiki/chapter-05.md"
+    },
+    {
+      "id": 7,
+      "chapter": "Chapter 06",
+      "pageId": "spring-chapter-06",
+      "wikiFile": "wiki/chapter-06.md"
+    }
+  ]
+}

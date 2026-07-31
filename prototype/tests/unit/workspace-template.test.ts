@@ -40,7 +40,7 @@ describe("WorkspaceTemplateService", () => {
     if (!result.ok) return
     expect(result.value).toMatchObject({
       templateId: "spring-boot-rest",
-      templateVersion: 3,
+      templateVersion: 4,
       entryFile: "src/main/java/com/ducami/studymate/StudymateApplication.java",
       guideFile: "docs/LEARNING.md",
       testCommand: "./gradlew test",

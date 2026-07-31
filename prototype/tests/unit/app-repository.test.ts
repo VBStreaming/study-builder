@@ -172,19 +172,20 @@ describe("AppRepository", () => {
     // Given
     const { repository: subject } = await repository();
     const current = await subject.getWikiDocument("spring-chapter-00");
+    const anchorId = current.document.blocks[0]!.id;
 
     // When
     const saved = await subject.savePracticeNote({
       documentId: current.document.id,
       expectedRevision: current.revision,
-      anchorId: "spring-chapter-00-practice",
+      anchorId,
       note: "경로를 고친 뒤 테스트가 통과했다.",
       runSummary: "BUILD SUCCESSFUL",
     });
     const duplicate = subject.savePracticeNote({
       documentId: current.document.id,
       expectedRevision: current.revision,
-      anchorId: "spring-chapter-00-practice",
+      anchorId,
       note: "경로를 고친 뒤 테스트가 통과했다.",
       runSummary: "BUILD SUCCESSFUL",
     });

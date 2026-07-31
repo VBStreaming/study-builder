@@ -41,6 +41,8 @@ describe("JsonStore", () => {
     expect(data.books.map((book) => book.id)).toEqual(["spring"]);
     expect(data.wikiDocuments).toHaveLength(7);
     expect(data.wikiDocuments.every((document) => document.bookId === "spring")).toBe(true);
+    expect(data.wikiDocuments[0]?.blocks.length).toBeGreaterThan(50);
+    expect(data.wikiDocuments[6]?.blocks.length).toBeGreaterThan(100);
     expect(data.navigation.currentPageId).toBe("spring-chapter-00");
     expect(store.dataPath.startsWith(root)).toBe(true);
   });
