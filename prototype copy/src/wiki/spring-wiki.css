@@ -1,0 +1,1343 @@
+.spring-wiki-shell {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-rows: 56px minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--paper);
+  transition: grid-template-columns var(--motion-panel) cubic-bezier(0.2, 0, 0, 1);
+}
+
+.spring-wiki-shell.toc-collapsed {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+.spring-wiki-header {
+  position: relative;
+  z-index: 40;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) auto minmax(240px, 360px) minmax(260px, 1fr);
+  align-items: center;
+  gap: 16px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 254, 251, 0.98);
+}
+
+.spring-wiki-identity,
+.spring-wiki-actions,
+.spring-wiki-tool-button,
+.spring-read-edit-control,
+.spring-toc-heading,
+.spring-toc-search,
+.spring-toc-label,
+.spring-add-page,
+.spring-page-title-row,
+.spring-objective,
+.spring-page-outline-heading,
+.saved-practice-note > span,
+.spring-source-reference,
+.spring-source-actions,
+.spring-wiki-page-footer button,
+.wiki-add-block,
+.wiki-table-actions,
+.wiki-edit-actions {
+  display: flex;
+  align-items: center;
+}
+
+.spring-wiki-identity {
+  min-width: 0;
+  gap: 8px;
+}
+
+.spring-wiki-identity .sb-book-identity {
+  flex: 1;
+}
+
+.spring-wiki-identity .sb-book-identity strong {
+  color: #2e3430;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.spring-wiki-mode {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.spring-wiki-mode:empty {
+  display: none;
+}
+
+.spring-wiki-header > .sb-search-field {
+  width: 100%;
+  min-width: 0;
+  justify-self: center;
+  border-color: var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.spring-wiki-header > .sb-search-field:focus-within {
+  border-color: #aeb8b1;
+  box-shadow: 0 0 0 2px rgba(163, 77, 59, 0.08);
+}
+
+.spring-wiki-actions {
+  min-width: 0;
+  justify-content: flex-end;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.spring-wiki-tool-button {
+  height: 34px;
+  gap: 6px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #4e5651;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.spring-wiki-tool-button:hover:not(:disabled) {
+  background: #edf0ed;
+  color: var(--ink);
+}
+
+.spring-wiki-tool-button small {
+  min-width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #eef1ee;
+  color: #68706b;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.spring-read-edit-control {
+  height: 34px;
+  gap: 2px;
+  margin-left: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #f1f3f1;
+}
+
+.spring-read-edit-control button {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.spring-read-edit-control button:hover {
+  color: var(--ink);
+}
+
+.spring-read-edit-control button.active {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(36, 47, 40, 0.1);
+  font-weight: 650;
+}
+
+.spring-wiki-toc {
+  position: relative;
+  z-index: 15;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: #f8f9f7;
+}
+
+.spring-toc-heading {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 17px 13px 12px 16px;
+}
+
+.spring-toc-heading > div {
+  min-width: 0;
+}
+
+.spring-toc-heading span,
+.spring-toc-heading strong {
+  display: block;
+}
+
+.spring-toc-heading span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.spring-toc-heading strong {
+  max-width: 190px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #313732;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spring-toc-search {
+  height: 34px;
+  flex: 0 0 auto;
+  gap: 7px;
+  margin: 0 12px 13px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--muted);
+}
+
+.spring-toc-search:focus-within {
+  border-color: #aeb8b1;
+}
+
+.spring-toc-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.spring-toc-search input::placeholder {
+  color: #969e99;
+}
+
+.spring-toc-label {
+  min-height: 30px;
+  gap: 4px;
+  padding: 0 11px 6px 16px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.spring-toc-label > span {
+  margin-right: auto;
+}
+
+.spring-toc-label .sb-icon-action {
+  width: 30px;
+  height: 30px;
+}
+
+.spring-toc-status {
+  margin: 0 12px 9px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: #68706b;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.spring-document-list {
+  min-height: 0;
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding: 0 7px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd1cc transparent;
+}
+
+.spring-document-list button {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spring-course-tree-item {
+  min-width: 0;
+}
+
+.spring-course-tree-row {
+  position: relative;
+  min-width: 0;
+  min-height: 36px;
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr);
+  align-items: center;
+  padding-left: calc(var(--tree-depth, 0) * 13px);
+  border-radius: 5px;
+}
+
+.spring-course-tree-row:hover {
+  background: #eef1ee;
+}
+
+.spring-course-tree-row.current {
+  background: var(--accent-soft);
+}
+
+.spring-course-tree-row.current::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 0;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.spring-course-tree-row .spring-course-toggle {
+  width: 25px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #7d8580;
+  cursor: pointer;
+}
+
+.spring-course-tree-row .spring-course-toggle:hover {
+  color: var(--ink);
+}
+
+.spring-course-toggle-spacer {
+  width: 25px;
+}
+
+.spring-course-tree-row > button:last-child {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #4f5852;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spring-course-tree-row > button:last-child.current {
+  color: var(--accent-dark);
+  font-weight: 650;
+}
+
+.spring-document-search-result,
+.spring-personal-documents button {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border-radius: 5px;
+  color: #5b635e;
+  font-size: 12.5px;
+}
+
+.spring-document-search-result:hover,
+.spring-personal-documents button:hover {
+  background: #eef1ee;
+}
+
+.spring-document-search-result.current,
+.spring-personal-documents button.current {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-weight: 650;
+}
+
+.spring-personal-documents {
+  display: grid;
+  gap: 2px;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.spring-personal-documents > span {
+  padding: 0 9px 4px;
+  color: #89908c;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.spring-document-list > p {
+  margin: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.spring-add-page {
+  min-height: 38px;
+  flex: 0 0 auto;
+  gap: 8px;
+  margin: 0 11px 10px;
+  padding: 0 10px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: #5e6761;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.spring-add-page:hover {
+  border-color: #97a39d;
+  background: #f1f3f1;
+}
+
+.spring-toc-footer {
+  flex: 0 0 auto;
+  padding: 13px 15px 15px;
+  border-top: 1px solid var(--line);
+  background: #f4f6f4;
+}
+
+.spring-toc-footer div + div {
+  margin-top: 10px;
+}
+
+.spring-toc-footer span {
+  display: block;
+  margin-bottom: 3px;
+  color: #89908c;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+
+.spring-toc-footer strong,
+.spring-toc-footer p {
+  margin: 0;
+  color: #5a625d;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.spring-wiki-toc-collapsed {
+  align-items: center;
+  padding: 12px 0;
+}
+
+.spring-toc-expand {
+  flex: 0 0 auto;
+}
+
+.spring-toc-collapsed-book {
+  flex: 0 0 auto;
+  margin-top: 18px;
+  color: var(--accent);
+}
+
+.spring-toc-collapsed-chapters {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+  overflow-y: auto;
+}
+
+.spring-toc-collapsed-chapters button {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.spring-toc-collapsed-chapters button:hover {
+  background: #eef1ee;
+  color: var(--ink);
+}
+
+.spring-toc-collapsed-chapters button.current {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}
+
+.spring-wiki-canvas {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--paper);
+  scrollbar-width: thin;
+  scrollbar-color: #cbd1cc transparent;
+  scroll-behavior: smooth;
+}
+
+.spring-learning-page {
+  width: min(calc(100% - 72px), 780px);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 52px 0 64px;
+  color: var(--ink);
+}
+
+.spring-page-header {
+  margin-bottom: 46px;
+}
+
+.spring-chapter-label {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.spring-page-title-row {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.spring-learning-page h1 {
+  margin: 0;
+  color: #18201c;
+  font-size: 34px;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+
+.course-reading-time {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.spring-objective {
+  align-items: flex-start;
+  gap: 10px;
+  margin: 26px 0 0;
+  padding: 15px 17px;
+  border-left: 3px solid var(--accent);
+  background: #faf5f2;
+  color: #3e4943;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.spring-objective > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.spring-objective p {
+  margin: 0;
+}
+
+.spring-objective strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--accent-dark);
+  font-size: 12px;
+}
+
+.spring-page-outline {
+  margin-top: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.spring-page-outline-heading {
+  gap: 7px;
+  padding: 7px 0 11px;
+  color: #4a534e;
+  font-size: 13px;
+  font-weight: 620;
+}
+
+.spring-page-outline ol {
+  display: grid;
+  grid-template-columns: repeat(var(--outline-columns, 3), minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: 0;
+  counter-reset: spring-page-outline;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.spring-page-outline li {
+  min-width: 0;
+  counter-increment: spring-page-outline;
+}
+
+.spring-page-outline a {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 6px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.spring-page-outline a::before {
+  content: counter(spring-page-outline, decimal-leading-zero);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.85;
+}
+
+.spring-page-outline a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.spring-learning-page .course-heading-section {
+  margin-top: 42px;
+}
+
+.spring-learning-page .course-heading-section[id] {
+  scroll-margin-top: 28px;
+}
+
+.spring-learning-page .course-content-section {
+  margin-top: 14px;
+}
+
+.spring-learning-page h2 {
+  margin: 0 0 16px;
+  color: #212823;
+  font-size: 22px;
+  font-weight: 690;
+  letter-spacing: -0.025em;
+  line-height: 1.4;
+}
+
+.spring-learning-page h3 {
+  margin: 0 0 13px;
+  color: #28302b;
+  font-size: 18px;
+  font-weight: 680;
+  letter-spacing: -0.02em;
+  line-height: 1.45;
+}
+
+.spring-learning-page h4 {
+  margin: 0 0 10px;
+  color: #303833;
+  font-size: 16px;
+  font-weight: 670;
+  line-height: 1.5;
+}
+
+.spring-learning-page section > p,
+.course-paragraphs p {
+  margin: 0;
+  color: #303833;
+  font-size: 17px;
+  font-weight: 420;
+  letter-spacing: -0.012em;
+  line-height: 1.74;
+  word-break: keep-all;
+}
+
+.course-paragraphs {
+  display: grid;
+  gap: 14px;
+}
+
+.course-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 1.4em;
+  color: #303833;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.course-callout {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 18px;
+  border-left: 3px solid #8ba89f;
+  background: #f3f6f4;
+  color: var(--ink);
+}
+
+.course-callout svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.course-callout p {
+  margin: 0;
+  color: #404943;
+  font-size: 15px;
+  line-height: 1.68;
+}
+
+.course-inline-link {
+  width: auto !important;
+  min-height: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--accent-dark) !important;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.course-practice-link {
+  width: auto !important;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 0 12px !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: 6px;
+  background: var(--accent-faint) !important;
+  color: var(--accent-dark) !important;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.course-practice-link:hover {
+  border-color: #c48a79 !important;
+  background: var(--accent-soft) !important;
+}
+
+.course-code-block {
+  position: relative;
+}
+
+.course-code-block > span {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 12px;
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.spring-learning-page section code {
+  font-family: var(--font-mono);
+}
+
+.spring-learning-page pre {
+  margin: 20px 0;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--code-surface);
+  color: #2f3833;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.course-image {
+  margin: 32px 0;
+}
+
+.course-image img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.course-image figcaption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.saved-practice-note {
+  margin-top: 24px;
+  padding: 18px 20px;
+  border-left: 3px solid var(--success);
+  background: var(--success-soft);
+}
+
+.saved-practice-note > span {
+  gap: 8px;
+  color: var(--success);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.saved-practice-note p {
+  margin: 12px 0;
+  color: #36443c;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.saved-practice-note small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.wiki-table-block {
+  margin: 28px 0;
+  overflow-x: auto;
+}
+
+.wiki-table-block table {
+  width: 100%;
+  border-collapse: collapse;
+  color: #3d4540;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.wiki-table-block th,
+.wiki-table-block td {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wiki-table-block th {
+  background: #f2f4f2;
+  color: #303733;
+  font-weight: 650;
+}
+
+.spring-sources-section {
+  margin: 48px 0 36px;
+  scroll-margin-top: 28px;
+}
+
+.spring-sources-section h2 {
+  margin-bottom: 12px;
+  font-size: 17px;
+}
+
+.spring-sources-section ol {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.spring-source-reference {
+  min-height: 62px;
+  gap: 11px;
+  padding: 9px 3px;
+  border-bottom: 1px solid var(--line);
+}
+
+.spring-source-reference > span {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #eef1ee;
+  color: #5f6862;
+  font-size: 10px;
+}
+
+.spring-source-reference > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.spring-source-reference strong {
+  display: block;
+  overflow: hidden;
+  color: #3d4540;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spring-source-reference p {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spring-source-actions {
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.spring-source-actions .sb-icon-action {
+  width: 30px;
+  height: 30px;
+}
+
+.spring-source-status {
+  margin: -22px 0 30px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.spring-wiki-page-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 46px;
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+
+.spring-wiki-page-footer button {
+  min-width: 0;
+  min-height: 74px;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: #4a534d;
+  text-align: left;
+  cursor: pointer;
+}
+
+.spring-wiki-page-footer button.next {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.spring-wiki-page-footer button:hover {
+  border-color: #aeb8b1;
+  background: #fafbf9;
+}
+
+.spring-wiki-page-footer button > span {
+  min-width: 0;
+}
+
+.spring-wiki-page-footer small,
+.spring-wiki-page-footer strong {
+  display: block;
+}
+
+.spring-wiki-page-footer small {
+  margin-bottom: 4px;
+  color: #8a918d;
+  font-size: 10.5px;
+}
+
+.spring-wiki-page-footer strong {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spring-editor-header {
+  margin-bottom: 24px;
+}
+
+.wiki-title-input {
+  width: 100%;
+  margin: 0;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  outline: none;
+  background: transparent;
+  color: #18201c;
+  font: inherit;
+  font-size: 34px;
+  font-weight: 720;
+  letter-spacing: -0.035em;
+  line-height: 1.25;
+}
+
+.wiki-title-input:focus {
+  border-bottom-color: var(--accent);
+}
+
+.wiki-block-editor {
+  display: grid;
+  gap: 8px;
+  margin: 24px 0 16px;
+}
+
+.wiki-edit-block {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 34px;
+  align-items: start;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  transition:
+    border-color var(--motion-micro) ease-out,
+    background-color var(--motion-micro) ease-out,
+    opacity var(--motion-micro) ease-out;
+}
+
+.wiki-edit-block:hover,
+.wiki-edit-block:focus-within {
+  border-color: var(--line);
+  background: #fafbf9;
+}
+
+.wiki-edit-block.dragging {
+  opacity: 0.52;
+}
+
+.wiki-block-handle {
+  width: 30px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.wiki-block-handle:hover {
+  background: #eef1ee;
+  color: var(--ink);
+}
+
+.wiki-block-handle:active {
+  cursor: grabbing;
+}
+
+.wiki-block-delete {
+  width: 30px;
+  height: 30px;
+  opacity: 0;
+}
+
+.wiki-edit-block:hover .wiki-block-delete,
+.wiki-edit-block:focus-within .wiki-block-delete,
+.wiki-block-delete:focus-visible {
+  opacity: 1;
+}
+
+.wiki-block-fields {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.wiki-block-fields > select,
+.wiki-add-block > select,
+.wiki-source-editor input,
+.wiki-table-editor input {
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  outline: none;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.wiki-block-fields > select {
+  width: 124px;
+}
+
+.wiki-block-fields > select:focus,
+.wiki-add-block > select:focus,
+.wiki-source-editor input:focus,
+.wiki-table-editor input:focus {
+  border-color: var(--accent);
+}
+
+.wiki-edit-block textarea {
+  width: 100%;
+  min-height: 96px;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  outline: none;
+  background: var(--surface-inset);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.wiki-edit-block textarea:focus {
+  border-color: var(--line-strong);
+  background: #fff;
+}
+
+.wiki-add-block {
+  gap: 8px;
+  margin-left: 40px;
+}
+
+.wiki-table-editor {
+  position: relative;
+}
+
+.wiki-table-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--table-columns, 2), minmax(120px, 1fr));
+  gap: 1px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  background: var(--line);
+}
+
+.wiki-table-grid input {
+  min-width: 120px;
+  border: 0;
+  border-radius: 0;
+}
+
+.wiki-table-actions {
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 7px;
+  opacity: 0.58;
+  transition: opacity var(--motion-micro) ease-out;
+}
+
+.wiki-table-editor:hover .wiki-table-actions,
+.wiki-table-editor:focus-within .wiki-table-actions {
+  opacity: 1;
+}
+
+.wiki-table-actions button {
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.wiki-table-actions button:hover {
+  background: #eef1ee;
+  color: var(--ink);
+}
+
+.wiki-source-editor {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.4fr) minmax(220px, 1fr);
+  gap: 8px;
+}
+
+.wiki-edit-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.wiki-edit-actions > span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.wiki-empty-state,
+.app-state-message {
+  min-height: 100%;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: var(--paper);
+}
+
+.wiki-empty-state h1,
+.wiki-empty-state p,
+.app-state-message h1,
+.app-state-message p {
+  margin: 0;
+}
+
+.app-state-message button {
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.app-operation-error {
+  position: fixed;
+  z-index: 120;
+  right: 16px;
+  bottom: 16px;
+  max-width: 420px;
+  padding: 12px 16px;
+  border: 1px solid var(--danger-line);
+  border-radius: 6px;
+  background: var(--danger-soft);
+  box-shadow: var(--shadow-float);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+@media (max-width: 1280px) {
+  .spring-wiki-header {
+    grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 320px) auto;
+    gap: 12px;
+  }
+
+  .spring-wiki-shell:not(.toc-collapsed) {
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+
+  .spring-wiki-tool-button small {
+    display: none;
+  }
+}
+
+@media (max-width: 1080px) {
+  .spring-wiki-header {
+    grid-template-columns: minmax(180px, 1fr) auto minmax(190px, 1fr) auto;
+    gap: 9px;
+    padding-inline: 12px;
+  }
+
+  .spring-wiki-shell:not(.toc-collapsed) {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .spring-wiki-identity .sb-book-identity strong {
+    max-width: 150px;
+  }
+
+  .spring-wiki-tool-button {
+    width: 34px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .spring-wiki-tool-button span,
+  .spring-wiki-tool-button small {
+    display: none;
+  }
+
+  .spring-read-edit-control button {
+    padding-inline: 8px;
+  }
+
+  .spring-learning-page {
+    width: min(calc(100% - 48px), 760px);
+  }
+
+  .spring-page-outline ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .spring-wiki-header {
+    grid-template-columns: minmax(140px, 1fr) auto minmax(170px, 1fr) auto;
+  }
+
+  .spring-wiki-identity .sb-book-identity svg {
+    display: none;
+  }
+
+  .spring-wiki-identity .sb-book-identity strong {
+    max-width: 120px;
+  }
+
+  .spring-read-edit-control button {
+    min-width: 38px;
+    padding-inline: 5px;
+  }
+
+  .spring-learning-page {
+    width: min(calc(100% - 36px), 740px);
+    padding-top: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spring-wiki-shell,
+  .wiki-edit-block,
+  .wiki-table-actions {
+    transition: none;
+  }
+
+  .spring-wiki-canvas {
+    scroll-behavior: auto;
+  }
+}

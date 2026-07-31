@@ -1,0 +1,14 @@
+diff --git a/prototype/electron/storage/app-repository.ts b/prototype/electron/storage/app-repository.ts
+index 4b85670..dcb6536 100644
+--- a/prototype/electron/storage/app-repository.ts
++++ b/prototype/electron/storage/app-repository.ts
+@@ -6,7 +6,8 @@ function storedBlocks(blocks: readonly WikiBlock[]): readonly StoredWikiBlock[]
+         block.type !== "paragraph" &&
+         block.type !== "code" &&
+         block.type !== "table" &&
+-        block.type !== "source")
++        block.type !== "source" &&
++        block.type !== "image")
+     ) {
+       throw new IpcContractError("INVALID_INPUT");
+     }

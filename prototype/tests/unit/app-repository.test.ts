@@ -154,20 +154,42 @@ describe("AppRepository", () => {
     expect(completed.state.library.books[0]?.progress).toBe(6);
   });
 
-  it("keeps built-in course documents read-only at the repository boundary", async () => {
-    const { repository: subject } = await repository();
+  it("updates built-in course documents in place and preserves them after restart", async () => {
+    const { root, repository: subject } = await repository();
     const course = await subject.getWikiDocument("spring-chapter-01");
+    const blocks = course.document.blocks.map((block, index) =>
+      index === 0
+        ? { ...block, content: `${block.content}\n직접 편집한 설명` }
+        : block,
+    );
 
-    await expect(subject.updateWikiDocument({
+    const updated = await subject.updateWikiDocument({
       documentId: course.document.id,
       expectedRevision: course.revision,
-      title: "변조",
-      blocks: [],
-    })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+      title: "Chapter 01. 직접 편집한 조회 API",
+      blocks,
+    });
+
+    expect(updated.document).toMatchObject({
+      id: course.document.id,
+      title: "Chapter 01. 직접 편집한 조회 API",
+      kind: "course",
+      readOnly: false,
+    });
     await expect(subject.removeWikiDocument({
       documentId: course.document.id,
-      expectedRevision: course.revision,
+      expectedRevision: updated.revision,
     })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+
+    const restored = new AppRepository(
+      new JsonStore({ userDataRoot: root, clock }),
+      clock,
+    );
+    expect((await restored.getWikiDocument(course.document.id)).document)
+      .toMatchObject({
+        title: "Chapter 01. 직접 편집한 조회 API",
+        readOnly: false,
+      });
   });
 
   it("creates, updates, lists, and deletes a revisioned wiki document", async () => {

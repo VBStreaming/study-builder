@@ -235,45 +235,53 @@ function withoutPracticeNotes(document: StoredWikiDocument): StoredWikiDocument 
 }
 
 function normalizeSpringCourse(data: AppData): AppData {
+  const storedById = new Map<string, StoredWikiDocument>(
+    data.wikiDocuments.map((document) => [document.id, document]),
+  );
   const legacyById = new Map<string, StoredWikiDocument>(
     LEGACY_SPRING_COURSE_WIKI_DOCUMENTS.map((document) => [document.id, document]),
   );
-  const canonicalById = new Map<string, StoredWikiDocument>(
-    SPRING_COURSE_WIKI_DOCUMENTS.map((document) => [document.id, document]),
-  );
-  const retained: StoredWikiDocument[] = [];
-  const retainedIds = new Set<string>();
+  const consumedIds = new Set<string>();
+  const wikiDocuments: StoredWikiDocument[] = [];
+
+  for (const canonical of SPRING_COURSE_WIKI_DOCUMENTS) {
+    const current = storedById.get(canonical.id);
+    const priorCopyId = `legacy-copy-${canonical.id}`;
+    const priorCopy = storedById.get(priorCopyId);
+    const legacySeed = legacyById.get(canonical.id);
+    const currentContent =
+      current === undefined ? undefined : withoutPracticeNotes(current);
+    const currentMatchesSeed =
+      currentContent !== undefined &&
+      (sameDocument(currentContent, canonical) ||
+        (legacySeed !== undefined && sameDocument(currentContent, legacySeed)));
+    const selected =
+      priorCopy !== undefined && (current === undefined || currentMatchesSeed)
+        ? {
+            ...priorCopy,
+            id: canonical.id,
+            bookId: canonical.bookId,
+            title: priorCopy.title.replace(/ \(이전 편집본\)$/u, ""),
+          }
+        : current === undefined || currentMatchesSeed
+          ? canonical
+          : current;
+
+    wikiDocuments.push(selected);
+    consumedIds.add(canonical.id);
+    consumedIds.add(priorCopyId);
+  }
 
   for (const document of data.wikiDocuments) {
-    if (!SPRING_COURSE_DOCUMENT_IDS.has(document.id)) {
-      retained.push(document);
-      retainedIds.add(document.id);
-      continue;
-    }
-    const canonical = canonicalById.get(document.id);
-    const legacy = legacyById.get(document.id);
-    const content = withoutPracticeNotes(document);
     if (
-      (canonical !== undefined && sameDocument(content, canonical)) ||
-      (legacy !== undefined && sameDocument(content, legacy))
+      consumedIds.has(document.id) ||
+      SPRING_COURSE_DOCUMENT_IDS.has(document.id)
     ) {
       continue;
     }
-    const copyId = `legacy-copy-${document.id}`;
-    if (retainedIds.has(copyId)) continue;
-    retained.push({
-      ...document,
-      id: copyId,
-      title: `${document.title} (이전 편집본)`,
-      blocks: content.blocks,
-    });
-    retainedIds.add(copyId);
+    wikiDocuments.push(document);
   }
 
-  const wikiDocuments = [
-    ...retained,
-    ...SPRING_COURSE_WIKI_DOCUMENTS,
-  ] satisfies readonly StoredWikiDocument[];
   const withSeededSpring = {
     ...data,
     wikiDocuments,
@@ -304,7 +312,10 @@ function normalizeSpringCourse(data: AppData): AppData {
       };
   const withEconomicsDocument = hasEconomicsDocument
     ? withEconomics
-    : { ...withEconomics, wikiDocuments: [...withEconomics.wikiDocuments, economicsDocument] };
+    : {
+        ...withEconomics,
+        wikiDocuments: [...withEconomics.wikiDocuments, economicsDocument],
+      };
 
   return JSON.stringify(withEconomicsDocument) === JSON.stringify(data)
     ? data
@@ -339,7 +350,7 @@ function externalDocument(
       ...noteBlocks,
     ],
     kind: metadata === undefined ? "user" : "course",
-    readOnly: metadata !== undefined,
+    readOnly: false,
     parentId: metadata?.parentId ?? null,
     order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
     chapterLabel: metadata?.chapterLabel ?? null,
@@ -357,7 +368,8 @@ function storedBlocks(blocks: readonly WikiBlock[]): readonly StoredWikiBlock[] 
         block.type !== "paragraph" &&
         block.type !== "code" &&
         block.type !== "table" &&
-        block.type !== "source")
+        block.type !== "source" &&
+        block.type !== "image")
     ) {
       throw new IpcContractError("INVALID_INPUT");
     }
@@ -482,16 +494,16 @@ export class AppRepository {
             bookId,
             title,
             kind: metadata === undefined ? "user" as const : "course" as const,
-            readOnly: metadata !== undefined,
+            readOnly: false,
             parentId: metadata?.parentId ?? null,
             order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
             chapterLabel: metadata?.chapterLabel ?? null,
             objective: metadata?.objective ?? null,
             readingMinutes: metadata?.readingMinutes ?? null,
             practiceUnitIds: metadata?.practiceUnitIds ?? [],
-            searchText:
-              metadata?.searchText ??
-              `${title}\n${document.blocks.map((block) => block.content).join("\n")}`.toLowerCase(),
+            searchText: `${metadata?.searchText ?? ""}\n${title}\n${document.blocks
+              .map((block) => block.content)
+              .join("\n")}`.toLowerCase(),
           };
         })
         .sort((left, right) => left.order - right.order);
@@ -535,9 +547,6 @@ export class AppRepository {
 
   updateWikiDocument(input: WikiWrite): Promise<RevisionedDocument> {
     return this.write(input.expectedRevision, (current) => {
-      if (SPRING_COURSE_DOCUMENT_IDS.has(input.documentId)) {
-        throw new IpcContractError("PERMISSION_DENIED");
-      }
       this.findDocument(current, input.documentId);
       return {
         ...current,

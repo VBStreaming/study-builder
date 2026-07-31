@@ -3,6 +3,7 @@ export const WIKI_BLOCK_TYPES = [
   ["heading", "제목"],
   ["code", "코드"],
   ["table", "표"],
+  ["image", "이미지"],
   ["source", "출처"],
 ];
 

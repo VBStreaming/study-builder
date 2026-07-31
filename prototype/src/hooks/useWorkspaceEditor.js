@@ -311,12 +311,12 @@ export function useWorkspaceEditor({
     }
   }, [loadFile])
 
-  const create = useCallback(async (kind, relativePath) => {
+  const create = useCallback(async (kind, relativePath, content = "") => {
     setPending(true)
     setError(null)
     try {
       if (kind === "file") {
-        await workspaceService.createFile(relativePath)
+        await workspaceService.createFile(relativePath, content)
       } else {
         await workspaceService.createDirectory(relativePath)
       }

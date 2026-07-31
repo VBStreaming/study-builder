@@ -38,6 +38,11 @@ import "monaco-editor/languages/definitions/yaml/register.js";
 import {
   command,
 } from "./practiceData.js";
+import {
+  editorOptionsForPath,
+  editorStatusForPath,
+  registerJavaSpringEditor,
+} from "./java-editor-setup.js";
 import { ActionButton, IconAction } from "../ui/UiPrimitives.jsx";
 import { ResizeHandle } from "./ResizeHandle.jsx";
 
@@ -46,6 +51,7 @@ globalThis.MonacoEnvironment = {
     label === "json" ? new JsonWorker() : new EditorWorker(),
 }
 loader.config({ monaco })
+registerJavaSpringEditor(monaco)
 
 export function languageForPath(relativePath) {
   const extension = relativePath?.split(".").at(-1)?.toLowerCase()
@@ -84,6 +90,7 @@ function CodeEditor({
 }) {
   const saveRef = useRef(onSave)
   saveRef.current = onSave
+  const editorStatus = editorStatusForPath(file?.relativePath)
 
   if (!file) {
     return (
@@ -132,12 +139,14 @@ function CodeEditor({
         loading={<span className="editor-loading">편집기를 불러오는 중…</span>}
         onChange={(value) => onChange(value ?? "")}
         onMount={(editor, monaco) => {
+          registerJavaSpringEditor(monaco)
           editor.addCommand(
             monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
             () => saveRef.current(),
           )
         }}
         options={{
+          ...editorOptionsForPath(file.relativePath),
           ariaLabel: `${file.relativePath} 코드 편집기`,
           accessibilitySupport: "on",
           automaticLayout: true,
@@ -148,10 +157,16 @@ function CodeEditor({
           padding: { top: 18 },
           renderWhitespace: "selection",
           scrollBeyondLastLine: false,
-          tabSize: 2,
           wordWrap: "off",
         }}
       />
+      <footer className="editor-statusbar" aria-label="편집기 상태">
+        <span>{editorStatus.language}</span>
+        {editorStatus.runtime ? <span>{editorStatus.runtime}</span> : null}
+        <span>{editorStatus.indentation}</span>
+        <span>UTF-8</span>
+        <span>LF</span>
+      </footer>
     </div>
   );
 }

@@ -1,24 +1,31 @@
 import {
-  ArrowLeft,
+  BookOpen,
   CheckCircle2,
-  ChevronDown,
-  ChevronRight,
   Clock3,
   Copy,
+  ExternalLink,
+  FilePlus2,
   FileUp,
   GripVertical,
-  Link2,
+  Lightbulb,
+  List,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChapterTreeItem,
+  PageNavigation,
+  PageTreeItem,
+} from "../App.jsx";
 import {
   ActionButton,
-  BookIdentity,
   IconAction,
-  SearchField,
-  SegmentedControl,
 } from "../ui/UiPrimitives.jsx";
+import { CourseWorkspaceHeader } from "./CourseWorkspaceHeader.jsx";
 import { parseMarkdownDocument } from "./markdown.js";
 import {
   parseSourceContent,
@@ -33,175 +40,242 @@ import {
   headingDetails,
   InlineCourseText,
 } from "./CourseContent.jsx";
+import { SyntaxHighlightedCode } from "./SyntaxHighlightedCode.jsx";
 import { practiceSteps } from "../practice/practiceData.js";
 import { appService } from "../services/app-service.js";
 
 const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
-function WikiHeader({
-  editMode,
-  query,
-  onQueryChange,
-  onEditModeChange,
-  bookTitle,
-  onHome,
-  onOpenPractice,
-  sourceCount,
-  onOpenSources,
-  readOnly,
-  onClone,
-  hasPractice,
-}) {
+function compareDocumentOrder(left, right) {
+  const orderDifference = (left.order ?? 0) - (right.order ?? 0);
+  return orderDifference !== 0
+    ? orderDifference
+    : left.title.localeCompare(right.title, "ko");
+}
+
+function courseChildren(documents, parentId) {
+  const normalizedParentId = parentId ?? null;
+  return documents
+    .filter(
+      (document) =>
+        document.kind === "course" &&
+        (document.parentId ?? null) === normalizedParentId,
+    )
+    .sort(compareDocumentOrder);
+}
+
+function orderedCourseDocuments(documents) {
+  const ordered = [];
+  const visit = (document) => {
+    ordered.push(document);
+    courseChildren(documents, document.id).forEach(visit);
+  };
+  courseChildren(documents, null).forEach(visit);
+  return ordered;
+}
+
+function documentMatchesQuery(document, normalizedQuery) {
+  if (!normalizedQuery) return true;
+  const haystack = `${document.title} ${document.searchText ?? ""}`.toLowerCase();
+  return normalizedQuery
+    .split(/\s+/u)
+    .filter(Boolean)
+    .every((term) => haystack.includes(term));
+}
+
+function documentOutline(document) {
   return (
-    <header className="spring-wiki-header">
-      <div className="spring-wiki-identity">
-        <IconAction label="홈으로" onClick={onHome}>
-          <ArrowLeft size={18} />
-        </IconAction>
-        <BookIdentity title={bookTitle ?? "위키"} compact />
-      </div>
-      <SegmentedControl
-        value="wiki"
-        onChange={(value) => value === "practice" && onOpenPractice()}
-        label="작업공간 모드"
-        options={
-          hasPractice
-            ? [
-                { value: "wiki", label: "위키" },
-                { value: "practice", label: "학습" },
-              ]
-            : [{ value: "wiki", label: "위키" }]
-        }
-      />
-      <SearchField
-        value={query}
-        onChange={onQueryChange}
-        label="책에서 검색"
-        placeholder="책에서 검색"
-        shortcut="⌘ K"
-      />
-      <nav className="spring-wiki-actions" aria-label="학습서 도구">
-        <IconAction
-          label={sourceCount > 0 ? `출처 ${sourceCount}개` : "이 문서에 등록된 출처가 없습니다"}
-          disabled={sourceCount === 0}
-          onClick={onOpenSources}
-        >
-          <Link2 size={17} />
-        </IconAction>
-        {readOnly ? (
-          <ActionButton icon={Copy} onClick={onClone}>
-            내 문서로 복사
-          </ActionButton>
-        ) : (
-          <SegmentedControl
-            value={editMode ? "edit" : "read"}
-            onChange={(value) => onEditModeChange(value === "edit")}
-            label="문서 상태"
-            options={[
-              { value: "read", label: "읽기" },
-              { value: "edit", label: "편집" },
-            ]}
-          />
-        )}
-      </nav>
-    </header>
+    document?.blocks
+      .filter((block) => block.type === "heading")
+      .map((block) => ({ block, details: headingDetails(block.content) }))
+      .filter(({ details }) => details.level === 2)
+      .map(({ block, details }) => ({ id: block.id, label: details.text })) ?? []
   );
+}
+
+function chapterLabel(document, index) {
+  const title = String(document.title).trim();
+  const match = /^Chapter\s+(\d{1,2})[.:\s-]*(.*)$/iu.exec(title);
+  if (match) {
+    return {
+      id: match[1].padStart(2, "0"),
+      title: match[2].trim() || title,
+    };
+  }
+  return {
+    id: String(index + 1).padStart(2, "0"),
+    title,
+  };
+}
+
+function pageLabel(document, chapterId, index) {
+  const title = String(document.title).trim();
+  const match = /^(\d+(?:-\d+)?)[.:\s-]+(.+)$/u.exec(title);
+  return {
+    id: match?.[1] ?? `${chapterId}-${index + 1}`,
+    title: match?.[2]?.trim() ?? title,
+  };
+}
+
+function courseTocModel(documents) {
+  const courseDocuments = documents.filter((document) => document.kind === "course");
+  const roots = courseChildren(courseDocuments, null);
+  const overview = roots.length === 1 && courseChildren(courseDocuments, roots[0].id).length > 0
+    ? roots[0]
+    : null;
+  const chapterDocuments = overview
+    ? courseChildren(courseDocuments, overview.id)
+    : roots;
+  const documentByDisplayId = new Map();
+  const displayIdByDocumentId = new Map();
+
+  const chapters = chapterDocuments.map((chapterDocument, chapterIndex) => {
+    const chapter = chapterLabel(chapterDocument, chapterIndex);
+    const overviewPageId = `${chapter.id}-0`;
+    const pages = [[overviewPageId, "개요"]];
+    documentByDisplayId.set(overviewPageId, chapterDocument.id);
+    displayIdByDocumentId.set(chapterDocument.id, overviewPageId);
+    courseChildren(courseDocuments, chapterDocument.id).forEach((pageDocument, pageIndex) => {
+      const page = pageLabel(pageDocument, chapter.id, pageIndex);
+      let displayId = page.id;
+      while (documentByDisplayId.has(displayId)) displayId = `${page.id}-${pageIndex + 1}`;
+      pages.push([displayId, page.title]);
+      documentByDisplayId.set(displayId, pageDocument.id);
+      displayIdByDocumentId.set(pageDocument.id, displayId);
+    });
+    return { ...chapter, pages, documentId: chapterDocument.id };
+  });
+
+  return {
+    overview,
+    chapters,
+    courseDocuments,
+    documentByDisplayId,
+    displayIdByDocumentId,
+  };
 }
 
 function WikiToc({
   documents,
   bookTitle,
-  activeDocument,
   documentId,
   onSelect,
   onCreate,
   onImport,
   importMessage,
   query,
+  collapsed,
+  onToggleCollapsed,
+  hasPractice,
 }) {
   const importInput = useRef(null);
-  const [expanded, setExpanded] = useState(() => new Set(["spring-course-overview"]));
-  const normalizedQuery = query.trim().toLowerCase();
-  const filtered = documents.filter((document) =>
-    normalizedQuery === "" ||
-    document.title.toLowerCase().includes(normalizedQuery) ||
-    document.searchText?.includes(normalizedQuery),
+  const [tocQuery, setTocQuery] = useState("");
+  const model = useMemo(() => courseTocModel(documents), [documents]);
+  const [expandedChapters, setExpandedChapters] = useState(() =>
+    Object.fromEntries(model.chapters.map((chapter) => [chapter.id, true])),
   );
-  const courseDocuments = documents.filter((document) => document.kind === "course");
-  const userDocuments = documents.filter((document) => document.kind !== "course");
-  const childrenOf = (parentId) =>
-    courseDocuments
-      .filter((document) => document.parentId === parentId)
-      .sort((left, right) => left.order - right.order);
-  const topOutline =
-    activeDocument?.blocks
-      .filter((block) => block.type === "heading")
-      .map((block) => ({ block, details: headingDetails(block.content) }))
-      .filter(({ details }) => details.level === 2)
-      .slice(0, 4) ?? [];
+  const normalizedQuery = [query, tocQuery]
+    .filter((value) => value.trim())
+    .join(" ")
+    .trim()
+    .toLowerCase();
+  const filtered = documents
+    .filter((document) => documentMatchesQuery(document, normalizedQuery))
+    .sort(compareDocumentOrder);
+  const userDocuments = documents
+    .filter((document) => document.kind !== "course")
+    .sort(compareDocumentOrder);
+  const currentDisplayId = model.displayIdByDocumentId.get(documentId) ?? "";
 
-  const renderTree = (document, depth = 0) => {
-    const children = childrenOf(document.id);
-    const open = expanded.has(document.id);
-    const current = document.id === documentId;
-    return (
-      <div className="spring-course-tree-item" key={document.id}>
-        <div className="spring-course-tree-row" style={{ "--tree-depth": depth }}>
-          {children.length > 0 ? (
-            <button
-              type="button"
-              className="spring-course-toggle"
-              aria-label={`${document.title} ${open ? "접기" : "펼치기"}`}
-              aria-expanded={open}
-              onClick={() =>
-                setExpanded((value) => {
-                  const next = new Set(value);
-                  if (next.has(document.id)) next.delete(document.id);
-                  else next.add(document.id);
-                  return next;
-                })
-              }
-            >
-              {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            </button>
-          ) : <span className="spring-course-toggle-spacer" />}
-          <button
-            type="button"
-            className={current ? "current" : ""}
-            aria-current={current ? "page" : undefined}
-            onClick={() => onSelect(document.id)}
-          >
-            {document.title}
-          </button>
-        </div>
-        {current && topOutline.length > 0 ? (
-          <nav className="spring-document-outline" aria-label={`${document.title} 페이지 목차`}>
-            {topOutline.map(({ block, details }) => (
-              <a key={block.id} href={`#${block.id}`}>{details.text}</a>
-            ))}
-          </nav>
-        ) : null}
-        {open ? children.map((child) => renderTree(child, depth + 1)) : null}
-      </div>
-    );
+  useEffect(() => {
+    setExpandedChapters((current) => {
+      const next = { ...current };
+      let changed = false;
+      model.chapters.forEach((chapter) => {
+        if (!(chapter.id in next)) {
+          next[chapter.id] = true;
+          changed = true;
+        }
+      });
+      return changed ? next : current;
+    });
+  }, [model.chapters]);
+
+  const navigateDisplayPage = (displayId) => {
+    const target = model.documentByDisplayId.get(displayId);
+    if (target) void onSelect(target);
   };
 
+  if (collapsed) {
+    return (
+      <aside
+        className="book-toc book-toc-collapsed spring-wiki-toc spring-wiki-toc-collapsed"
+        aria-label="접힌 학습서 목차"
+      >
+        <IconAction
+          label="목차 펼치기"
+          className="toc-expand spring-toc-expand"
+          aria-expanded="false"
+          onClick={onToggleCollapsed}
+        >
+          <PanelLeftOpen size={18} />
+        </IconAction>
+        <BookOpen className="toc-collapsed-book" size={19} aria-hidden="true" />
+        <nav className="toc-collapsed-chapters" aria-label="접힌 책의 장">
+          {model.chapters.map((chapter) => {
+            const current = currentDisplayId.startsWith(chapter.id);
+            return (
+              <button
+                key={chapter.id}
+                type="button"
+                className={current ? "current" : ""}
+                aria-label={`${chapter.id}. ${chapter.title} 열기`}
+                aria-current={current ? "page" : undefined}
+                onClick={() => {
+                  onToggleCollapsed();
+                  void onSelect(chapter.documentId);
+                }}
+              >
+                {chapter.id}
+              </button>
+            );
+          })}
+        </nav>
+      </aside>
+    );
+  }
+
   return (
-    <aside className="spring-wiki-toc" aria-label="학습서 목차">
-      <div className="spring-toc-heading">
-        <span>나의 학습서</span>
-        <strong>{bookTitle ?? "위키"}</strong>
+    <aside className="book-toc spring-wiki-toc" aria-label="학습서 목차">
+      <div className="toc-heading spring-toc-heading">
+        <div>
+          <span className="eyebrow">나의 학습서</span>
+          <h2>{bookTitle ?? "위키"}</h2>
+        </div>
+        <IconAction
+          label="목차 접기"
+          aria-expanded="true"
+          onClick={onToggleCollapsed}
+        >
+          <PanelLeftClose size={17} />
+        </IconAction>
       </div>
-      <div className="spring-toc-label">
-        <span>문서</span>
+      <label className="toc-search spring-toc-search">
+        <Search size={15} aria-hidden="true" />
+        <input
+          value={tocQuery}
+          onChange={(event) => setTocQuery(event.target.value)}
+          placeholder="목차 검색"
+          aria-label="목차 검색"
+        />
+      </label>
+      <div className="toc-label spring-toc-label">
+        <span>목차</span>
         <IconAction
           label="Markdown 가져오기"
           onClick={() => importInput.current?.click()}
         >
           <FileUp size={15} />
-        </IconAction>
-        <IconAction label="새 위키 문서" onClick={onCreate}>
-          <Plus size={15} />
         </IconAction>
         <input
           ref={importInput}
@@ -215,51 +289,96 @@ function WikiToc({
           }}
         />
       </div>
-      {importMessage ? <p role="status">{importMessage}</p> : null}
-      <nav className="spring-document-list">
-        {normalizedQuery !== ""
-          ? filtered.map((document) => (
+      {importMessage ? (
+        <p className="spring-toc-status" role="status">{importMessage}</p>
+      ) : null}
+      <nav className="chapter-tree spring-document-list" aria-label="책의 장과 페이지">
+        {normalizedQuery ? (
+          filtered.map((document) => (
+            <button
+              type="button"
+              key={document.id}
+              className={`spring-document-search-result ${
+                document.id === documentId ? "current" : ""
+              }`}
+              aria-current={document.id === documentId ? "page" : undefined}
+              onClick={() => onSelect(document.id)}
+            >
+              {document.title}
+            </button>
+          ))
+        ) : (
+          <>
+            {model.overview ? (
               <button
                 type="button"
-                key={document.id}
-                className={document.id === documentId ? "current" : ""}
-                onClick={() => onSelect(document.id)}
+                className={`spring-course-overview-link ${
+                  model.overview.id === documentId ? "current" : ""
+                }`}
+                aria-current={model.overview.id === documentId ? "page" : undefined}
+                onClick={() => onSelect(model.overview.id)}
               >
-                {document.title}
+                {model.overview.title}
               </button>
-            ))
-          : childrenOf(null).map((document) => renderTree(document))}
-        {normalizedQuery === "" && userDocuments.length > 0 ? (
-          <div className="spring-personal-documents">
-            <span>내 문서</span>
-            {userDocuments.map((document) => (
-              <div key={document.id}>
-                <button
-                  type="button"
-                  className={document.id === documentId ? "current" : ""}
-                  onClick={() => onSelect(document.id)}
-                >
-                  {document.title}
-                </button>
-                {document.id === documentId && topOutline.length > 0 ? (
-                  <nav className="spring-document-outline" aria-label={`${document.title} 페이지 목차`}>
-                    {topOutline.map(({ block, details }) => (
-                      <a key={block.id} href={`#${block.id}`}>{details.text}</a>
-                    ))}
-                  </nav>
-                ) : null}
-              </div>
+            ) : null}
+            {model.chapters.map((chapter) => (
+              <ChapterTreeItem
+                key={chapter.id}
+                chapter={chapter}
+                expanded={expandedChapters[chapter.id] !== false}
+                onToggle={() => {
+                  setExpandedChapters((current) => ({
+                    ...current,
+                    [chapter.id]: current[chapter.id] === false,
+                  }));
+                  void onSelect(chapter.documentId);
+                }}
+                currentPageId={currentDisplayId}
+                onNavigate={navigateDisplayPage}
+              />
             ))}
-          </div>
+            {userDocuments.length > 0 ? (
+              <div className="spring-root-pages">
+                {userDocuments.map((document, index) => {
+                  const displayId = `P${index + 1}`;
+                  return (
+                    <PageTreeItem
+                      key={document.id}
+                      page={[displayId, document.title]}
+                      currentPageId={document.id === documentId ? displayId : ""}
+                      onNavigate={() => onSelect(document.id)}
+                    />
+                  );
+                })}
+              </div>
+            ) : null}
+          </>
+        )}
+        {normalizedQuery && filtered.length === 0 ? (
+          <p>제목과 본문에서 일치하는 내용이 없습니다.</p>
         ) : null}
-        {filtered.length === 0 ? <p>제목과 본문에서 일치하는 내용이 없습니다.</p> : null}
       </nav>
+      <button className="add-page spring-add-page" type="button" onClick={onCreate}>
+        <FilePlus2 size={16} aria-hidden="true" />
+        페이지 추가
+      </button>
+      <div className="toc-footer spring-toc-footer">
+        <div>
+          <span>학습 구성</span>
+          <strong>{model.courseDocuments.length}개 학습 페이지</strong>
+        </div>
+        <div>
+          <span>학습 방식</span>
+          <p>{hasPractice ? "위키를 읽고 실습 환경에서 바로 확인" : "위키를 순서대로 읽으며 개념 정리"}</p>
+        </div>
+      </div>
     </aside>
   );
 }
 
 function TableBlockEditor({ content, onChange }) {
   const rows = parseTableContent(content);
+  const columnCount = Math.max(rows[0]?.length ?? 1, 1);
   const updateCell = (rowIndex, columnIndex, value) => {
     const next = rows.map((row) => [...row]);
     next[rowIndex][columnIndex] = value;
@@ -270,24 +389,28 @@ function TableBlockEditor({ content, onChange }) {
     <div className="wiki-table-editor">
       <div
         className="wiki-table-grid"
-        style={{ "--table-columns": rows[0].length }}
+        style={{ "--table-columns": columnCount }}
       >
-        {rows.map((row, rowIndex) => row.map((cell, columnIndex) => (
-          <input
-            key={`${rowIndex}-${columnIndex}`}
-            aria-label={`표 ${rowIndex + 1}행 ${columnIndex + 1}열`}
-            value={cell}
-            onChange={(event) =>
-              updateCell(rowIndex, columnIndex, event.target.value)
-            }
-          />
-        )))}
+        {rows.map((row, rowIndex) =>
+          row.map((cell, columnIndex) => (
+            <input
+              key={`${rowIndex}-${columnIndex}`}
+              aria-label={`표 ${rowIndex + 1}행 ${columnIndex + 1}열`}
+              value={cell}
+              onChange={(event) =>
+                updateCell(rowIndex, columnIndex, event.target.value)
+              }
+            />
+          )),
+        )}
       </div>
       <div className="wiki-table-actions">
         <button
           type="button"
           onClick={() =>
-            onChange(serializeTable([...rows, rows[0].map(() => "")]))
+            onChange(
+              serializeTable([...rows, Array.from({ length: columnCount }, () => "")]),
+            )
           }
         >
           행 추가
@@ -332,7 +455,10 @@ function SourceBlockEditor({ content, onChange }) {
 function EditableDocument({
   title,
   blocks,
+  chapterLabel,
+  readingMinutes,
   saveState,
+  deletable,
   onTitleChange,
   onBlocksChange,
   onSave,
@@ -340,10 +466,30 @@ function EditableDocument({
 }) {
   const [draggedId, setDraggedId] = useState(null);
   const [newBlockType, setNewBlockType] = useState("paragraph");
+
   const updateBlock = (id, content) =>
     onBlocksChange(
       blocks.map((block) => (block.id === id ? { ...block, content } : block)),
     );
+
+  const changeBlockType = (id, type) => {
+    onBlocksChange(
+      blocks.map((block) => {
+        if (block.id !== id) return block;
+        return {
+          ...block,
+          type,
+          content:
+            type === "table"
+              ? "제목 1\t제목 2\n내용 1\t내용 2"
+              : type === "source"
+                ? "\nhttps://"
+                : block.content,
+        };
+      }),
+    );
+  };
+
   const reorder = (targetId) => {
     if (!draggedId || draggedId === targetId) return;
     const sourceIndex = blocks.findIndex((block) => block.id === draggedId);
@@ -356,56 +502,70 @@ function EditableDocument({
     setDraggedId(null);
   };
 
+  const initialContentFor = (type) => {
+    if (type === "table") return "제목 1\t제목 2\n내용 1\t내용 2";
+    if (type === "source") return "\nhttps://";
+    if (type === "heading") return "## 새 제목";
+    if (type === "code") return "[text]\n";
+    return "";
+  };
+
   return (
-    <article className="spring-learning-page spring-wiki-editor">
-      <header>
-        <span>위키 문서 편집</span>
-        <input
-          className="wiki-title-input"
-          aria-label="문서 제목"
-          value={title}
-          onChange={(event) => onTitleChange(event.target.value)}
-        />
+    <article className="learning-page spring-learning-page spring-wiki-editor">
+      <header className="page-header spring-page-header spring-editor-header">
+        <div className="chapter-label spring-chapter-label">
+          {chapterLabel ?? "추가 학습 페이지"}
+        </div>
+        <div className="title-row spring-page-title-row">
+          <input
+            className="wiki-title-input"
+            aria-label="문서 제목"
+            value={title}
+            onChange={(event) => onTitleChange(event.target.value)}
+          />
+          {readingMinutes ? (
+            <span className="page-meta course-reading-time">
+              <Clock3 size={14} aria-hidden="true" />약 {readingMinutes}분
+            </span>
+          ) : null}
+        </div>
       </header>
       <div className="wiki-block-editor">
         {blocks.map((block) => (
           <div
             key={block.id}
-            className="wiki-edit-block"
+            className={`wiki-edit-block ${
+              draggedId === block.id ? "dragging" : ""
+            }`}
             onDragOver={(event) => event.preventDefault()}
             onDrop={() => reorder(block.id)}
           >
             <button
               type="button"
               draggable
+              className="wiki-block-handle"
               aria-label="블록 이동"
-              onDragStart={() => setDraggedId(block.id)}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", block.id);
+                setDraggedId(block.id);
+              }}
+              onDragEnd={() => setDraggedId(null)}
             >
-              <GripVertical size={16} />
+              <GripVertical size={17} />
             </button>
             <div className="wiki-block-fields">
               <select
                 aria-label="블록 유형"
                 value={block.type}
                 onChange={(event) =>
-                  onBlocksChange(blocks.map((candidate) =>
-                    candidate.id === block.id
-                      ? {
-                          ...candidate,
-                          type: event.target.value,
-                          content:
-                            event.target.value === "table"
-                              ? "제목 1\t제목 2\n내용 1\t내용 2"
-                              : event.target.value === "source"
-                                ? "\nhttps://"
-                                : candidate.content,
-                        }
-                      : candidate
-                  ))
+                  changeBlockType(block.id, event.target.value)
                 }
               >
                 {WIKI_BLOCK_TYPES.map(([value, label]) => (
-                  <option key={value} value={value}>{label}</option>
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
               {block.type === "table" ? (
@@ -426,6 +586,17 @@ function EditableDocument({
                 />
               )}
             </div>
+            <IconAction
+              label="블록 삭제"
+              className="wiki-block-delete"
+              onClick={() =>
+                onBlocksChange(
+                  blocks.filter((candidate) => candidate.id !== block.id),
+                )
+              }
+            >
+              <Trash2 size={15} />
+            </IconAction>
           </div>
         ))}
       </div>
@@ -436,7 +607,9 @@ function EditableDocument({
           onChange={(event) => setNewBlockType(event.target.value)}
         >
           {WIKI_BLOCK_TYPES.map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
+            <option key={value} value={value}>
+              {label}
+            </option>
           ))}
         </select>
         <ActionButton
@@ -447,12 +620,7 @@ function EditableDocument({
               {
                 id: crypto.randomUUID(),
                 type: newBlockType,
-                content:
-                  newBlockType === "table"
-                    ? "제목 1\t제목 2\n내용 1\t내용 2"
-                    : newBlockType === "source"
-                      ? "\nhttps://"
-                      : "",
+                content: initialContentFor(newBlockType),
               },
             ])
           }
@@ -461,9 +629,11 @@ function EditableDocument({
         </ActionButton>
       </div>
       <footer className="wiki-edit-actions">
-        <IconAction label="문서 삭제" onClick={onDelete}>
-          <Trash2 size={17} />
-        </IconAction>
+        {deletable ? (
+          <IconAction label="문서 삭제" onClick={onDelete}>
+            <Trash2 size={17} />
+          </IconAction>
+        ) : <span aria-hidden="true" />}
         <span role="status">
           {saveState === "pending"
             ? "저장 중…"
@@ -485,6 +655,64 @@ function EditableDocument({
   );
 }
 
+function PageOutline({ items }) {
+  if (items.length === 0) return null;
+  return (
+    <nav className="page-outline spring-page-outline" aria-label="이 페이지의 목차">
+      <div className="page-outline-heading spring-page-outline-heading">
+        <List size={16} aria-hidden="true" />
+        <strong>목차</strong>
+      </div>
+      <ol style={{ "--outline-columns": Math.min(items.length, 4) }}>
+        {items.map((item) => (
+          <li key={item.id}>
+            <a href={`#${item.id}`}>{item.label}</a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+function SourceSection({ sources, onOpen, onCopy }) {
+  if (sources.length === 0) return null;
+  return (
+    <section className="spring-sources-section" id="wiki-sources">
+      <h2>이 페이지의 출처</h2>
+      <ol>
+        {sources.map((block, index) => {
+          const source = parseSourceContent(block.content);
+          return (
+            <li key={block.id} className="spring-source-reference">
+              <span>{index + 1}</span>
+              <div>
+                <strong>{source.title || "출처"}</strong>
+                <p>{source.url || "URL이 등록되지 않았습니다."}</p>
+              </div>
+              <div className="spring-source-actions">
+                <IconAction
+                  label={`${source.title || "출처"} URL 복사`}
+                  disabled={!source.url}
+                  onClick={() => onCopy(source.url)}
+                >
+                  <Copy size={14} />
+                </IconAction>
+                <IconAction
+                  label={`${source.title || "출처"} 열기`}
+                  disabled={!source.url}
+                  onClick={() => onOpen(source.url)}
+                >
+                  <ExternalLink size={14} />
+                </IconAction>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function ReadDocument({
   document,
   documents,
@@ -492,48 +720,73 @@ function ReadDocument({
   onOpenPractice,
 }) {
   const [sourceMessage, setSourceMessage] = useState("");
-  let sourceIndex = 0;
-  const courseDocuments = documents
-    .filter((candidate) => candidate.kind === "course")
-    .sort((left, right) => left.order - right.order);
-  const currentIndex = courseDocuments.findIndex((candidate) => candidate.id === document.id);
+  const courseDocuments = orderedCourseDocuments(documents);
+  const currentIndex = courseDocuments.findIndex(
+    (candidate) => candidate.id === document.id,
+  );
   const previous = currentIndex > 0 ? courseDocuments[currentIndex - 1] : null;
   const next =
     currentIndex >= 0 && currentIndex < courseDocuments.length - 1
       ? courseDocuments[currentIndex + 1]
       : null;
-  const documentPractices = practiceSteps.filter((step) => step.pageId === document.id);
+  const documentPractices = practiceSteps.filter(
+    (step) => step.pageId === document.id,
+  );
+  const outlineItems = documentOutline(document).slice(0, 4);
+  const sourceBlocks = document.blocks.filter((block) => block.type === "source");
+  const contentBlocks = document.blocks.filter((block) => block.type !== "source");
+
   const openExternal = async (url) => {
     try {
       await appService.openExternal(url);
     } catch {
-      setSourceMessage("외부 링크를 열지 못했습니다. URL을 복사해 다시 시도해 주세요.");
+      setSourceMessage(
+        "외부 링크를 열지 못했습니다. URL을 복사해 다시 시도해 주세요.",
+      );
+    }
+  };
+
+  const copySource = async (url) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setSourceMessage("출처 URL을 복사했습니다.");
+    } catch {
+      setSourceMessage("출처 URL을 복사하지 못했습니다.");
     }
   };
 
   return (
-    <article className="spring-learning-page">
-      <header>
-        <span>{document.chapterLabel ?? (document.readOnly ? "Spring Boot 실습 코스" : "내 위키 문서")}</span>
-        <h1>{document.title}</h1>
-        {document.readingMinutes ? (
-          <small className="course-reading-time">
-            <Clock3 size={14} aria-hidden="true" />
-            약 {document.readingMinutes}분
-          </small>
+    <article className="learning-page spring-learning-page">
+      <header className="page-header spring-page-header">
+        <div className="chapter-label spring-chapter-label">
+          {document.chapterLabel ?? (document.kind === "course" ? "Spring Boot 실습 코스" : "추가 학습 페이지")}
+        </div>
+        <div className="title-row spring-page-title-row">
+          <h1>{document.title}</h1>
+          {document.readingMinutes ? (
+            <small className="page-meta course-reading-time">
+              <Clock3 size={14} aria-hidden="true" />약 {document.readingMinutes}분
+            </small>
+          ) : null}
+        </div>
+        {document.objective ? (
+          <aside className="learning-objective spring-objective">
+            <Lightbulb size={18} aria-hidden="true" />
+            <p>
+              <strong>학습 목표</strong>
+              {document.objective}
+            </p>
+          </aside>
         ) : null}
+        <PageOutline items={outlineItems} />
       </header>
-      {document.objective ? (
-        <aside className="spring-objective">
-          <CheckCircle2 size={18} aria-hidden="true" />
-          <p><strong>이 페이지에서 이해할 내용</strong>{document.objective}</p>
-        </aside>
-      ) : null}
-      {document.blocks.map((block) => {
+      {contentBlocks.map((block) => {
         if (block.id.startsWith("practice-note-")) {
           return (
             <aside className="saved-practice-note" key={block.id}>
-              <span><CheckCircle2 size={15} /> 실습에서 확인한 내용</span>
+              <span>
+                <CheckCircle2 size={15} /> 실습에서 확인한 내용
+              </span>
               <p>{block.content}</p>
               <small>실습에서 저장됨</small>
             </aside>
@@ -545,12 +798,32 @@ function ReadDocument({
             <section key={block.id} className="wiki-table-block">
               <table>
                 <thead>
-                  <tr>{rows[0].map((cell, index) => <th key={index}>{cell}</th>)}</tr>
+                  <tr>
+                    {rows[0].map((cell, index) => (
+                      <th scope="col" key={index}>
+                        <InlineCourseText
+                          onSelectDocument={onSelectDocument}
+                          onOpenExternal={openExternal}
+                        >
+                          {cell}
+                        </InlineCourseText>
+                      </th>
+                    ))}
+                  </tr>
                 </thead>
                 <tbody>
                   {rows.slice(1).map((row, rowIndex) => (
                     <tr key={rowIndex}>
-                      {row.map((cell, columnIndex) => <td key={columnIndex}>{cell}</td>)}
+                      {row.map((cell, columnIndex) => (
+                        <td key={columnIndex}>
+                          <InlineCourseText
+                            onSelectDocument={onSelectDocument}
+                            onOpenExternal={openExternal}
+                          >
+                            {cell}
+                          </InlineCourseText>
+                        </td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -558,63 +831,34 @@ function ReadDocument({
             </section>
           );
         }
-        if (block.type === "source") {
-          const source = parseSourceContent(block.content);
-          const firstSource = sourceIndex === 0;
-          sourceIndex += 1;
-          return (
-            <aside
-              className="wiki-source-block"
-              id={firstSource ? "wiki-sources" : undefined}
-              key={block.id}
-            >
-              <strong>{source.title || "출처"}</strong>
-              <code>{source.url}</code>
-              <a
-                href={source.url}
-                onClick={(event) => {
-                  event.preventDefault();
-                  void openExternal(source.url);
-                }}
-              >
-                열기
-              </a>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(source.url);
-                    setSourceMessage("출처 URL을 복사했습니다.");
-                  } catch {
-                    setSourceMessage("출처 URL을 복사하지 못했습니다.");
-                  }
-                }}
-              >
-                URL 복사
-              </button>
-            </aside>
-          );
-        }
         if (block.type === "image") {
           return (
             <figure key={block.id} className="course-image">
-              <img src={block.content} alt="Spring Initializr 프로젝트 설정 화면" />
-              <figcaption>Spring Initializr에서 실습 프로젝트 설정을 확인합니다.</figcaption>
+              <img
+                src={block.content}
+                alt={`${document.title} 관련 학습 이미지`}
+                loading="lazy"
+              />
+              <figcaption>{document.title}에서 사용하는 학습 화면</figcaption>
             </figure>
           );
         }
-        const heading = block.type === "heading" ? headingDetails(block.content) : null;
+        const heading =
+          block.type === "heading" ? headingDetails(block.content) : null;
         const matchingPractices = heading
-          ? documentPractices.filter((step) =>
-              heading.text.includes(step.sectionHeading) ||
-              step.sectionHeading.includes(heading.text),
+          ? documentPractices.filter(
+              (step) =>
+                heading.text.includes(step.sectionHeading) ||
+                step.sectionHeading.includes(heading.text),
             )
           : [];
         return (
           <section
             key={block.id}
             id={block.type === "heading" ? block.id : undefined}
-            className={heading ? "course-heading-section" : "course-content-section"}
+            className={
+              heading ? "course-heading-section" : "course-content-section"
+            }
           >
             {heading ? (
               <>
@@ -622,8 +866,12 @@ function ReadDocument({
                   <h2>{heading.text}</h2>
                 ) : heading.level === 3 ? (
                   <h3>{heading.text}</h3>
-                ) : (
+                ) : heading.level === 4 ? (
                   <h4>{heading.text}</h4>
+                ) : heading.level === 5 ? (
+                  <h5>{heading.text}</h5>
+                ) : (
+                  <h6>{heading.text}</h6>
                 )}
                 {matchingPractices.map((step) => (
                   <button
@@ -640,10 +888,10 @@ function ReadDocument({
               (() => {
                 const code = codeDetails(block.content);
                 return (
-                  <div className="course-code-block">
-                    <span>{code.language}</span>
-                    <pre><code>{code.source}</code></pre>
-                  </div>
+                  <SyntaxHighlightedCode
+                    language={code.language}
+                    source={code.source}
+                  />
                 );
               })()
             ) : (
@@ -656,19 +904,21 @@ function ReadDocument({
           </section>
         );
       })}
-      {sourceMessage ? <p role="status">{sourceMessage}</p> : null}
-      <footer className="spring-wiki-page-footer">
-        {previous ? (
-          <button type="button" onClick={() => onSelectDocument(previous.id)}>
-            ← {previous.title}
-          </button>
-        ) : <span />}
-        {next ? (
-          <button type="button" onClick={() => onSelectDocument(next.id)}>
-            {next.title} →
-          </button>
-        ) : <span />}
-      </footer>
+      <SourceSection
+        sources={sourceBlocks}
+        onOpen={openExternal}
+        onCopy={copySource}
+      />
+      {sourceMessage ? (
+        <p className="spring-source-status" role="status">
+          {sourceMessage}
+        </p>
+      ) : null}
+      <PageNavigation
+        previous={previous}
+        next={next}
+        onNavigate={onSelectDocument}
+      />
     </article>
   );
 }
@@ -694,8 +944,13 @@ export function SpringWikiScreen({
   const [saveState, setSaveState] = useState("idle");
   const [importMessage, setImportMessage] = useState("");
   const [query, setQuery] = useState("");
+  const [tocCollapsed, setTocCollapsed] = useState(false);
   const editMode = documentMode === "edit";
-  const readOnly = document?.readOnly === true;
+  const hasPractice = documents.some(
+    (candidate) => (candidate.practiceUnitIds?.length ?? 0) > 0,
+  );
+  const sourceCount = (editMode ? blocks : document?.blocks ?? [])
+    .filter((block) => block.type === "source").length;
 
   useEffect(() => {
     setTitle(document?.title ?? "");
@@ -724,28 +979,36 @@ export function SpringWikiScreen({
 
   const scrollReadingCanvasToTop = () => {
     window.setTimeout(() => {
-      globalThis.document.querySelector(".reading-canvas")?.scrollTo({ top: 0 });
+      globalThis.document
+        .querySelector(".reading-canvas")
+        ?.scrollTo({ top: 0, behavior: "auto" });
     }, 0);
   };
 
   const select = async (documentId) => {
-    if (documentId === document?.id || !confirmDiscard()) return;
+    if (documentId === document?.id) return true;
+    if (!confirmDiscard()) return false;
     const selected = await onSelectDocument(documentId);
     if (selected) {
       onDocumentModeChange("read");
       scrollReadingCanvasToTop();
     }
+    return Boolean(selected);
   };
 
   const create = async () => {
-    if (!confirmDiscard()) return;
+    if (!confirmDiscard()) return false;
     const created = await onCreateDocument();
     if (created) onDocumentModeChange("edit");
+    return Boolean(created);
   };
 
   const importMarkdown = async (file) => {
     if (!confirmDiscard()) return;
-    if (!file.name.toLowerCase().endsWith(".md") || file.size > MAX_MARKDOWN_BYTES) {
+    if (
+      !file.name.toLowerCase().endsWith(".md") ||
+      file.size > MAX_MARKDOWN_BYTES
+    ) {
       setImportMessage("1MB 이하의 Markdown(.md) 파일만 가져올 수 있습니다.");
       return;
     }
@@ -785,7 +1048,9 @@ export function SpringWikiScreen({
   const remove = async () => {
     if (
       !document ||
-      !window.confirm(`“${document.title}” 문서를 삭제할까요? 이 작업은 되돌릴 수 없습니다.`)
+      !window.confirm(
+        `“${document.title}” 문서를 삭제할까요? 이 작업은 되돌릴 수 없습니다.`,
+      )
     ) {
       return;
     }
@@ -794,7 +1059,6 @@ export function SpringWikiScreen({
   };
 
   const changeEditMode = (next) => {
-    if (readOnly && next) return;
     if (!next && !confirmDiscard()) return;
     if (!next) {
       setTitle(document?.title ?? "");
@@ -809,88 +1073,81 @@ export function SpringWikiScreen({
     setDirty(true);
     setSaveState("idle");
   };
+
   const changeBlocks = (value) => {
     setBlocks(value);
     setDirty(true);
     setSaveState("idle");
   };
-  const cloneDocument = async () => {
-    if (!document || !confirmDiscard()) return;
-    const clonedBlocks = document.blocks
-      .filter((block) => !block.id.startsWith("practice-note-"))
-      .map((block) => ({
-        id: crypto.randomUUID(),
-        type: block.type === "image" ? "source" : block.type,
-        content:
-          block.type === "image"
-            ? `강의 이미지\n${block.content}`
-            : block.type === "heading"
-              ? headingDetails(block.content).text
-              : block.content,
-      }));
-    const created = await onCreateDocument(`${document.title} · 내 문서`, clonedBlocks);
-    if (created) onDocumentModeChange("edit");
+
+  const openSources = () => {
+    globalThis.document.getElementById("wiki-sources")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
   return (
-    <div className="spring-wiki-shell">
-      <WikiHeader
-        editMode={editMode}
-        query={query}
+    <div className={`app-shell course-wiki-app ${tocCollapsed ? "toc-collapsed" : ""}`}>
+      <CourseWorkspaceHeader
+        className="spring-wiki-header"
         bookTitle={bookTitle}
+        mode="wiki"
+        onModeChange={(mode) => mode === "practice" && onOpenPractice()}
+        query={query}
         onQueryChange={setQuery}
-        onEditModeChange={changeEditMode}
+        documentMode={editMode ? "edit" : "read"}
+        onDocumentModeChange={(mode) => changeEditMode(mode === "edit")}
+        sourceCount={sourceCount}
+        onOpenSources={openSources}
         onHome={onHome}
-        onOpenPractice={onOpenPractice}
-        readOnly={readOnly}
-        onClone={cloneDocument}
-        hasPractice={(document?.practiceUnitIds?.length ?? 0) > 0}
-        sourceCount={document?.blocks.filter((block) => block.type === "source").length ?? 0}
-        onOpenSources={() =>
-          globalThis.document
-            .getElementById("wiki-sources")
-            ?.scrollIntoView({ block: "start" })
-        }
       />
-      <WikiToc
-        documents={documents}
-        bookTitle={bookTitle}
-        activeDocument={document}
-        documentId={document?.id}
-        onSelect={select}
-        onCreate={create}
-        onImport={importMarkdown}
-        importMessage={importMessage}
-        query={query}
-      />
-      <main className="spring-wiki-canvas">
-        {!document ? (
-          <div className="wiki-empty-state">
-            <h1>아직 문서가 없습니다.</h1>
-            <p>첫 위키 문서를 만들어 학습 내용을 기록해 보세요.</p>
-            <ActionButton tone="primary" icon={Plus} onClick={create}>
-              문서 만들기
-            </ActionButton>
-          </div>
-        ) : editMode && !readOnly ? (
-          <EditableDocument
-            title={title}
-            blocks={blocks}
-            saveState={saveState}
-            onTitleChange={changeTitle}
-            onBlocksChange={changeBlocks}
-            onSave={save}
-            onDelete={remove}
-          />
-        ) : (
-          <ReadDocument
-            document={document}
-            documents={documents}
-            onSelectDocument={select}
-            onOpenPractice={onOpenPractice}
-          />
-        )}
-      </main>
+      <div className="workspace course-wiki-workspace">
+        <WikiToc
+          documents={documents}
+          bookTitle={bookTitle}
+          documentId={document?.id}
+          onSelect={select}
+          onCreate={create}
+          onImport={importMarkdown}
+          importMessage={importMessage}
+          query={query}
+          collapsed={tocCollapsed}
+          onToggleCollapsed={() => setTocCollapsed((value) => !value)}
+          hasPractice={hasPractice}
+        />
+        <main className="reading-canvas spring-wiki-canvas">
+          {!document ? (
+            <div className="wiki-empty-state">
+              <h1>아직 문서가 없습니다.</h1>
+              <p>첫 위키 문서를 만들어 학습 내용을 기록해 보세요.</p>
+              <ActionButton tone="primary" icon={Plus} onClick={create}>
+                문서 만들기
+              </ActionButton>
+            </div>
+          ) : editMode ? (
+            <EditableDocument
+              title={title}
+              blocks={blocks}
+              chapterLabel={document.chapterLabel}
+              readingMinutes={document.readingMinutes}
+              saveState={saveState}
+              deletable={document.kind !== "course"}
+              onTitleChange={changeTitle}
+              onBlocksChange={changeBlocks}
+              onSave={save}
+              onDelete={remove}
+            />
+          ) : (
+            <ReadDocument
+              document={document}
+              documents={documents}
+              onSelectDocument={select}
+              onOpenPractice={onOpenPractice}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }
