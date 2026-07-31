@@ -14,6 +14,12 @@ export function joinRelativePath(parent, name) {
   return normalizedParent ? `${normalizedParent}/${normalizedName}` : normalizedName;
 }
 
+export function userWorkspaceEntries(entries) {
+  return entries.filter(
+    (entry) => entry.relativePath !== ".study-builder-template.json",
+  );
+}
+
 function compareEntries(left, right) {
   if (left.kind !== right.kind) return left.kind === "directory" ? -1 : 1;
   return left.name.localeCompare(right.name, "en", {

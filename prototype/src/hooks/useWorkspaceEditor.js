@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { workspaceService } from "../services/workspace-service.js"
 import { afterNextPaint } from "../utils/after-paint.js"
+import { userWorkspaceEntries } from "../practice/file-tree-model.js"
 
 function touchesPath(change, relativePath) {
   return change.relativePath === relativePath
@@ -72,7 +73,7 @@ export function useWorkspaceEditor({
   }, [])
 
   const refreshTree = useCallback(async () => {
-    const nextEntries = await workspaceService.tree()
+    const nextEntries = userWorkspaceEntries(await workspaceService.tree())
     setEntries(nextEntries)
     return nextEntries
   }, [])

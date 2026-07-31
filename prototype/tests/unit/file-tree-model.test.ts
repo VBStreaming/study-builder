@@ -6,6 +6,7 @@ import {
   joinRelativePath,
   pathName,
   pathParent,
+  userWorkspaceEntries,
 } from "../../src/practice/file-tree-model.js"
 
 const entries = [
@@ -68,5 +69,17 @@ describe("Code OSS explorer tree model", () => {
       type: "rename",
       entry: { relativePath: "src/main/java/App.java" },
     })?.initialName).toBe("App.java")
+  })
+
+  it("keeps the internal template marker out of the learner workspace", () => {
+    expect(userWorkspaceEntries([
+      ...entries,
+      {
+        relativePath: ".study-builder-template.json",
+        name: ".study-builder-template.json",
+        kind: "file",
+        depth: 0,
+      },
+    ])).toEqual(entries)
   })
 })
