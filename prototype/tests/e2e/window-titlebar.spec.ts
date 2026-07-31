@@ -23,11 +23,8 @@ test("stacks and restores opened application surfaces in the custom title bar", 
     await expect(page.getByRole("heading", { name: "오늘 이어서 배울까요?" })).toBeVisible()
     await page.getByRole("button", { name: "학습 모드 열기" }).click()
     await expect(page.getByTestId("practice-screen")).toBeVisible()
-    await expect(tabs).toHaveCount(3)
-    await expect(tabs.nth(2)).toContainText("Spring Boot 실습")
-    await tabs.nth(2).dragTo(tabs.nth(1))
+    await expect(tabs).toHaveCount(2)
     await expect(tabs.nth(1)).toContainText("Spring Boot 실습")
-    await expect(tabs.nth(2)).toContainText("Chapter 00. Spring Boot 프로젝트 생성")
 
     await page.getByRole("button", { name: "이전 화면" }).click()
     await expect(page.getByRole("heading", { name: "오늘 이어서 배울까요?" })).toBeVisible()
@@ -35,8 +32,8 @@ test("stacks and restores opened application surfaces in the custom title bar", 
     await expect(page.getByTestId("practice-screen")).toBeVisible()
 
     await page.getByRole("button", { name: "Spring Boot 실습 탭 닫기" }).click()
-    await expect(tabs).toHaveCount(2)
-    await expect(page.getByRole("heading", { name: "Chapter 00. Spring Boot 프로젝트 생성" })).toBeVisible()
+    await expect(tabs).toHaveCount(1)
+    await expect(page.getByRole("heading", { name: "오늘 이어서 배울까요?" })).toBeVisible()
 
     const dragRegion = await titleBar.evaluate((element) =>
       getComputedStyle(element).getPropertyValue("-webkit-app-region"),

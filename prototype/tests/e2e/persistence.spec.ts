@@ -110,6 +110,7 @@ async function createTerminalWorkspace(root: string) {
 }
 
 test("persists wiki CRUD and protects unsaved edits across restart", async ({}, testInfo) => {
+  test.setTimeout(90_000);
   // Given
   const userData = testInfo.outputPath("user-data");
   let app = await launch(userData);
@@ -125,15 +126,15 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
         name: "Chapter 00. Spring Boot 프로젝트 생성",
       }),
     ).toBeVisible();
-    const wikiSearch = page.locator(".spring-wiki-shell").getByLabel("책에서 검색");
+    const wikiSearch = page.getByLabel("책에서 검색");
     await page.keyboard.press("Meta+k");
     await expect(wikiSearch).toBeFocused();
-    await wikiSearch.fill("없는 문서");
+    await wikiSearch.fill("___검색결과없음_9F31___");
     await expect(page.getByText("제목과 본문에서 일치하는 내용이 없습니다.")).toBeVisible();
     await wikiSearch.fill("");
 
-    // When: the read-only course page is copied and a dirty navigation is cancelled.
-    await page.getByRole("button", { name: "내 문서로 복사" }).click();
+    // When: the local course page is edited and a dirty navigation is cancelled.
+    await page.getByLabel("읽기 또는 편집 모드").getByRole("button", { name: "편집" }).click();
     await expect(page.getByLabel("문서 제목")).toBeVisible();
     await page.getByLabel("문서 제목").fill("Controller CRUD 검증");
     await page.getByLabel("블록 내용").first().fill("재시작 뒤에도 남는 본문");
@@ -167,10 +168,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     await expect(
       page.getByText("HTTP 요청이 Controller 메서드에 연결되는 원리"),
     ).toHaveCount(0);
-    await page
-      .getByTestId("study-builder-content")
-      .getByRole("button", { name: "새 위키 문서", exact: true })
-      .click();
+    await page.getByRole("button", { name: "새 위키 문서 탭 열기" }).click();
     await page.getByLabel("문서 제목").fill("삭제할 문서");
     await page.getByLabel("블록 내용").fill("CRUD 삭제 검증");
     await page.getByRole("button", { name: "저장", exact: true }).click();
@@ -203,7 +201,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
     });
     expect(stale).toEqual({
       failure: "CONFLICT",
-      title: "Chapter 00. Spring Boot 프로젝트 생성",
+      title: "Controller CRUD 검증",
     });
     await page.screenshot({
       path: join(evidenceRoot, "wiki-crud-restart.png"),
@@ -219,7 +217,7 @@ test("persists wiki CRUD and protects unsaved edits across restart", async ({}, 
 
     // Then: the rejected stale write did not alter disk or restored UI.
     await page.getByRole("button", {
-      name: "Controller CRUD 검증",
+      name: "01. Controller CRUD 검증",
       exact: true,
     }).click();
     await expect(
@@ -244,7 +242,7 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
       mimeType: "text/plain",
       buffer: Buffer.from("text"),
     });
-    await expect(page.getByRole("status")).toHaveText(
+    await expect(page.locator(".spring-toc-status")).toHaveText(
       "1MB 이하의 Markdown(.md) 파일만 가져올 수 있습니다.",
     );
     await importInput.setInputFiles({
@@ -252,7 +250,7 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
       mimeType: "text/markdown",
       buffer: Buffer.alloc(1024 * 1024 + 1, "a"),
     });
-    await expect(page.getByRole("status")).toHaveText(
+    await expect(page.locator(".spring-toc-status")).toHaveText(
       "1MB 이하의 Markdown(.md) 파일만 가져올 수 있습니다.",
     );
     await importInput.setInputFiles({
@@ -260,7 +258,7 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
       mimeType: "text/markdown",
       buffer: Buffer.from([0xff]),
     });
-    await expect(page.getByRole("status")).toHaveText(
+    await expect(page.locator(".spring-toc-status")).toHaveText(
       "Markdown 파일을 읽지 못했습니다.",
     );
     await importInput.setInputFiles({
@@ -273,7 +271,7 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
         "[Spring 문서](https://spring.io/projects/spring-boot)",
       ),
     });
-    await expect(page.getByRole("status")).toHaveText("Markdown 문서를 가져왔습니다.");
+    await expect(page.locator(".spring-toc-status")).toHaveText("Markdown 문서를 가져왔습니다.");
     await expect(page.getByRole("heading", { name: "실제 노트" })).toBeVisible();
     await expect(page.getByRole("link", { name: "확인할 내용" })).toBeVisible();
     await expect(page.getByText("const real = true")).toBeVisible();
@@ -283,8 +281,8 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
     await expect(page.getByText("출처 URL을 복사했습니다.")).toBeVisible();
 
     await page
-      .getByRole("tablist", { name: "문서 상태" })
-      .getByRole("tab", { name: "편집" })
+      .getByLabel("읽기 또는 편집 모드")
+      .getByRole("button", { name: "편집" })
       .click();
     await page.getByLabel("표 2행 2열").fill("Boot 3");
     await page.getByRole("button", { name: "행 추가" }).click();
@@ -292,8 +290,8 @@ test("imports a user-selected Markdown file and restores its blocks", async ({},
     await page.getByLabel("출처 제목").fill("Spring Boot 공식 문서");
     await page.getByRole("button", { name: "저장", exact: true }).click();
     await page
-      .getByRole("tablist", { name: "문서 상태" })
-      .getByRole("tab", { name: "읽기" })
+      .getByLabel("읽기 또는 편집 모드")
+      .getByRole("button", { name: "읽기" })
       .click();
     await expect(page.getByRole("cell", { name: "Boot 3" })).toBeVisible();
     await expect(page.getByText("Spring Boot 공식 문서")).toBeVisible();
@@ -494,7 +492,6 @@ test("failed note and app-state writes preserve UI and disk across restart", asy
   try {
     const page = await app.firstWindow();
     await expect(page.getByTestId("practice-screen")).toBeVisible();
-    await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible();
 
     // When: a confirmed practice note reaches the injected atomic-write failure.

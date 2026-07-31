@@ -38,8 +38,8 @@ test("reuses the wiki-only view and the same course header in wiki and practice"
     ).toBeVisible();
 
     await fixture.page
-      .getByRole("tablist", { name: "문서 상태" })
-      .getByRole("tab", { name: "편집" })
+      .getByLabel("읽기 또는 편집 모드")
+      .getByRole("button", { name: "편집" })
       .click();
     await expect(fixture.page.getByLabel("문서 제목")).toBeVisible();
     await expect(fixture.page.getByLabel("문서 삭제")).toHaveCount(0);
@@ -106,7 +106,7 @@ test("renders Markdown inside tables, lists, inline code, highlighted code, and 
     const codeBlock = fixture.page.locator(".course-code-block.language-java");
     await expect(codeBlock).toBeVisible();
     await expect(codeBlock.locator(".course-code-language")).toHaveText("JAVA");
-    await expect(codeBlock.locator(".syntax-token.keyword")).toContainText("public");
+    await expect(codeBlock.locator(".syntax-token.keyword").first()).toContainText("public");
     await expect(
       codeBlock.getByRole("button", { name: "JAVA 코드 복사" }),
     ).toBeVisible();

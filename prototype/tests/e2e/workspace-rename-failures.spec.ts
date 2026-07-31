@@ -247,14 +247,11 @@ test("keeps both directories and uses local paths after injected directory Trash
       },
     })
     const tree = page.getByLabel("프로젝트 파일 트리")
-    await expect(tree.getByRole("button", { name: "ux-folder" })).toBeVisible()
-    await tree.getByRole("button", { name: "ux-folder" }).click()
-    await page.getByRole("button", { name: "이름 변경" }).click()
-    await page.getByLabel("상대 경로").fill("ux-folder-copy")
-    await page.getByRole("dialog").getByRole("button", {
-      name: "이름 변경",
-      exact: true,
-    }).click()
+    await expect(tree.getByRole("button", { name: "ux-folder", exact: true })).toBeVisible()
+    await tree.getByRole("button", { name: "ux-folder", exact: true }).click()
+    await page.getByRole("button", { name: "ux-folder 이름 변경", exact: true }).click()
+    await page.getByLabel("새 이름").fill("ux-folder-copy")
+    await page.getByLabel("새 이름").press("Enter")
 
     // Then: Main leaks no path, while Renderer names only its validated pending paths.
     await expect(page.getByRole("alert").filter({

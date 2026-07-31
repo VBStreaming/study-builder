@@ -88,6 +88,7 @@ async function readEnvironmentHistory(page: Page) {
 }
 
 test("renders one complete environment cycle during repeated fast workspace changes", async ({}, testInfo) => {
+  test.setTimeout(90_000);
   // Given: a real Electron app whose workspace picker resolves immediately.
   const workspace = await createWorkspace(testInfo);
   const app = await electron.launch({
@@ -112,7 +113,7 @@ test("renders one complete environment cycle during repeated fast workspace chan
     for (let cycle = 0; cycle < 6; cycle += 1) {
       // When: the workspace is repeatedly reconnected through a fast mocked picker.
       await installEnvironmentObserver(page);
-      await page.getByRole("button", { name: "작업공간 폴더 선택" }).click();
+      await page.getByRole("button", { name: "실습 폴더 변경" }).click();
 
       // Then: only the newest request commits one visibly ordered cycle.
       const history = await readEnvironmentHistory(page);

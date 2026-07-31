@@ -16,7 +16,7 @@ const evidenceRoot = process.env["EVIDENCE_DIR"]
 async function startStreaming(page: Awaited<ReturnType<typeof launchAssistant>>["page"]) {
   await prepareAssistantQuestion(page)
   await page.getByRole("button", { name: "확인하고 질문 보내기" }).click()
-  await expect(page.getByText("응답 받는 중")).toBeVisible()
+  await expect(page.getByText("응답 중", { exact: true })).toBeVisible()
 }
 
 async function filesContaining(root: string, needles: readonly string[]) {
@@ -78,7 +78,7 @@ test("cancels an active response when the selected workspace file changes", asyn
   const running = await launchAssistant(testInfo, "file-stream-marker", { keepOpen: true })
   await writeFile(join(running.workspace, "src", "other.ts"), "export const other = true\n")
   try {
-    await running.page.getByRole("button", { name: "작업공간 폴더 선택" }).click()
+    await running.page.getByRole("button", { name: "파일 트리 새로 고침" }).click()
     await expect(
       running.page.getByRole("button", { name: "other.ts", exact: true }),
     ).toBeVisible()
