@@ -69,7 +69,7 @@ function BookItem({ book, onOpen }) {
   const practiceEnabled = book.kind === "practice";
   return (
     <article className="library-item">
-      <button type="button" className="library-main" onClick={() => onOpen(book)}>
+      <button type="button" className="library-main" onClick={(event) => onOpen(book, event)}>
         <span className={`book-cover book-cover-${practiceEnabled ? "green" : "blue"}`}>
           <strong>{book.title}</strong>
           <small>
@@ -115,7 +115,7 @@ function RecentRail({ items, books, onOpenPractice, onOpenWiki }) {
         ) : null}
         {items.map((item) => {
           const book = books.find((candidate) => candidate.id === item.bookId);
-          const openWiki = () => onOpenWiki(book);
+          const openWiki = (event) => onOpenWiki(book, event);
           return (
             <button
               key={item.id}
@@ -158,9 +158,9 @@ export function HomeScreen({
     );
   }, [query]);
 
-  const openBook = (book) => {
-    if (book.kind === "practice") onOpenSpringWiki();
-    else onOpenWiki(book);
+  const openBook = (book, event) => {
+    if (book.kind === "practice") onOpenSpringWiki(event);
+    else onOpenWiki(book, event);
   };
 
   return (

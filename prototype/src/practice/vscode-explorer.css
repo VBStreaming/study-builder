@@ -1,0 +1,384 @@
+.vscode-explorer {
+  --explorer-row-height: 24px;
+  --explorer-indent: 13px;
+  position: relative;
+  display: grid;
+  grid-template-rows: 35px minmax(0, 1fr);
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  background: #f7f8f7;
+  color: #3f4742;
+  font-family: var(--font-sans);
+}
+
+.vscode-explorer-heading {
+  height: 35px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: #f4f5f4;
+  color: #4c554f;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.vscode-explorer-heading > div,
+.vscode-explorer-root-actions,
+.vscode-explorer nav[role="tree"] .vscode-tree-row-actions {
+  display: flex;
+  align-items: center;
+}
+
+.vscode-explorer-heading button,
+.vscode-explorer-root-actions button,
+.vscode-explorer nav[role="tree"] .vscode-tree-row-actions button,
+.vscode-explorer nav[role="tree"] .vscode-tree-inline-row > button {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #66706a;
+  cursor: pointer;
+}
+
+.vscode-explorer-heading button:hover:not(:disabled),
+.vscode-explorer-root-actions button:hover:not(:disabled),
+.vscode-explorer nav[role="tree"] .vscode-tree-row-actions button:hover:not(:disabled),
+.vscode-explorer nav[role="tree"] .vscode-tree-inline-row > button:hover {
+  background: #e4e8e5;
+  color: #202722;
+}
+
+.vscode-explorer-heading button:disabled,
+.vscode-explorer-root-actions button:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+
+.vscode-explorer-root {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: 24px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.vscode-explorer-root-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #e2e5e3;
+  background: #ecefed;
+}
+
+.vscode-explorer-root-toggle {
+  min-width: 0;
+  height: 24px;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: #343c37;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vscode-explorer-root-toggle strong {
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 720;
+  letter-spacing: 0.035em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vscode-explorer-root-actions {
+  gap: 1px;
+  padding-right: 4px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.vscode-explorer-root-row:hover .vscode-explorer-root-actions,
+.vscode-explorer-root-actions:focus-within {
+  opacity: 1;
+}
+
+.vscode-explorer nav[role="tree"] {
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 0 12px;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: #c1c8c3 transparent;
+}
+
+.vscode-tree-row {
+  position: relative;
+  min-width: max-content;
+  width: 100%;
+  height: var(--explorer-row-height);
+  display: flex;
+  align-items: center;
+  color: #4a534d;
+}
+
+.vscode-tree-row:hover {
+  background: #e9ecea;
+}
+
+.vscode-tree-row.selected {
+  background: #dce5df;
+  color: #1e2922;
+}
+
+.vscode-tree-row:focus-within {
+  outline: 1px solid #9ba9a0;
+  outline-offset: -1px;
+}
+
+.vscode-explorer nav[role="tree"] .vscode-tree-main {
+  min-width: 0;
+  height: var(--explorer-row-height);
+  display: grid;
+  flex: 1;
+  grid-template-columns: 14px 16px minmax(70px, 1fr) auto;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px 0 calc(3px + var(--explorer-depth) * var(--explorer-indent));
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  cursor: default;
+}
+
+.vscode-tree-main > span:nth-of-type(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vscode-tree-twistie {
+  width: 14px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: #59635d;
+}
+
+.vscode-file-icon {
+  color: #7b8580;
+}
+
+.vscode-file-icon.directory {
+  color: #a47a3e;
+}
+
+.vscode-file-icon.ext-java,
+.vscode-file-icon.ext-kt,
+.vscode-file-icon.ext-kts {
+  color: #b24d45;
+}
+
+.vscode-file-icon.ext-gradle {
+  color: #3d8578;
+}
+
+.vscode-file-icon.ext-json,
+.vscode-file-icon.ext-yaml,
+.vscode-file-icon.ext-yml,
+.vscode-file-icon.ext-properties {
+  color: #9b7a2f;
+}
+
+.vscode-file-icon.ext-md,
+.vscode-file-icon.ext-txt {
+  color: #547c9d;
+}
+
+.vscode-dirty-marker {
+  min-width: 16px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 750;
+  text-align: center;
+}
+
+.vscode-explorer nav[role="tree"] .vscode-tree-row-actions {
+  position: sticky;
+  right: 2px;
+  gap: 0;
+  padding: 0 2px;
+  background: inherit;
+  opacity: 0;
+}
+
+.vscode-explorer .vscode-tree-row:hover .vscode-tree-row-actions,
+.vscode-explorer .vscode-tree-row:focus-within .vscode-tree-row-actions {
+  opacity: 1;
+}
+
+.vscode-explorer nav[role="tree"] .vscode-tree-row-actions button {
+  width: 20px;
+  height: 20px;
+}
+
+.vscode-tree-inline-row {
+  min-width: 0;
+  min-height: 28px;
+  display: grid;
+  grid-template-columns: 14px 16px minmax(90px, 1fr) 22px;
+  align-items: start;
+  gap: 2px;
+  padding: 2px 4px 2px calc(3px + var(--explorer-depth) * var(--explorer-indent));
+  background: #e9ecea;
+  color: #4a534d;
+}
+
+.vscode-tree-inline-row > svg {
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.vscode-tree-inline-row > div {
+  min-width: 0;
+  display: grid;
+}
+
+.vscode-tree-inline-row input,
+.vscode-tree-inline-row select {
+  width: 100%;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid #6b8f77;
+  outline: 0;
+  background: #fff;
+  color: #202722;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+}
+
+.vscode-tree-inline-row select {
+  margin-top: 3px;
+  border-color: #c3cbc6;
+  font-size: 10.5px;
+}
+
+.vscode-tree-inline-row small {
+  padding: 3px 4px;
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+
+.vscode-java-template-preview {
+  overflow: hidden;
+  background: #f1f4f2;
+  color: #5f6963;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vscode-inline-error {
+  background: #fff1ef;
+  color: #a53c35;
+}
+
+.vscode-explorer nav[role="tree"] .file-tree-empty {
+  width: calc(100% - 12px);
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 8px 6px;
+  border: 1px dashed #aeb8b1;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.vscode-explorer .file-tree-message {
+  margin: 12px;
+  color: #77817b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.vscode-explorer-context-menu {
+  position: fixed;
+  z-index: 220;
+  width: 214px;
+  max-height: min(420px, calc(100vh - 16px));
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid #c7cec9;
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 9px 28px rgba(35, 43, 38, 0.2);
+}
+
+.vscode-explorer-context-menu button {
+  width: 100%;
+  min-height: 28px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #313934;
+  text-align: left;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.vscode-explorer-context-menu button:hover,
+.vscode-explorer-context-menu button:focus-visible {
+  background: #dfe8e2;
+  outline: 0;
+}
+
+.vscode-explorer-context-menu button.danger {
+  color: #a33f38;
+}
+
+.vscode-explorer-context-menu [role="separator"] {
+  height: 1px;
+  margin: 4px 6px;
+  background: #e0e4e1;
+}
+
+.vscode-explorer-context-menu kbd {
+  color: #7a837e;
+  font-family: var(--font-sans);
+  font-size: 10px;
+}
+
+.vscode-explorer .spinning {
+  animation: explorer-spin 850ms linear infinite;
+}
+
+@keyframes explorer-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vscode-explorer .spinning {
+    animation: none;
+  }
+}

@@ -1,10 +1,11 @@
 const HOME_TAB_ID = "home";
-
+let duplicateSequence = 0;
 export const HOME_APP_TAB = Object.freeze({
   id: HOME_TAB_ID,
   screen: "home",
   book: "spring",
   page: "spring-chapter-00",
+  step: null,
   title: "홈",
   kind: "home",
   closable: false,
@@ -16,6 +17,7 @@ function sameTab(left, right) {
     left.screen === right.screen &&
     left.book === right.book &&
     left.page === right.page &&
+    left.step === right.step &&
     left.title === right.title &&
     left.kind === right.kind &&
     left.closable === right.closable
@@ -31,11 +33,12 @@ function upsertTab(tabs, tab) {
   );
 }
 
-function normalizeHistory(history, tabs, activeId) {
-  const available = new Set(tabs.map((tab) => tab.id));
-  const filtered = history.filter((id) => available.has(id));
-  if (filtered.at(-1) !== activeId) filtered.push(activeId);
-  return filtered;
+
+
+function defaultTabId(screen, book, instanceId) {
+  const suffix = instanceId ? `:${instanceId}` : "";
+  if (screen === "legacy") return `legacy:${book}${suffix}`;
+  return `course:${book}${suffix}`;
 }
 
 export function createAppTab(input) {
@@ -48,10 +51,11 @@ export function createAppTab(input) {
   }
   if (screen === "practice") {
     return {
-      id: `practice:${book}:${page}`,
+      id: input.id ?? defaultTabId(screen, book, input.instanceId),
       screen,
       book,
       page,
+      step: Number.isInteger(input.step) ? input.step : null,
       title: input.title || "Spring Boot 실습",
       kind: "practice",
       closable: true,
@@ -59,24 +63,37 @@ export function createAppTab(input) {
   }
   if (screen === "legacy") {
     return {
-      id: `legacy:${book}:${page}`,
+      id: input.id ?? defaultTabId(screen, book, input.instanceId),
       screen,
       book,
       page,
+      step: null,
       title: input.title || "기초 경제학",
       kind: "wiki",
       closable: true,
     };
   }
   return {
-    id: `wiki:${book}:${page}`,
+    id: input.id ?? defaultTabId("spring-wiki", book, input.instanceId),
     screen: "spring-wiki",
     book,
     page,
+    step: null,
     title: input.title || "위키",
     kind: "wiki",
     closable: true,
   };
+}
+
+
+
+export function createDuplicateAppTab(tab) {
+  duplicateSequence += 1;
+  return createAppTab({
+    ...tab,
+    id: undefined,
+    instanceId: `${Date.now().toString(36)}-${duplicateSequence.toString(36)}`,
+  });
 }
 
 export function createAppTabSession(initialTab = HOME_APP_TAB) {
@@ -86,7 +103,7 @@ export function createAppTabSession(initialTab = HOME_APP_TAB) {
   return {
     tabs,
     activeId: initialTab.id,
-    history: [initialTab.id],
+    history: [initialTab],
     historyIndex: 0,
     lastClosed: null,
   };
@@ -94,25 +111,29 @@ export function createAppTabSession(initialTab = HOME_APP_TAB) {
 
 export function openAppTab(session, tab, options = {}) {
   const tabs = upsertTab(session.tabs, tab);
+  if (options.activate === false) {
+    return tabs === session.tabs ? session : { ...session, tabs };
+  }
   if (options.recordHistory === false) {
-    const history = normalizeHistory(session.history, tabs, tab.id);
+    const history = [...session.history];
+    if (history.length === 0) history.push(tab);
+    else history[session.historyIndex] = tab;
     return {
       ...session,
       tabs,
       activeId: tab.id,
       history,
-      historyIndex: history.length - 1,
     };
   }
 
-  const currentHistoryId = session.history[session.historyIndex];
-  if (currentHistoryId === tab.id) {
+  const currentHistoryTab = session.history[session.historyIndex];
+  if (currentHistoryTab && sameTab(currentHistoryTab, tab)) {
     if (tabs === session.tabs && session.activeId === tab.id) return session;
     return { ...session, tabs, activeId: tab.id };
   }
   const history = [
     ...session.history.slice(0, session.historyIndex + 1),
-    tab.id,
+    tab,
   ];
   return {
     ...session,
@@ -123,9 +144,23 @@ export function openAppTab(session, tab, options = {}) {
   };
 }
 
+export function updateActiveAppTab(session, route, options = {}) {
+  const active = findAppTab(session, session.activeId);
+  const tab =
+    active && active.id !== HOME_TAB_ID && route.screen !== "home"
+      ? { ...route, id: active.id, closable: active.closable }
+      : route;
+  return openAppTab(session, tab, options);
+}
+
 export function updateAppTab(session, tab) {
   const tabs = upsertTab(session.tabs, tab);
-  return tabs === session.tabs ? session : { ...session, tabs };
+  const history = session.history.map((entry, index) =>
+    index === session.historyIndex && entry.id === tab.id ? tab : entry,
+  );
+  return tabs === session.tabs && history.every((entry, index) => entry === session.history[index])
+    ? session
+    : { ...session, tabs, history };
 }
 
 /** @param {string} sourceId @param {string | null} targetId */
@@ -155,12 +190,13 @@ export function closeAppTab(session, tabId) {
   const available = new Set(tabs.map((tab) => tab.id));
   const historyBeforeCurrent = session.history
     .slice(0, session.historyIndex + 1)
-    .filter((id) => id !== tabId && available.has(id));
+    .filter((entry) => entry.id !== tabId && available.has(entry.id));
   const historyAfterCurrent = session.history
     .slice(session.historyIndex + 1)
-    .filter((id) => id !== tabId && available.has(id));
-  if (historyBeforeCurrent.at(-1) !== activeId) {
-    historyBeforeCurrent.push(activeId);
+    .filter((entry) => entry.id !== tabId && available.has(entry.id));
+  const activeTab = tabs.find((tab) => tab.id === activeId) ?? HOME_APP_TAB;
+  if (!sameTab(historyBeforeCurrent.at(-1) ?? {}, activeTab)) {
+    historyBeforeCurrent.push(activeTab);
   }
   const history = [...historyBeforeCurrent, ...historyAfterCurrent];
   return {
@@ -180,14 +216,16 @@ export function moveAppTabHistory(session, direction) {
   while (
     nextIndex >= 0 &&
     nextIndex < session.history.length &&
-    !available.has(session.history[nextIndex])
+    !available.has(session.history[nextIndex].id)
   ) {
     nextIndex += delta;
   }
   if (nextIndex < 0 || nextIndex >= session.history.length) return session;
+  const destination = session.history[nextIndex];
   return {
     ...session,
-    activeId: session.history[nextIndex],
+    tabs: upsertTab(session.tabs, destination),
+    activeId: destination.id,
     historyIndex: nextIndex,
   };
 }

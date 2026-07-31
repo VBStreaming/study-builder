@@ -42,37 +42,38 @@ export function PracticeNavigation({
                 : "upcoming";
           const stepNumber = String(step.id).padStart(2, "0");
           return (
-          <button
-            key={step.id}
-            type="button"
-            className={`${status}${completed ? " complete" : ""}`}
-            data-tooltip={`${step.chapter} · ${step.title} — ${step.objective}`}
-            aria-current={status === "current" ? "step" : undefined}
-            aria-label={`${stepNumber}번 실습 단계 · ${
-              completed
-                ? "완료"
-                : status === "current"
-                  ? "현재"
-                  : "대기"
-            }`}
-            onClick={() => onStepChange(step)}
-          >
-            <span className="step-number" data-step-number={stepNumber}>
-              {completed ? <Check size={12} /> : stepNumber}
-            </span>
-            <span className="step-copy">
-              <strong>{step.title}</strong>
-              <small>
-                {status === "current" && completed
-                  ? "현재 · 완료"
-                  : completed
+            <button
+              key={step.id}
+              type="button"
+              className={`${status}${completed ? " complete" : ""}`}
+              data-tooltip={`${step.chapter} · ${step.title} — ${step.objective}`}
+              aria-current={status === "current" ? "step" : undefined}
+              aria-label={`${stepNumber}번 실습 단계 · ${
+                completed
                   ? "완료"
                   : status === "current"
                     ? "현재"
-                    : "대기"}
-              </small>
-            </span>
-          </button>
+                    : "대기"
+              }`}
+              title="Cmd/Ctrl을 누른 채 클릭하면 새 탭에서 엽니다."
+              onClick={(event) => onStepChange(step, event)}
+            >
+              <span className="step-number" data-step-number={stepNumber}>
+                {completed ? <Check size={12} /> : stepNumber}
+              </span>
+              <span className="step-copy">
+                <strong>{step.title}</strong>
+                <small>
+                  {status === "current" && completed
+                    ? "현재 · 완료"
+                    : completed
+                      ? "완료"
+                      : status === "current"
+                        ? "현재"
+                        : "대기"}
+                </small>
+              </span>
+            </button>
           );
         })}
       </nav>

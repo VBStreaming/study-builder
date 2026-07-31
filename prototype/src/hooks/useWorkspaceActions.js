@@ -22,20 +22,22 @@ function javaSourceDirectory(entries) {
   return preferred ?? "src/main/java/com/ducami/studymate";
 }
 
+function parentForEntry(entry) {
+  if (!entry) return "";
+  if (entry.kind === "directory") return entry.relativePath;
+  return entry.relativePath.split("/").slice(0, -1).join("/");
+}
+
+function pathIn(entry, name) {
+  const parent = parentForEntry(entry);
+  return parent ? `${parent}/${name}` : name;
+}
+
 export function useWorkspaceActions(workspace) {
   const [action, setAction] = useState(null);
   const selectedEntry = workspace.entries.find(
     (entry) => entry.relativePath === workspace.selectedPath,
-  );
-  const createPath = (name) => {
-    if (!selectedEntry) return name;
-    const parent = selectedEntry.kind === "directory"
-      ? selectedEntry.relativePath
-      : selectedEntry.relativePath.split("/").slice(0, -1).join("/");
-    return parent ? `${parent}/${name}` : name;
-  };
-  const selectedJavaSource = selectedEntry?.relativePath.includes("src/main/java")
-    || selectedEntry?.relativePath.includes("src/test/java");
+  ) ?? null;
 
   const confirm = async (input) => {
     if (!action) return;
@@ -60,18 +62,20 @@ export function useWorkspaceActions(workspace) {
 
   return {
     action,
-    createFile: () => setAction({
-      type: "create-file",
-      initialValue: selectedJavaSource
-        ? createPath("NewClass.java")
-        : selectedEntry
-          ? createPath("new-file.txt")
+    createFile: (entry = selectedEntry) => {
+      const parent = parentForEntry(entry);
+      const javaContext = /(?:^|\/)src\/(?:main|test)\/java(?:\/|$)/u.test(parent);
+      setAction({
+        type: "create-file",
+        initialValue: entry
+          ? pathIn(entry, javaContext ? "NewClass.java" : "new-file.txt")
           : `${javaSourceDirectory(workspace.entries)}/NewClass.java`,
-      template: "auto",
-    }),
-    createDirectory: () => setAction({
+        template: "auto",
+      });
+    },
+    createDirectory: (entry = selectedEntry) => setAction({
       type: "create-directory",
-      initialValue: createPath("new-folder"),
+      initialValue: pathIn(entry, "new-folder"),
     }),
     rename: (entry) => setAction({
       type: "rename",

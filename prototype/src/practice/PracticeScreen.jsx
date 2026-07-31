@@ -28,6 +28,7 @@ import { ActionButton } from "../ui/UiPrimitives.jsx";
 export function PracticeScreen({
   onHome,
   onOpenWiki,
+  onNavigateStep,
   onSavedToWiki,
   savedNote,
   position,
@@ -70,7 +71,7 @@ export function PracticeScreen({
   );
   const workspace = useWorkspaceEditor({
     initialPath: position.file,
-    restorePrevious: position.workspace !== null,
+    restorePrevious: true,
     onDirtyChange: (dirty) =>
       onLearningEvent({ type: dirty ? "EDIT_BUFFER" : "SAVE_EDITOR" }),
     onSelectPath: (file) => {
@@ -426,7 +427,11 @@ export function PracticeScreen({
           environmentReport={environmentReport}
           currentStep={position.step}
           completedSteps={completedSteps}
-          onStepChange={(step) => {
+          onStepChange={(step, event) => {
+            if (onNavigateStep) {
+              void onNavigateStep(step, event);
+              return;
+            }
             onLearningEvent({ type: "RESET_RUN" });
             void onPositionChange({
               step: step.id,
@@ -475,6 +480,9 @@ export function PracticeScreen({
         <div className="workspace-region">
           <ProjectFileTree
             grant={workspace.grant}
+            action={workspaceActions.action}
+            onActionConfirm={workspaceActions.confirm}
+            onActionCancel={workspaceActions.cancel}
             entries={workspace.entries}
             selectedPath={workspace.selectedPath}
             dirtyPath={workspace.dirty ? workspace.file?.relativePath : null}
@@ -485,6 +493,7 @@ export function PracticeScreen({
             onCreateDirectory={workspaceActions.createDirectory}
             onRename={workspaceActions.rename}
             onTrash={workspaceActions.trash}
+            onRefresh={workspace.refreshTree}
             query={fileQuery}
           />
           <ResizeHandle
@@ -561,7 +570,7 @@ export function PracticeScreen({
           이전 실습 노트가 이 페이지의 위키에 저장되어 있습니다.
         </div>
       ) : null}
-      {workspaceActions.action ? (
+      {workspaceActions.action?.type === "trash" ? (
         <WorkspaceActionDialog
           action={workspaceActions.action}
           pending={workspace.pending}

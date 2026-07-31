@@ -150,8 +150,8 @@ function renderInlineTokens(tokens, props, keyPrefix = "inline", depth = 0) {
           key={key}
           type="button"
           className="course-inline-link"
-          onClick={() => {
-            if (internal) void props.onSelectDocument?.(internal[1]);
+          onClick={(event) => {
+            if (internal) void props.onSelectDocument?.(internal[1], event);
             else void props.onOpenExternal?.(link.url);
           }}
         >

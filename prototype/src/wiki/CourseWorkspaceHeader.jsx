@@ -10,7 +10,7 @@ function WorkspaceModeControl({ mode, onChange }) {
         role="tab"
         className={mode === "wiki" ? "active" : ""}
         aria-selected={mode === "wiki"}
-        onClick={() => onChange("wiki")}
+        onClick={(event) => onChange("wiki", event)}
       >
         위키
       </button>
@@ -19,7 +19,7 @@ function WorkspaceModeControl({ mode, onChange }) {
         role="tab"
         className={mode === "practice" ? "active" : ""}
         aria-selected={mode === "practice"}
-        onClick={() => onChange("practice")}
+        onClick={(event) => onChange("practice", event)}
       >
         학습
       </button>

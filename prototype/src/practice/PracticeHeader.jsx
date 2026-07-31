@@ -52,7 +52,7 @@ export function PracticeHeader({
       className="practice-header"
       bookTitle="SpringBoot를 이용한 백엔드 서비스 만들기"
       mode="practice"
-      onModeChange={(mode) => mode === "wiki" && onOpenWiki()}
+      onModeChange={(mode, event) => mode === "wiki" && onOpenWiki(event)}
       query={query}
       onQueryChange={onQueryChange}
       searchLabel="프로젝트 파일 검색"

@@ -10,4 +10,6 @@ public class StudymateApplication {
 		SpringApplication.run(StudymateApplication.class, args);
 	}
 
+    
+
 }

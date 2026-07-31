@@ -13,10 +13,12 @@ import {
   closeAppTab,
   createAppTab,
   createAppTabSession,
+  createDuplicateAppTab,
   findAppTab,
   moveAppTabHistory,
   openAppTab,
   reorderAppTab,
+  updateActiveAppTab,
   updateAppTab,
 } from "./window/app-tabs.js";
 import { useStudyBuilderState } from "./hooks/useStudyBuilderState.js";
@@ -78,11 +80,13 @@ export function StudyBuilderApp() {
   }, []);
 
   const createTabFor = useCallback(
-    (screen, book, page, title) =>
+    (screen, book, page, title, step = builder.state?.step, instanceId) =>
       createAppTab({
         screen,
         book,
         page,
+        step,
+        instanceId,
         title:
           title ??
           titleForLocation(
@@ -93,23 +97,34 @@ export function StudyBuilderApp() {
             builder.state?.workspace,
           ),
       }),
-    [builder.document, builder.documents, builder.state?.workspace],
+    [
+      builder.document,
+      builder.documents,
+      builder.state?.step,
+      builder.state?.workspace,
+    ],
   );
 
   useEffect(() => {
     if (builder.status !== "ready" || !builder.state) return;
-    const tab = createTabFor(
+    const route = createTabFor(
       builder.state.screen,
       builder.state.book,
       builder.state.page,
+      undefined,
+      builder.state.step,
     );
-    const next = openAppTab(tabSessionRef.current, tab);
-    if (next !== tabSessionRef.current) replaceTabSession(next);
+    const previous = tabSessionRef.current;
+    const updated = builder.state.screen === "home"
+      ? openAppTab(previous, route, { recordHistory: false })
+      : updateActiveAppTab(previous, route, { recordHistory: false });
+    if (updated !== previous) replaceTabSession(updated);
   }, [
     builder.document?.title,
     builder.state?.book,
     builder.state?.page,
     builder.state?.screen,
+    builder.state?.step,
     builder.state?.workspace?.name,
     builder.status,
     createTabFor,
@@ -152,13 +167,23 @@ export function StudyBuilderApp() {
   );
 
   const navigateToTab = useCallback(
-    async (tab) => {
+    async (tab, statePatch = {}) => {
       if (!builder.state) return false;
       const target = tab.screen === "practice" ? "learning" : "wiki";
       const event = await prepareNavigation(target, builder.state.screen);
       if (event === null) return false;
 
-      const opened = await builder.open(tab.screen, tab.book, tab.page);
+      const opened = await builder.open(
+        tab.screen,
+        tab.book,
+        tab.page,
+        {
+          ...(tab.screen === "practice" && Number.isInteger(tab.step)
+            ? { step: tab.step }
+            : {}),
+          ...statePatch,
+        },
+      );
       if (!opened) return false;
       send(event);
       return true;
@@ -167,14 +192,28 @@ export function StudyBuilderApp() {
   );
 
   const open = useCallback(
-    async (screen, book, page) => {
+    async (screen, book, page, options = {}) => {
       if (!builder.state) return false;
       const destinationBook = book ?? builder.state.book;
       const destinationPage = page ?? builder.state.page;
-      const tab = createTabFor(screen, destinationBook, destinationPage);
+      const destinationStep = options.statePatch?.step ?? builder.state.step;
+      const route = createTabFor(
+        screen,
+        destinationBook,
+        destinationPage,
+        undefined,
+        destinationStep,
+      );
+      const tab = options.newTab ? createDuplicateAppTab(route) : route;
       const previous = tabSessionRef.current;
-      replaceTabSession(openAppTab(previous, tab));
-      const opened = await navigateToTab(tab);
+      if (options.newTab) {
+        replaceTabSession(openAppTab(previous, tab, { activate: false }));
+        return true;
+      }
+      const updated = updateActiveAppTab(previous, tab);
+      const destination = findAppTab(updated, updated.activeId) ?? tab;
+      replaceTabSession(updated);
+      const opened = await navigateToTab(destination, options.statePatch);
       if (!opened) replaceTabSession(previous);
       return opened;
     },
@@ -273,16 +312,20 @@ export function StudyBuilderApp() {
 
   const openNewDocument = async () => {
     if (!builder.state) return;
-    if (!(await open("spring-wiki", builder.state.book, builder.state.page))) return;
+    const previous = tabSessionRef.current;
+    const wikiRoute = createTabFor(
+      "spring-wiki",
+      builder.state.book,
+      builder.state.page,
+    );
+    if (!(await navigateToTab(wikiRoute))) return;
     const created = await builder.createDocument();
     if (!created) return;
     send({ type: "EDIT_DOCUMENT" });
-    replaceTabSession(
-      openAppTab(
-        tabSessionRef.current,
-        createTabFor("spring-wiki", created.bookId, created.id, created.title),
-      ),
+    const createdTab = createDuplicateAppTab(
+      createTabFor("spring-wiki", created.bookId, created.id, created.title),
     );
+    replaceTabSession(openAppTab(previous, createdTab));
   };
 
   const titleBar = (
@@ -326,26 +369,25 @@ export function StudyBuilderApp() {
     );
   }
 
-  const selectDocument = async (documentId) => {
-    const selected = await builder.selectDocument(documentId);
-    if (selected) {
-      replaceTabSession(
-        openAppTab(
-          tabSessionRef.current,
-          createTabFor("spring-wiki", selected.bookId, selected.id, selected.title),
-        ),
-      );
-    }
-    return selected;
+  const selectDocument = async (documentId, options = {}) => {
+    const target = builder.documents.find((item) => item.id === documentId);
+    const opened = await open(
+      "spring-wiki",
+      builder.state.book,
+      documentId,
+      { newTab: options.newTab === true },
+    );
+    return opened ? (target ?? { id: documentId }) : null;
   };
 
   const createDocument = async (title, blocks) => {
     const created = await builder.createDocument(title, blocks);
     if (created) {
       replaceTabSession(
-        openAppTab(
+        updateActiveAppTab(
           tabSessionRef.current,
           createTabFor("spring-wiki", created.bookId, created.id, created.title),
+          { recordHistory: false },
         ),
       );
     }
@@ -356,54 +398,32 @@ export function StudyBuilderApp() {
     const saved = await builder.saveDocument(title, blocks);
     if (saved) {
       replaceTabSession(
-        updateAppTab(
+        updateActiveAppTab(
           tabSessionRef.current,
           createTabFor("spring-wiki", saved.bookId, saved.id, saved.title),
+          { recordHistory: false },
         ),
       );
     }
     return saved;
   };
 
-  const removeDocument = async () => {
-    const removing = builder.document;
-    const removed = await builder.removeDocument();
-    if (!removed || !removing) return removed;
-    replaceTabSession(
-      closeAppTab(
-        tabSessionRef.current,
-        createTabFor("spring-wiki", removing.bookId, removing.id, removing.title).id,
-      ),
-    );
-    return removed;
-  };
+  const removeDocument = async () => builder.removeDocument();
 
-  const savePracticeNote = async (note, runSummary) => {
-    const saved = await builder.savePracticeNote(note, runSummary);
-    if (saved) {
-      replaceTabSession(
-        openAppTab(
-          tabSessionRef.current,
-          createTabFor("spring-wiki", saved.bookId, saved.id, saved.title),
-        ),
-      );
-    }
-    return saved;
-  };
+  const savePracticeNote = async (note, runSummary) =>
+    builder.savePracticeNote(note, runSummary);
 
-  const openPractice = async (stepId) => {
+  const openPractice = async (stepId, options = {}) => {
     const step = stepId ? findPracticeStep(stepId) : null;
-    if (
-      step &&
-      !(await builder.updatePosition({
-        step: step.id,
-        page: step.pageId,
-        run: null,
-      }))
-    ) {
-      return false;
-    }
-    return open("practice", "spring", step?.pageId ?? builder.state.page);
+    return open(
+      "practice",
+      "spring",
+      step?.pageId ?? builder.state.page,
+      {
+        newTab: options.newTab === true,
+        statePatch: step ? { step: step.id, run: null } : {},
+      },
+    );
   };
 
   const screen = builder.state.screen;
@@ -420,17 +440,22 @@ export function StudyBuilderApp() {
           <HomeScreen
             library={builder.state.library}
             state={builder.state}
-            onOpenSpringWiki={() =>
-              void open("spring-wiki", "spring", "spring-chapter-00")
+            onOpenSpringWiki={(event) =>
+              void open("spring-wiki", "spring", "spring-chapter-00", {
+                newTab: Boolean(event?.metaKey || event?.ctrlKey),
+              })
             }
-            onOpenPractice={() =>
-              void open("practice", "spring", "spring-chapter-00")
+            onOpenPractice={(event) =>
+              void open("practice", "spring", "spring-chapter-00", {
+                newTab: Boolean(event?.metaKey || event?.ctrlKey),
+              })
             }
-            onOpenWiki={(book) =>
+            onOpenWiki={(book, event) =>
               void open(
                 book.id === "economics" ? "legacy" : "spring-wiki",
                 book.id,
                 book.currentPageId,
+                { newTab: Boolean(event?.metaKey || event?.ctrlKey) },
               )
             }
           />
@@ -469,7 +494,7 @@ export function StudyBuilderApp() {
                 onSaveDocument={saveDocument}
                 onRemoveDocument={removeDocument}
                 onHome={() => void open("home")}
-                onOpenPractice={(stepId) => void openPractice(stepId)}
+                onOpenPractice={(stepId, options) => void openPractice(stepId, options)}
               />
             </div>
             <div className="screen-stage" hidden={screen !== "practice"}>
@@ -489,7 +514,16 @@ export function StudyBuilderApp() {
                 position={builder.state}
                 onPositionChange={builder.updatePosition}
                 onHome={() => void open("home")}
-                onOpenWiki={() => void open("spring-wiki")}
+                onOpenWiki={(event) =>
+                  void open("spring-wiki", "spring", builder.state.page, {
+                    newTab: Boolean(event?.metaKey || event?.ctrlKey),
+                  })
+                }
+                onNavigateStep={(step, event) =>
+                  void openPractice(step.id, {
+                    newTab: Boolean(event?.metaKey || event?.ctrlKey),
+                  })
+                }
                 onSavedToWiki={savePracticeNote}
               />
             </div>

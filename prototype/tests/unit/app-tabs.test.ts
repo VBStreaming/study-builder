@@ -5,9 +5,11 @@ import {
   closeAppTab,
   createAppTab,
   createAppTabSession,
+  createDuplicateAppTab,
   moveAppTabHistory,
   openAppTab,
   reorderAppTab,
+  updateActiveAppTab,
   updateAppTab,
 } from "../../src/window/app-tabs.js"
 
@@ -22,6 +24,7 @@ describe("application title-bar tabs", () => {
     screen: "practice",
     book: "spring",
     page: "spring-controller",
+    step: 3,
     title: "spring-study-board · 실습",
   })
   const economics = createAppTab({
@@ -33,25 +36,70 @@ describe("application title-bar tabs", () => {
 
   it("keeps wiki-only books on their approved reading surface", () => {
     expect(economics).toMatchObject({
-      id: "legacy:economics:economics-inflation",
+      id: "legacy:economics",
       screen: "legacy",
       kind: "wiki",
       title: "03-2. 기준금리",
     })
   })
 
-  it("stacks unique screens in opening order", () => {
-    const initial = createAppTabSession()
-    const withWiki = openAppTab(initial, wiki)
-    const withPractice = openAppTab(withWiki, practice)
-    const reopenedWiki = openAppTab(withPractice, wiki)
+  it("reuses one primary course tab while routes and modes change", () => {
+    const nextPage = createAppTab({
+      screen: "spring-wiki",
+      book: "spring",
+      page: "spring-service",
+      title: "Service",
+    })
+    const initial = openAppTab(createAppTabSession(), wiki)
+    const navigated = updateActiveAppTab(initial, nextPage)
+    const practiceRoute = updateActiveAppTab(navigated, practice)
 
-    expect(reopenedWiki.tabs.map((tab: { readonly id: string }) => tab.id)).toEqual([
+    expect(nextPage.id).toBe(wiki.id)
+    expect(practice.id).toBe(wiki.id)
+    expect(practiceRoute.tabs).toHaveLength(2)
+    expect(practiceRoute.tabs[1]).toMatchObject({
+      id: "course:spring",
+      screen: "practice",
+      page: "spring-controller",
+      step: 3,
+    })
+  })
+
+  it("opens a modifier-click route as an independent background tab", () => {
+    const initial = openAppTab(createAppTabSession(), wiki)
+    const secondary = createDuplicateAppTab(createAppTab({
+      screen: "spring-wiki",
+      book: "spring",
+      page: "spring-service",
+      title: "Service",
+    }))
+    const opened = openAppTab(initial, secondary, { activate: false })
+
+    expect(opened.activeId).toBe(wiki.id)
+    expect(opened.tabs.map((tab: { readonly id: string }) => tab.id)).toEqual([
       HOME_APP_TAB.id,
       wiki.id,
-      practice.id,
+      secondary.id,
     ])
-    expect(reopenedWiki.activeId).toBe(wiki.id)
+  })
+
+  it("keeps browser history for route changes inside one tab", () => {
+    const first = openAppTab(createAppTabSession(), wiki)
+    const secondRoute = createAppTab({
+      screen: "spring-wiki",
+      book: "spring",
+      page: "spring-service",
+      title: "Service",
+    })
+    const second = openAppTab(first, secondRoute)
+    const back = moveAppTabHistory(second, "back")
+    const forward = moveAppTabHistory(back, "forward")
+
+    expect(canMoveAppTabHistory(second, "back")).toBe(true)
+    expect(back.tabs.find((tab: { readonly id: string }) => tab.id === wiki.id)?.page)
+      .toBe("spring-controller")
+    expect(forward.tabs.find((tab: { readonly id: string }) => tab.id === wiki.id)?.page)
+      .toBe("spring-service")
   })
 
   it("does not create a new session when the active route is reopened unchanged", () => {
@@ -69,59 +117,32 @@ describe("application title-bar tabs", () => {
   })
 
   it("keeps home pinned and activates the nearest tab after close", () => {
-    const session = openAppTab(openAppTab(createAppTabSession(), wiki), practice)
-    const closedPractice = closeAppTab(session, practice.id)
-    const attemptedHomeClose = closeAppTab(closedPractice, HOME_APP_TAB.id)
-
-    expect(closedPractice.activeId).toBe(wiki.id)
-    expect(closedPractice.tabs.map((tab: { readonly id: string }) => tab.id)).toEqual([
-      HOME_APP_TAB.id,
-      wiki.id,
-    ])
-    expect(attemptedHomeClose).toBe(closedPractice)
-  })
-
-  it("prefers the tab on the right when the active middle tab closes", () => {
-    const firstWiki = createAppTab({
-      screen: "spring-wiki",
-      book: "spring",
-      page: "spring-controller",
-      title: "Controller",
+    const secondary = createAppTab({
+      ...practice,
+      instanceId: "practice-2",
+      id: undefined,
     })
-    const secondWiki = createAppTab({
-      screen: "spring-wiki",
-      book: "spring",
-      page: "spring-service",
-      title: "Service",
-    })
-    const session = openAppTab(
-      openAppTab(openAppTab(createAppTabSession(), firstWiki), secondWiki),
-      firstWiki,
-    )
-    const closed = closeAppTab(session, firstWiki.id)
+    const session = openAppTab(openAppTab(createAppTabSession(), wiki), secondary)
+    const closedSecondary = closeAppTab(session, secondary.id)
+    const attemptedHomeClose = closeAppTab(closedSecondary, HOME_APP_TAB.id)
 
-    expect(closed.activeId).toBe(secondWiki.id)
-  })
-
-  it("moves backward and forward through successful tab activations", () => {
-    const session = openAppTab(openAppTab(createAppTabSession(), wiki), practice)
-    const back = moveAppTabHistory(session, "back")
-    const forward = moveAppTabHistory(back, "forward")
-
-    expect(canMoveAppTabHistory(session, "back")).toBe(true)
-    expect(back.activeId).toBe(wiki.id)
-    expect(canMoveAppTabHistory(back, "forward")).toBe(true)
-    expect(forward.activeId).toBe(practice.id)
+    expect(closedSecondary.activeId).toBe(wiki.id)
+    expect(attemptedHomeClose).toBe(closedSecondary)
   })
 
   it("reorders closable tabs while keeping home pinned", () => {
-    const session = openAppTab(openAppTab(createAppTabSession(), wiki), practice)
-    const reordered = reorderAppTab(session, practice.id, wiki.id)
+    const secondary = createAppTab({
+      ...practice,
+      instanceId: "practice-2",
+      id: undefined,
+    })
+    const session = openAppTab(openAppTab(createAppTabSession(), wiki), secondary)
+    const reordered = reorderAppTab(session, secondary.id, wiki.id)
     const attemptedHomeMove = reorderAppTab(reordered, HOME_APP_TAB.id, null)
 
     expect(reordered.tabs.map((tab: { readonly id: string }) => tab.id)).toEqual([
       HOME_APP_TAB.id,
-      practice.id,
+      secondary.id,
       wiki.id,
     ])
     expect(attemptedHomeMove).toBe(reordered)

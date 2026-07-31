@@ -82,11 +82,11 @@ export function useStudyBuilderState() {
   );
 
   const open = useCallback(
-    async (screen, book = model.state?.book, page = model.state?.page) => {
+    async (screen, book = model.state?.book, page = model.state?.page, statePatch = {}) => {
       if (!book || !page) return null;
       const mode =
         screen === "practice" ? "practice" : screen === "home" ? "home" : "wiki";
-      const position = await updatePosition({ screen, book, page, mode });
+      const position = await updatePosition({ screen, book, page, mode, ...statePatch });
       if (!position || screen === "home") return position;
       try {
         const documents = await appService.listDocuments(book);

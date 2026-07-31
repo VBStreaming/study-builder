@@ -25,7 +25,7 @@ export function useWorkspaceEditor({
   const [selectedPath, setSelectedPath] = useState(null)
   const [file, setFile] = useState(null)
   const [conflict, setConflict] = useState(false)
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState(Boolean(restorePrevious && workspaceService.isDesktop))
   const [message, setMessage] = useState(
     workspaceService.isDesktop
       ? null
@@ -106,11 +106,8 @@ export function useWorkspaceEditor({
       const selected = await selectWorkspace()
       if (connection.signal.aborted) return null
       if (selected === null) {
-        setMessage(
-          restoring
-            ? "이전에 사용한 실습 폴더를 찾지 못했습니다. 폴더를 다시 선택해 주세요."
-            : "폴더 선택을 취소했습니다.",
-        )
+        if (restoring) setMessage(null)
+        else setMessage("폴더 선택을 취소했습니다.")
         return null
       }
       if (

@@ -14,6 +14,7 @@ import "./home/home-layout.css";
 import "./home/home-components.css";
 import "./practice/practice-layout.css";
 import "./practice/practice-guide-tree.css";
+import "./practice/vscode-explorer.css";
 import "./practice/practice-editor.css";
 import "./practice/practice-agent.css";
 import "./wiki/spring-wiki.css";

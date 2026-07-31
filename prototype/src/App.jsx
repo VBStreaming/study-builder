@@ -270,7 +270,7 @@ export function PageTreeItem({ page, currentPageId, onNavigate }) {
       <button
         type="button"
         className="page-tree-item"
-        onClick={() => onNavigate(page[0])}
+        onClick={(event) => onNavigate(page[0], event)}
         aria-current={current ? "page" : undefined}
       >
         <span>{page[0]}.</span>
@@ -799,7 +799,7 @@ export function PageNavigation({ previous, next, onNavigate }) {
       <button
         type="button"
         disabled={!previous}
-        onClick={() => previous && onNavigate(previous.id)}
+        onClick={(event) => previous && onNavigate(previous.id, event)}
       >
         <ArrowLeft size={18} />
         <span>
@@ -810,7 +810,7 @@ export function PageNavigation({ previous, next, onNavigate }) {
       <button
         type="button"
         disabled={!next}
-        onClick={() => next && onNavigate(next.id)}
+        onClick={(event) => next && onNavigate(next.id, event)}
       >
         <span>
           <small>다음 페이지</small>

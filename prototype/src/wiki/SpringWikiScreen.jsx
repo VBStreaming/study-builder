@@ -46,6 +46,10 @@ import { appService } from "../services/app-service.js";
 
 const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
+function navigationOptions(event) {
+  return { newTab: Boolean(event?.metaKey || event?.ctrlKey) };
+}
+
 function compareDocumentOrder(left, right) {
   const orderDifference = (left.order ?? 0) - (right.order ?? 0);
   return orderDifference !== 0
@@ -201,9 +205,9 @@ function WikiToc({
     });
   }, [model.chapters]);
 
-  const navigateDisplayPage = (displayId) => {
+  const navigateDisplayPage = (displayId, event) => {
     const target = model.documentByDisplayId.get(displayId);
-    if (target) void onSelect(target);
+    if (target) void onSelect(target, event);
   };
 
   if (collapsed) {
@@ -231,9 +235,9 @@ function WikiToc({
                 className={current ? "current" : ""}
                 aria-label={`${chapter.id}. ${chapter.title} 열기`}
                 aria-current={current ? "page" : undefined}
-                onClick={() => {
+                onClick={(event) => {
                   onToggleCollapsed();
-                  void onSelect(chapter.documentId);
+                  void onSelect(chapter.documentId, event);
                 }}
               >
                 {chapter.id}
@@ -302,7 +306,7 @@ function WikiToc({
                 document.id === documentId ? "current" : ""
               }`}
               aria-current={document.id === documentId ? "page" : undefined}
-              onClick={() => onSelect(document.id)}
+              onClick={(event) => onSelect(document.id, event)}
             >
               {document.title}
             </button>
@@ -316,7 +320,7 @@ function WikiToc({
                   model.overview.id === documentId ? "current" : ""
                 }`}
                 aria-current={model.overview.id === documentId ? "page" : undefined}
-                onClick={() => onSelect(model.overview.id)}
+                onClick={(event) => onSelect(model.overview.id, event)}
               >
                 {model.overview.title}
               </button>
@@ -326,12 +330,12 @@ function WikiToc({
                 key={chapter.id}
                 chapter={chapter}
                 expanded={expandedChapters[chapter.id] !== false}
-                onToggle={() => {
+                onToggle={(event) => {
                   setExpandedChapters((current) => ({
                     ...current,
                     [chapter.id]: current[chapter.id] === false,
                   }));
-                  void onSelect(chapter.documentId);
+                  void onSelect(chapter.documentId, event);
                 }}
                 currentPageId={currentDisplayId}
                 onNavigate={navigateDisplayPage}
@@ -346,7 +350,7 @@ function WikiToc({
                       key={document.id}
                       page={[displayId, document.title]}
                       currentPageId={document.id === documentId ? displayId : ""}
-                      onNavigate={() => onSelect(document.id)}
+                      onNavigate={(_displayId, event) => onSelect(document.id, event)}
                     />
                   );
                 })}
@@ -878,7 +882,9 @@ function ReadDocument({
                     type="button"
                     className="course-practice-link"
                     key={step.id}
-                    onClick={() => onOpenPractice(step.id)}
+                    onClick={(event) =>
+                      onOpenPractice(step.id, navigationOptions(event))
+                    }
                   >
                     이 섹션 실습하기 · {step.title} →
                   </button>
@@ -985,11 +991,12 @@ export function SpringWikiScreen({
     }, 0);
   };
 
-  const select = async (documentId) => {
-    if (documentId === document?.id) return true;
-    if (!confirmDiscard()) return false;
-    const selected = await onSelectDocument(documentId);
-    if (selected) {
+  const select = async (documentId, event) => {
+    const options = navigationOptions(event);
+    if (documentId === document?.id && !options.newTab) return true;
+    if (!options.newTab && !confirmDiscard()) return false;
+    const selected = await onSelectDocument(documentId, options);
+    if (selected && !options.newTab) {
       onDocumentModeChange("read");
       scrollReadingCanvasToTop();
     }
@@ -1093,7 +1100,9 @@ export function SpringWikiScreen({
         className="spring-wiki-header"
         bookTitle={bookTitle}
         mode="wiki"
-        onModeChange={(mode) => mode === "practice" && onOpenPractice()}
+        onModeChange={(mode, event) =>
+          mode === "practice" && onOpenPractice(undefined, navigationOptions(event))
+        }
         query={query}
         onQueryChange={setQuery}
         documentMode={editMode ? "edit" : "read"}
