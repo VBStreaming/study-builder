@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, Link2, Search } from "lucide-react";
+import { ArrowLeft, BookOpen, Link2, MessageCircleQuestion, Search } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ReadEditControl } from "../App.jsx";
 
@@ -32,6 +32,7 @@ export function CourseWorkspaceHeader({
   bookTitle,
   mode,
   onModeChange,
+  showModeControl = true,
   query,
   onQueryChange,
   searchPlaceholder = "책에서 검색",
@@ -41,6 +42,7 @@ export function CourseWorkspaceHeader({
   onDocumentModeChange,
   sourceCount = 0,
   onOpenSources,
+  onOpenQuestions,
   onHome,
   children,
   overlay = null,
@@ -94,7 +96,13 @@ export function CourseWorkspaceHeader({
       </label>
 
       <nav className="header-actions course-workspace-actions" aria-label="학습서 도구">
-        <WorkspaceModeControl mode={mode} onChange={onModeChange} />
+        {showModeControl ? <WorkspaceModeControl mode={mode} onChange={onModeChange} /> : null}
+        {onOpenQuestions ? (
+          <button type="button" onClick={onOpenQuestions}>
+            <MessageCircleQuestion size={16} aria-hidden="true" />
+            <span>질문</span>
+          </button>
+        ) : null}
         {onOpenSources ? (
           <button
             type="button"

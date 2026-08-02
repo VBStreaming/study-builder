@@ -19,8 +19,9 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChapterTreeItem,
+  InlineSelectionToolbar,
   PageNavigation,
-  PageTreeItem,
+  WikiQuestionPanel,
 } from "../App.jsx";
 import {
   ActionButton,
@@ -44,6 +45,7 @@ import {
 import { SyntaxHighlightedCode } from "./SyntaxHighlightedCode.jsx";
 import { practiceSteps } from "../practice/practiceData.js";
 import { appService } from "../services/app-service.js";
+import { assistantService } from "../services/assistant-service.js";
 
 const MAX_MARKDOWN_BYTES = 1024 * 1024;
 
@@ -107,6 +109,8 @@ function chapterLabel(document, index) {
       title: match[2].trim() || title,
     };
   }
+  const numbered = /^(\d{2})\.\s*(.+)$/u.exec(title);
+  if (numbered) return { id: numbered[1], title: numbered[2].trim() };
   return {
     id: String(index + 1).padStart(2, "0"),
     title,
@@ -124,6 +128,35 @@ function pageLabel(document, chapterId, index) {
 
 function courseTocModel(documents) {
   const courseDocuments = documents.filter((document) => document.kind === "course");
+  if (courseDocuments.length === 0) {
+    const ordered = [...documents].sort((left, right) =>
+      left.title.localeCompare(right.title, "ko", { numeric: true }),
+    );
+    const roots = ordered.filter((document) => /^(\d{2})\.\s*/u.test(document.title));
+    const documentByDisplayId = new Map();
+    const displayIdByDocumentId = new Map();
+    const chapters = roots.map((chapterDocument, chapterIndex) => {
+      const chapter = chapterLabel(chapterDocument, chapterIndex);
+      documentByDisplayId.set(chapter.id, chapterDocument.id);
+      displayIdByDocumentId.set(chapterDocument.id, chapter.id);
+      const pages = ordered
+        .filter((document) => document.title.startsWith(`${chapter.id}-`))
+        .map((pageDocument, pageIndex) => {
+          const page = pageLabel(pageDocument, chapter.id, pageIndex);
+          documentByDisplayId.set(page.id, pageDocument.id);
+          displayIdByDocumentId.set(pageDocument.id, page.id);
+          return [page.id, page.title];
+        });
+      return { ...chapter, pages, documentId: chapterDocument.id };
+    });
+    return {
+      overview: null,
+      chapters,
+      courseDocuments: ordered,
+      documentByDisplayId,
+      displayIdByDocumentId,
+    };
+  }
   const roots = courseChildren(courseDocuments, null);
   const overview = roots.length === 1 && courseChildren(courseDocuments, roots[0].id).length > 0
     ? roots[0]
@@ -677,6 +710,9 @@ function ReadDocument({
   documents,
   onSelectDocument,
   onOpenPractice,
+  selection,
+  onSelectText,
+  onAsk,
 }) {
   const [sourceMessage, setSourceMessage] = useState("");
   useEffect(() => {
@@ -684,7 +720,7 @@ function ReadDocument({
     const timeout = window.setTimeout(() => setSourceMessage(""), 3200);
     return () => window.clearTimeout(timeout);
   }, [sourceMessage]);
-  const courseDocuments = orderedCourseDocuments(documents);
+  const courseDocuments = courseTocModel(documents).courseDocuments;
   const currentIndex = courseDocuments.findIndex(
     (candidate) => candidate.id === document.id,
   );
@@ -834,14 +870,19 @@ function ReadDocument({
                 step.sectionHeading.includes(heading.text),
             )
           : [];
+        const selectable = !heading && block.type === "paragraph";
         return (
           <section
             key={block.id}
             id={block.type === "heading" ? block.id : undefined}
-            className={
-              heading ? "course-heading-section" : "course-content-section"
-            }
+            className={`${heading ? "course-heading-section" : "course-content-section"} ${
+              selection?.blockId === block.id ? "selected persisted-reading-block" : ""
+            }`.trim()}
+            onMouseUp={selectable ? (event) => onSelectText(block, event) : undefined}
           >
+            {selection?.blockId === block.id ? (
+              <InlineSelectionToolbar onAsk={onAsk} onAction={onAsk} readOnly />
+            ) : null}
             {heading ? (
               <>
                 {heading.level === 2 ? (
@@ -911,16 +952,16 @@ export function SpringWikiScreen({
   document,
   documents,
   bookTitle,
-  onDirtyChange,
+  onDirtyChange = () => {},
   onSelectDocument,
   onCreateDocument,
   onSaveDocument,
   onRemoveDocument,
   onHome,
-  onOpenPractice,
+  onOpenPractice = () => {},
   documentMode,
-  onDocumentModeChange,
-  registerCleanup,
+  onDocumentModeChange = () => {},
+  registerCleanup = () => () => {},
 }) {
   const [title, setTitle] = useState(document?.title ?? "");
   const [blocks, setBlocks] = useState(document?.blocks ?? []);
@@ -935,6 +976,13 @@ export function SpringWikiScreen({
   }, [importMessage]);
   const [query, setQuery] = useState("");
   const [tocCollapsed, setTocCollapsed] = useState(false);
+  const [selection, setSelection] = useState(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [assistantStatus, setAssistantStatus] = useState("idle");
+  const [answer, setAnswer] = useState("");
+  const requestIdRef = useRef(null);
   const editMode = documentMode === "edit";
   const hasPractice = documents.some(
     (candidate) => (candidate.practiceUnitIds?.length ?? 0) > 0,
@@ -947,6 +995,40 @@ export function SpringWikiScreen({
     setBlocks(document?.blocks ?? []);
     setDirty(false);
     setSaveState("idle");
+  }, [document?.id]);
+
+  useEffect(() => {
+    const offChunk = assistantService.onChunk((event) => {
+      if (event.requestId === requestIdRef.current) {
+        setAnswer((current) => current + event.text);
+      }
+    });
+    const offEnd = assistantService.onEnd((event) => {
+      if (event.requestId !== requestIdRef.current) return;
+      requestIdRef.current = null;
+      setAssistantStatus(
+        event.outcome === "completed"
+          ? "completed"
+          : event.outcome === "cancelled"
+            ? "idle"
+            : "error",
+      );
+      if (event.outcome === "failed") {
+        setAnswer((current) => current || "AI 응답을 생성하지 못했습니다. 제공자 설정과 연결 상태를 확인해 주세요.");
+      }
+    });
+    return () => {
+      offChunk();
+      offEnd();
+    };
+  }, []);
+
+  useEffect(() => {
+    setSelection(null);
+    setPanelOpen(false);
+    setPreview(null);
+    setAnswer("");
+    setAssistantStatus("idle");
   }, [document?.id]);
 
   useEffect(() => {
@@ -1078,12 +1160,70 @@ export function SpringWikiScreen({
     });
   };
 
+  const selectText = (block, event) => {
+    const range = window.getSelection();
+    const text = range?.toString().trim() ?? "";
+    if (!text || text.length > 8_192 || !event.currentTarget.contains(range?.anchorNode)) {
+      setSelection(null);
+      return;
+    }
+    setSelection({ blockId: block.id, text });
+    setPreview(null);
+  };
+
+  const openQuestion = () => {
+    if (!selection) {
+      window.alert("본문에서 궁금한 문장을 먼저 드래그해 선택해 주세요.");
+      return;
+    }
+    setPanelOpen(true);
+    window.setTimeout(() => globalThis.document.getElementById("wiki-question-input")?.focus(), 0);
+  };
+
+  const previewQuestion = async () => {
+    if (!document || !selection || !question.trim()) return;
+    setAssistantStatus("preparing");
+    setAnswer("");
+    try {
+      setPreview(await assistantService.previewWiki({
+        documentId: document.id,
+        blockId: selection.blockId,
+        selectedText: selection.text,
+        question: question.trim(),
+      }));
+      setAssistantStatus("idle");
+    } catch (error) {
+      setAssistantStatus("error");
+      setAnswer(error instanceof Error ? error.message : "전송 문맥을 확인하지 못했습니다.");
+    }
+  };
+
+  const sendQuestion = async () => {
+    if (!preview) return;
+    const requestId = crypto.randomUUID();
+    requestIdRef.current = requestId;
+    setAssistantStatus("streaming");
+    setAnswer("");
+    try {
+      await assistantService.start(preview.previewToken, requestId);
+    } catch (error) {
+      requestIdRef.current = null;
+      setAssistantStatus("error");
+      setAnswer(error instanceof Error ? error.message : "질문을 보내지 못했습니다.");
+    }
+  };
+
+  const cancelQuestion = async () => {
+    if (requestIdRef.current) await assistantService.cancel(requestIdRef.current);
+  };
+
   return (
-    <div className={`app-shell course-wiki-app ${tocCollapsed ? "toc-collapsed" : ""}`}>
+    <div className={`app-shell course-wiki-app ${tocCollapsed ? "toc-collapsed" : ""} ${panelOpen ? "panel-open" : ""}`}>
       <CourseWorkspaceHeader
         className="spring-wiki-header"
         bookTitle={bookTitle}
         mode="wiki"
+        showModeControl={hasPractice}
         onModeChange={(mode, event) =>
           mode === "practice" && onOpenPractice(undefined, navigationOptions(event))
         }
@@ -1091,6 +1231,7 @@ export function SpringWikiScreen({
         onQueryChange={setQuery}
         sourceCount={sourceCount}
         onOpenSources={openSources}
+        onOpenQuestions={openQuestion}
         onHome={onHome}
       />
       <div className="workspace course-wiki-workspace">
@@ -1116,9 +1257,30 @@ export function SpringWikiScreen({
               documents={documents}
               onSelectDocument={select}
               onOpenPractice={onOpenPractice}
+              selection={selection}
+              onSelectText={selectText}
+              onAsk={openQuestion}
             />
           )}
         </main>
+        {panelOpen && document && selection ? (
+          <WikiQuestionPanel
+            document={document}
+            selection={selection}
+            question={question}
+            onQuestionChange={(value) => {
+              setQuestion(value);
+              setPreview(null);
+            }}
+            preview={preview}
+            status={assistantStatus}
+            answer={answer}
+            onPreview={previewQuestion}
+            onSend={sendQuestion}
+            onCancel={cancelQuestion}
+            onClose={() => setPanelOpen(false)}
+          />
+        ) : null}
       </div>
     </div>
   );

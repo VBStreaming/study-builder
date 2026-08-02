@@ -73,3 +73,30 @@ test("renders repository course content without authoring controls", async ({}, 
     await fixture.close();
   }
 });
+
+test("renders wiki-only and practice-enabled books through the same wiki view", async ({}, testInfo) => {
+  const fixture = await launchElectron(testInfo);
+
+  try {
+    await fixture.page
+      .locator(".library-item")
+      .filter({ hasText: "경제 뉴스를 읽기 위한 기초 경제학" })
+      .getByRole("button")
+      .click();
+    await expect(fixture.page.locator(".course-wiki-app")).toBeVisible();
+    await expect(fixture.page.locator(".spring-wiki-toc")).toBeVisible();
+    await expect(fixture.page.getByRole("tab", { name: "학습" })).toHaveCount(0);
+
+    await fixture.page.getByRole("button", { name: "홈으로" }).click();
+    await fixture.page
+      .locator(".library-item")
+      .filter({ hasText: "SpringBoot를 이용한 백엔드 서비스 만들기" })
+      .getByRole("button")
+      .click();
+    await expect(fixture.page.locator(".course-wiki-app")).toBeVisible();
+    await expect(fixture.page.locator(".spring-wiki-toc")).toBeVisible();
+    await expect(fixture.page.getByRole("tab", { name: "학습" })).toBeVisible();
+  } finally {
+    await fixture.close();
+  }
+});

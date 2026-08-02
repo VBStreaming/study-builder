@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { App as LegacyWiki } from "./App.jsx";
 import { HomeScreen } from "./home/HomeScreen.jsx";
 import { PracticeScreen } from "./practice/PracticeScreen.jsx";
 import { findPracticeStep } from "./practice/practiceData.js";
@@ -456,12 +455,16 @@ export function StudyBuilderApp() {
           />
         ) : null}
         {screen === "legacy" ? (
-          <div className="legacy-stage">
-            <LegacyWiki
+          <div className="screen-stage">
+            <SpringWikiScreen
               document={builder.document}
               documents={builder.documents}
               bookTitle={activeBook?.title}
-              onSelectDocument={(documentId) => open("legacy", "economics", documentId)}
+              onSelectDocument={(documentId, options = {}) =>
+                open("legacy", "economics", documentId, {
+                  newTab: options.newTab === true,
+                })
+              }
               onHome={() => void open("home")}
             />
           </div>

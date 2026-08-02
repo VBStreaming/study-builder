@@ -18,9 +18,15 @@ test("answers a real selection from the persisted wiki with confirmed context", 
     await page.getByRole("button", { name: "제공자 설정 닫기" }).click()
 
     await page.locator(".library-item").filter({ hasText: "기초 경제학" }).getByRole("button").click()
-    const paragraph = page.locator(".persisted-reading-block .reading-block").first()
-    await paragraph.selectText()
-    await paragraph.dispatchEvent("mouseup")
+    const paragraph = page.locator(".course-content-section").first()
+    await paragraph.evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element.querySelector("p") ?? element)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+      element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))
+    })
 
     await page.getByRole("button", { name: "질문하기" }).click()
     await page.getByLabel("이 문장에서 질문하기").fill("왜 출발점이라고 하나요?")

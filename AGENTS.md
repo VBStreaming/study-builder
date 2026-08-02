@@ -9,7 +9,7 @@ Study Builder는 로컬 우선 Electron 학습 애플리케이션이다.
 
 - `위키형 학습서`: 문서 읽기·탐색·개인 편집이 중심이다. 학습 모드를 노출하지 않는다.
 - `실습형 학습서`: 위키 내용과 로컬 Workspace, 코드 편집기, 제한된 터미널, AI 도움을 연결한다.
-- 경제학·금리·글쓰기 같은 읽기 중심 책과 Spring Boot 실습서를 같은 화면 형식으로 강제하지 않는다.
+- 모든 학습서는 같은 위키 View(헤더·목차·본문 셸)를 사용한다. 실습형 학습서만 학습 모드와 실습 진입을 추가하고, 읽기 중심 책에서는 이를 숨긴다.
 - 실제 파일, 저장 데이터, 실행 결과를 사용한다. 성공처럼 보이는 더미 동작을 만들지 않는다.
 - 사용자 파일과 Provider Secret은 Renderer에 직접 노출하지 않는다.
 
@@ -42,9 +42,9 @@ Study Builder는 로컬 우선 Electron 학습 애플리케이션이다.
 
 최근 수정한 회귀:
 
-- 경제학 위키가 Spring 전용 `SpringWikiScreen`으로 잘못 열리고 있었다.
-- 경제학 책은 기존 승인 화면인 `prototype/src/App.jsx`를 `screen="legacy"`로 연다.
-- Spring Boot 책만 `screen="spring-wiki"`와 `screen="practice"`를 사용한다.
+- 경제학과 Spring Boot 위키는 `prototype/src/wiki/SpringWikiScreen.jsx`의 공통 위키 View를 사용한다.
+- 내부 호환용 `screen="legacy"` 값은 남아 있지만 별도 구형 View를 렌더링하면 안 된다.
+- Spring Boot 책만 공통 위키 View에서 학습 모드 전환과 `screen="practice"`를 노출한다.
 - 홈의 책 열기 분기는 `prototype/src/StudyBuilderApp.jsx`에 있다.
 - 재시작 복원 분기는 `prototype/electron/storage/app-repository.ts`의 `screenFor`에 있다.
 - 경제학 기본 메타데이터는 `prototype/electron/storage/seed-data.ts`에 있다.
@@ -75,8 +75,8 @@ Study Builder는 로컬 우선 Electron 학습 애플리케이션이다.
   - `audit-alignment/05-figma-default-after.png`
   - `audit/local-prototype/book-types/economics-wiki-only-1440.png`
 
-Spring 위키 시작 화면은 Figma node `125:2`이며 경제학 위키와 다른 화면이다.
-두 노드를 서로의 대체 디자인으로 사용하지 않는다.
+Spring 위키 시작 콘텐츠의 참고 노드는 Figma node `125:2`다. 콘텐츠 구성은 책마다 달라도
+위키 화면의 헤더·목차·본문 레이아웃과 상호작용은 경제학 기준 View와 동일하게 유지한다.
 
 시각 변경 후에는 DOM assertion만 믿지 말고 실제 Electron 화면을 캡처한다.
 1440px를 기본으로 확인하고 관련 변경이면 1280px와 1024px도 확인한다.
@@ -201,7 +201,7 @@ E2E 시각 테스트는 `audit/`의 PNG를 갱신할 수 있으므로 커밋 전
 
 관련 회귀 테스트:
 
-- 경제학 위키/Spring 분리: `prototype/tests/e2e/real-curriculum.regression-004.spec.ts`
+- 경제학/Spring 공통 위키 View: `prototype/tests/e2e/unified-wiki-ui.spec.ts`
 - 앱 탭 화면 종류: `prototype/tests/unit/app-tabs.test.ts`
 - 강의·실습 흐름: `prototype/tests/e2e/learning-flow.spec.ts`
 - 반응형/접근성 캡처: `prototype/tests/e2e/visual-accessibility.spec.ts`

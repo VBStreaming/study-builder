@@ -12,7 +12,7 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 
 - Treat the local React prototype as the primary review artifact; do not make Figma the only interactive deliverable.
 - The home screen is a personal learning-book library, not a course marketplace or progress dashboard.
-- Model books as either `위키형 학습서` or `실습형 학습서`. Only practice-enabled books may expose the Wiki/Learning workspace switch or open Learning Mode; economics, interest-rate, writing, and similar reading-first books remain Wiki-only.
+- Model books as either `위키형 학습서` or `실습형 학습서`. Every book uses the same shared wiki renderer, header, table of contents, and reading canvas. Only practice-enabled books expose the Wiki/Learning workspace switch or open Learning Mode; economics, interest-rate, writing, and similar reading-first books hide those controls rather than using a separate legacy View.
 - In Wiki edit mode, paragraph blocks must support Notion-like mouse reordering from the block handle while preserving direct text editing and the existing block menu.
 - Learning Mode panel boundaries must be mouse-resizable: practice navigation, learning guide, file tree, and terminal. Keep keyboard arrow resizing and a visible layout-reset action as accessible equivalents.
 - In learning mode, keep the project file tree visible at 1440px, 1280px, and 1024px. Reclaim editor width by collapsing the learning navigation and compressing the guide before hiding the file tree.

@@ -1317,7 +1317,7 @@ function WikiAssistantMarkdown({ content }) {
   );
 }
 
-function WikiQuestionPanel({
+export function WikiQuestionPanel({
   document,
   selection,
   question,
