@@ -40,11 +40,14 @@ describe("JsonStore", () => {
     expect(data.schemaVersion).toBe(1);
     expect(data.books.map((book) => book.id)).toEqual(["spring", "economics"]);
     expect(data.books.find((book) => book.id === "economics")?.kind).toBe("wiki");
-    expect(data.wikiDocuments).toHaveLength(17);
-    expect(data.wikiDocuments.some((document) => document.bookId === "economics")).toBe(true);
-    expect(data.wikiDocuments.reduce((sum, document) => sum + document.blocks.length, 0))
+    expect(data.wikiDocuments).toHaveLength(31);
+    expect(data.wikiDocuments.filter((document) => document.bookId === "economics"))
+      .toHaveLength(15);
+    expect(data.wikiDocuments.filter((document) => document.bookId === "spring")
+      .reduce((sum, document) => sum + document.blocks.length, 0))
       .toBe(1_527);
-    expect(data.wikiDocuments.flatMap((document) => document.blocks)
+    expect(data.wikiDocuments.filter((document) => document.bookId === "spring")
+      .flatMap((document) => document.blocks)
       .filter((block) => block.kind === "code")).toHaveLength(362);
     expect(data.navigation.currentPageId).toBe("spring-chapter-00");
     expect(store.dataPath.startsWith(root)).toBe(true);
