@@ -1,8 +1,21 @@
 # Study Builder Electron MVP 개발 계획
 
-> 상태: **Electron MVP 및 상용화 P0/P1 구현 완료, unsigned macOS 릴리스 검증 완료**
+> 상태: **피드백 P0/P1 구현 및 회귀 QA 완료, unsigned macOS 릴리스 후보 검증 중**
 >
 > 기준일: 2026-07-31 · 대상: macOS 우선의 로컬 Electron 제품
+
+### 2026-08-02 피드백 구현 결과
+
+| 영역 | 현재 결과 |
+| --- | --- |
+| 위키 | 경제학과 Spring 학습서를 저장 데이터로 렌더링하고 배포 콘텐츠는 읽기 전용으로 통일했다. 경제학 선택 문장 질문은 설정된 Provider의 실제 스트리밍 응답을 사용한다. |
+| 학습 UI | 기본 가이드 집중 화면, `01`~`18` 축약 내비게이션과 hover/focus 설명, 단일 관련 파일 동선, Terminal 접기·닫기 구분을 반영했다. |
+| 파일 | 탐색기의 새 파일과 실습 대상 파일은 답안 템플릿 없이 빈 파일로 생성한다. |
+| 실습 계약 | 18개 단위에 산출물, 최소 2개 요구사항과 최소 2개 완료 기준을 정의하고 course build에서 검증한다. |
+| Provider | Main에서 모델 목록을 조회하고 Provider metadata에 추론 강도를 저장한다. API Key는 Renderer로 반환하지 않는다. |
+| 회귀 QA | TypeScript 통과, Vitest 46 files·240 tests, Sites 4 tests, Electron E2E 54 tests를 retry 0으로 통과했다. 1440·1280·1024 실제 Electron 캡처를 현재 기본 화면으로 갱신했다. |
+
+릴리스 전 남은 핵심 작업은 manifest가 참조하는 단계별 Spring 검증 클래스 제공이다. 현재 시작 템플릿에는 `StudymateApplicationTests`만 있으므로 후반 실습 명령은 해당 테스트 소스가 추가되기 전에는 성공할 수 없다. classpath 기반 Eclipse JDT Language Server 통합도 아직 없으며 현재는 Monaco의 정적 Java 지원과 템플릿의 VS Code 확장 권장으로 제한한다.
 
 ### 2026-07-31 실행 결과
 
@@ -13,7 +26,7 @@ Notion 피드백과 Figma `125:2`(Wiki), `118:2`(Learning)를 다시 대조한 �
 | 창·탭 | 중복 브랜드를 제거하고 빈 title bar drag, 닫을 수 있는 탭 drag 재정렬, 고정 Home 탭을 구현했다. |
 | 탐색 | `Cmd/Ctrl+K`가 현재 보이는 검색창을 열고 Wiki 문서와 Workspace 파일을 실제 데이터로 필터링한다. |
 | Home | 고정 사용자·서가·최근 활동을 제거하고 로컬 repository의 학습서, 진행률, 최근 학습, Workspace 상태를 표시한다. |
-| Wiki | 모든 문서를 공통 block renderer로 표시하고 UTF-8 Markdown 가져오기, heading/paragraph/code/table/source 편집, block 재정렬과 출처 이동·복사를 제공한다. |
+| Wiki | 모든 문서를 공통 block renderer로 표시한다. 2026-08-02 제품 결정에 따라 배포 학습서는 읽기 전용이며 런타임 가져오기·편집 UI는 노출하지 않는다. |
 | Learning | 선택 Workspace, 환경 진단, 현재 단계와 파일을 표시하며 위키 저장 노트는 고정 문구가 아닌 실제 터미널 실행 요약을 사용한다. |
 | Provider | OpenAI, Gemini, OpenAI-compatible(로컬 loopback 포함), Codex CLI Auth와 공통 redacted renderer 계약을 제공한다. |
 | 배포 | package 이름·버전·설명·작성자와 Figma 책 glyph 기반 macOS 아이콘을 추가했다. unsigned `.app`의 metadata, icon, native PTY와 template 포함을 확인했다. |

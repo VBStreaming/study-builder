@@ -1,6 +1,6 @@
 # Study Builder
 
-Study Builder는 로컬 위키와 실제 코드 Workspace를 한 화면에서 연결하는 Electron 기반 학습 애플리케이션입니다. 사용자는 학습 문서를 만들고 수정·삭제할 수 있으며, 빈 폴더에 실행 가능한 Spring Boot 실습 템플릿을 생성하고 제한된 Gradle 테스트를 직접 실행할 수 있습니다.
+Study Builder는 로컬 학습서와 실제 코드 Workspace를 한 화면에서 연결하는 Electron 기반 학습 애플리케이션입니다. 사용자는 배포된 학습서를 읽고, 빈 폴더에 실행 가능한 Spring Boot 실습 템플릿을 생성해 제한된 Gradle 검증을 직접 실행할 수 있습니다.
 
 AI는 선택 기능입니다. AI를 사용하지 않아도 위키, 파일 편집, 실습 환경 생성, 환경 진단과 터미널 실행이 작동합니다. AI를 사용할 때는 OpenAI, Gemini, OpenAI-compatible 서버 또는 이미 로그인된 Codex CLI 중 하나를 사용자가 직접 설정합니다.
 
@@ -9,14 +9,15 @@ AI는 선택 기능입니다. AI를 사용하지 않아도 위키, 파일 편집
 ## 현재 MVP 기능
 
 - 홈, 위키 문서, 실습 화면을 누적하는 커스텀 Electron 상단 탭 Bar
-- Notion 기반 16개 읽기 전용 Spring Boot 문서의 계층 목차·본문 검색·개인 문서 복사
-- 개인 위키 Markdown 가져오기, block·표·출처 편집, 삭제와 앱 재시작 복원
+- Notion 기반 16개 읽기 전용 Spring Boot 문서와 15개 경제학 문서의 계층 목차·본문 검색
+- 위키형·실습형 학습서 분리, 브라우저식 화면 탭과 앱 재시작 후 학습 위치 복원
 - 학습 위치, 열린 화면, 패널 크기, 최근 실행 결과와 마지막 Workspace의 로컬 저장·복원
 - 사용자가 선택한 Workspace의 파일 트리, 생성, 읽기, 수정, revision 충돌 감지, 이름 변경과 휴지통 이동
 - 빈 폴더에 Spring Boot REST API 실습 템플릿을 안전하게 생성
 - Java Runtime, `javac`, Python 3, Git, Homebrew, Codex CLI와 Gradle 실습 프로젝트 진단
 - Java 21과 Study Builder 템플릿이 준비됐을 때만 Gradle 테스트 실행
 - OpenAI, Gemini, OpenAI-compatible, Codex CLI Auth Provider 설정
+- Provider가 제공하는 모델 목록 조회와 OpenAI 계열 추론 강도 설정
 - API Key 암호화 저장 또는 명시적인 세션 전용 사용
 - 승인 전 AI Context 미리보기, 스트리밍 취소, 수정안 검토·적용과 위키 노트 저장
 - 브라우저 fallback에서 privileged 데스크톱 기능을 가짜 성공으로 표시하지 않고 Electron 실행 필요 상태를 표시
@@ -69,7 +70,7 @@ React UI가 Home, Wiki, Learning Mode, 커스텀 상단 탭, Provider 설정과 
 - Java 21 Toolchain
 - Spring Boot, Spring Web, Spring Data JPA, Validation, H2
 - Gradle Wrapper, Application 시작 클래스와 Context Test
-- Chapter별 관련 파일 버튼이 필요한 패키지 경로까지 생성
+- Chapter별 관련 파일 버튼이 필요한 패키지 경로와 빈 구현 파일 생성
 - 학습 가이드 `docs/LEARNING.md`
 - Gradle Wrapper 배포 ZIP SHA-256 검증
 
@@ -93,6 +94,12 @@ Python은 Gradle ZIP 압축 해제의 보조 수단이며 `unzip`이 있으면 �
 - **Codex CLI Auth**: 설치된 `codex`의 로그인 상태를 재사용하고 `codex exec --json --ephemeral --sandbox read-only`를 격리된 임시 디렉터리에서 실행합니다.
 
 내부 Provider type은 `openai`, `gemini`, `openai-compatible`, `codex`를 사용합니다. Codex 인증 파일이나 access token은 Study Builder가 읽거나 복사해 저장하지 않습니다.
+
+API 기반 Provider는 지원하는 경우 `/models`에서 모델 목록을 가져옵니다. OpenAI와 OpenAI-compatible Provider에는 `기본값`, `low`, `medium`, `high` 추론 강도를 저장할 수 있으며, 기본값이 아닌 경우에만 요청에 `reasoning_effort`를 포함합니다.
+
+### Java·Spring 편집 지원
+
+Monaco에 Java·Spring snippet, 기본 hover, package 생성 quick action과 Java 21 편집 설정을 제공합니다. 생성된 Workspace의 `.vscode/extensions.json`에는 Red Hat Java, Java Debug/Test, Gradle과 Spring 도구 권장을 포함합니다. 앱 내부에는 아직 classpath를 읽는 [Eclipse JDT Language Server](https://github.com/eclipse-jdtls/eclipse.jdt.ls)가 없으므로 프로젝트 전체 진단·자동 import·정확한 symbol 탐색은 VS Code 확장으로 보완해야 합니다. 향후 번들 도입 시에는 [공식 milestone 배포본](https://download.eclipse.org/justj/?file=jdtls%2Fmilestones)의 버전·checksum·패키지 크기를 고정해 검증해야 합니다.
 
 ### Assistant Context Builder
 
@@ -139,15 +146,11 @@ npm run dev
 
 브라우저 fallback은 레이아웃과 읽기 흐름 검토용입니다. 실제 Workspace, 템플릿 생성, native PTY, Provider key 저장과 Electron IPC는 사용할 수 없으며 가짜 파일이나 가짜 실행 성공을 만들지 않습니다.
 
-## 위키 문서 만들기와 가져오기
+## 학습서 콘텐츠 만들기
 
-기본 강의 문서는 읽기 전용이며 **내 문서로 복사**한 뒤 편집할 수 있습니다. 위키 화면에서 새 문서를 만들거나 UTF-8 Markdown 파일을 가져올 수도 있습니다. 가져오기는 사용자가 직접 선택한 1 MiB 이하 `.md` 파일 하나만 읽으며 원본 파일은 수정하지 않습니다.
+현재 상용 UI의 배포 학습서는 읽기 전용입니다. 앱 안에서 새 문서를 만들거나 Markdown을 가져오고 원문을 수정하지 않습니다. 콘텐츠 저자는 `prototype/resources/course-sources/` 아래 Markdown과 manifest를 수정한 뒤 `npm run build:course`로 Renderer 콘텐츠와 Electron seed를 함께 생성합니다.
 
-- 제목, 문단, 코드, 표, 출처 block을 추가하고 순서를 바꿀 수 있습니다.
-- 표는 셀을 직접 편집하고 행과 열을 추가할 수 있습니다.
-- 출처는 제목과 `http(s)` URL을 함께 저장하며 읽기 화면에서 URL을 복사할 수 있습니다.
-- 저장하지 않은 상태에서 문서·화면을 바꾸거나 창을 닫으면 확인을 요청합니다.
-- Markdown의 제목, fenced code, 단순 표와 단독 링크는 대응하는 block으로 변환됩니다.
+실습 계약은 `practice-manifest.json`, 시작 프로젝트는 `prototype/resources/template-sources/spring-boot-rest/`에서 관리합니다. 자세한 스키마와 생성물 경계는 [강의 자료 제작 방법](prototype/docs/course-authoring.md)을 참고하십시오.
 
 ## 실습 환경 만들기
 
@@ -157,9 +160,9 @@ npm run dev
 4. 환경 점검에서 Java Runtime과 `javac`가 모두 21 이상인지 확인합니다.
 5. **Spring Boot 환경 만들기**를 누르고 비파괴 생성 확인에 동의합니다.
 6. 생성이 끝나면 `StudymateApplication.java` 또는 `docs/LEARNING.md`를 엽니다.
-7. 챕터 목차의 관련 파일 버튼으로 구현 파일을 만들고 저장한 뒤 승인 Dialog에서 Gradle 테스트를 실행합니다.
+7. 챕터의 바로 실습하기 버튼으로 빈 구현 파일과 상위 폴더를 만든 뒤 직접 코드를 작성·저장하고, 승인 Dialog에서 해당 Gradle 검증을 실행합니다.
 
-첫 실행에서 Gradle 8.14.5와 Maven Central 의존성을 다운로드할 수 있습니다. Gradle 배포 ZIP은 템플릿에 기록된 SHA-256과 일치할 때만 사용합니다.
+첫 실행에서 Gradle 8.14.4와 Maven Central 의존성을 다운로드할 수 있습니다. Gradle 배포 ZIP은 템플릿에 기록된 SHA-256과 일치할 때만 사용합니다.
 
 ## 검증 명령
 
@@ -250,8 +253,8 @@ API Key 원문은 Provider metadata, Renderer용 metadata, AI Context와 로그�
 
 1. 앱에서 **AI 제공자 설정**을 엽니다.
 2. 유형을 OpenAI, Gemini, OpenAI-compatible 또는 Codex CLI Auth로 선택합니다.
-3. OpenAI·Gemini는 API Key와 model을 입력합니다.
-4. OpenAI-compatible은 Base URL, API Key와 model을 입력합니다.
+3. OpenAI·Gemini는 API Key와 model을 입력하고, 연결 가능한 경우 모델 목록을 새로고침합니다.
+4. OpenAI-compatible은 Base URL, API Key와 model을 입력하고 필요한 경우 추론 강도를 선택합니다.
 5. Codex는 상태 새로고침으로 설치와 로그인 여부를 확인하고, 필요할 때 명시적으로 로그인 흐름을 시작합니다.
 6. 연결 검사를 실행하고 사용할 Provider를 기본값으로 지정합니다.
 
@@ -289,7 +292,7 @@ AI 응답은 명령을 직접 실행할 수 없습니다. 수정안도 사용자
 ## 터미널 승인 정책
 
 - 표시 문자열, 실행 파일과 인자 배열이 allowlist와 정확히 일치해야 합니다.
-- 현재 allowlist는 `./gradlew test --tests '*PostControllerTest'`입니다.
+- 현재 allowlist는 18개 실습 manifest에 등록된 `./gradlew test --tests '<검증 클래스>'` 또는 Gradle task의 정확한 tuple입니다.
 - 승인 토큰은 WebContents owner와 현재 Workspace에 묶인 60초 유효 일회용 값입니다.
 - 실행 직전에 `gradlew`가 일반 파일이며 심볼릭 링크가 아닌지 재검사합니다.
 - shell 문자열 실행과 AI가 만든 임의 명령은 허용하지 않습니다.
@@ -361,8 +364,9 @@ Unit, Integration, Electron E2E와 패키지 Smoke Test는 로컬 fake Provider�
 - unsigned, not-notarized macOS current-architecture package만 대상
 - Windows·Linux package 인증 없음
 - Spring Boot 템플릿은 Java 21과 최초 Gradle·Maven dependency 다운로드 필요
-- 터미널 명령은 단일 Gradle 테스트 allowlist
-- Git GUI, language server, debugger와 plugin marketplace 없음
+- 터미널은 18개 실습 manifest의 Gradle allowlist 외 명령 실행 불가
+- 시작 템플릿에는 Context Test만 포함되어 있어 manifest의 후반 실습 검증 클래스는 강의 자료와 함께 추가 제공해야 함
+- Git GUI, classpath 기반 language server, debugger와 plugin marketplace 없음
 - 로그인, cloud sync, collaboration, telemetry와 auto-update 없음
 - 브라우저 fallback은 privileged desktop 기능을 제공하지 않음
 - AI 수정은 한 파일의 replacement 제안이며 자동 실행되지 않음
