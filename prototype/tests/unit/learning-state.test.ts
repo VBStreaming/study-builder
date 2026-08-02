@@ -5,6 +5,10 @@ import {
 } from "../../src/state/learning-state.js";
 
 describe("learning state transitions", () => {
+  it("opens learning mode in guide focus", () => {
+    expect(createLearningState().focus).toBe("guide");
+  });
+
   it.each([
     {
       name: "prepares a detected environment",

@@ -78,6 +78,11 @@ test("runs one approved command and reports real output", async ({}, testInfo) =
       '["test","--tests","*StudymateApplicationTests"]',
     )
     await expect(access(receipt).then(() => true, () => false)).resolves.toBe(false)
+    await page.getByRole("button", { name: "패널 접기" }).click()
+    await expect(page.getByRole("button", { name: "패널 펼치기" })).toBeVisible()
+    await expect(approval).toBeHidden()
+    await page.getByRole("button", { name: "패널 펼치기" }).click()
+    await expect(approval).toBeVisible()
 
     // When: the user explicitly activates the approval button.
     await approval.getByRole("button", { name: "실행", exact: true }).click()
@@ -87,6 +92,9 @@ test("runs one approved command and reports real output", async ({}, testInfo) =
     await expect(page.getByText("테스트 결과 · 통과")).toBeVisible()
     await expect(access(receipt).then(() => true, () => false)).resolves.toBe(true)
     await page.screenshot({ path: join(evidenceRoot, "task-10-terminal.png") })
+    await page.getByRole("button", { name: "패널 닫기" }).click()
+    await expect(page.getByText("테스트 결과 · 통과")).toBeHidden()
+    await expect(page.getByTestId("practice-screen")).toHaveAttribute("data-run-state", "idle")
   } finally {
     await closeApp(app)
   }

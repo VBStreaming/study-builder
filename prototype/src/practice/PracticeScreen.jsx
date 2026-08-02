@@ -30,8 +30,6 @@ import { environmentService } from "../services/environment-service.js";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
 
 // study-builder-practice-runtime: interactive terminal and conversational assistant
-import { createJavaFileContent, isJavaFilePath } from "./java-file-template.js";
-
 const TERMINAL_IDLE_TIMEOUT = 5_000;
 
 function sleep(milliseconds) {
@@ -631,13 +629,10 @@ export function PracticeScreen({
                   await workspace.create(
                     "file",
                     relativePath,
-                    isJavaFilePath(relativePath)
-                      ? createJavaFileContent(relativePath, "auto")
-                      : "",
+                    "",
                   );
                 }}
                 onOpenGuide={onOpenWiki}
-                onRunTest={() => void requestRun()}
               />
               <ResizeHandle
                 label="학습 가이드 너비 조절"

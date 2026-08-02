@@ -63,6 +63,7 @@ async function configureProvider(page: Page, baseUrl: string) {
   await page.getByLabel("모델").fill("fixture-model");
   await page.getByLabel("API 키").fill("learning-flow-key");
   await page.getByRole("button", { name: "추가", exact: true }).last().click();
+  await expect(page.getByText("Learning flow fixture", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "제공자 설정 닫기" }).click();
 }
 

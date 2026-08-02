@@ -130,12 +130,6 @@
   display: none !important;
 }
 
-.bottom-panel-closed-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
 .bottom-panel.closed nav button {
   cursor: pointer;
 }
@@ -143,32 +137,11 @@
 .interactive-terminal {
   min-width: 0;
   min-height: 0;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
   background: var(--terminal-surface);
-}
-
-.interactive-terminal-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  color: var(--terminal-text);
-}
-
-.interactive-terminal-heading > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--type-caption);
-  font-weight: 650;
-}
-
-.interactive-terminal-heading small {
-  color: var(--terminal-muted);
-  font-size: 10.5px;
 }
 
 .interactive-terminal-error {
@@ -202,6 +175,16 @@
 .agent-context-heading > span {
   color: var(--tertiary);
   font-size: 10.5px;
+}
+
+.agent-context-details {
+  margin-top: var(--space-3);
+}
+
+.agent-context-details summary {
+  color: var(--muted);
+  font-size: var(--type-caption);
+  cursor: pointer;
 }
 
 .agent-context-files {

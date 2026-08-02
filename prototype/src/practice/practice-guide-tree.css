@@ -185,17 +185,8 @@
   accent-color: var(--accent);
 }
 
-.guide-action-group,
 .guide-command {
   margin-top: var(--space-6);
-}
-
-.guide-action-group > .sb-action {
-  width: 100%;
-  justify-content: flex-start;
-  margin-top: var(--space-2);
-  padding-inline: 0;
-  color: var(--accent);
 }
 
 .guide-command code {

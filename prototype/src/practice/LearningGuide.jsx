@@ -2,7 +2,6 @@ import {
   BookOpenText,
   CheckCircle2,
   FileCode2,
-  Play,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -20,7 +19,6 @@ export function LearningGuide({
   savedNote = false,
   onOpenFile,
   onOpenGuide,
-  onRunTest,
 }) {
   const current = practiceStep(currentStep);
   const outline = practiceOutline(current);
@@ -29,8 +27,6 @@ export function LearningGuide({
   const observation = current.verification.kind === "observation";
   const [checkedTasks, setCheckedTasks] = useState([]);
   useEffect(() => setCheckedTasks([]), [currentStep]);
-  const observationReady =
-    !observation || checkedTasks.length === current.task.length;
 
   return (
     <section className="learning-guide" aria-labelledby="guide-title">
@@ -111,12 +107,6 @@ export function LearningGuide({
           <span>학습 확인</span>
           <ul>{current.check.map((item) => <li key={item}>{item}</li>)}</ul>
         </div>
-        <div className="guide-action-group">
-          <span>관련 파일</span>
-          <ActionButton tone="ghost" icon={FileCode2} onClick={() => onOpenFile(current.file)}>
-            {targetFileName} {relatedFileExists ? "열기" : "직접 만들기"}
-          </ActionButton>
-        </div>
         <div className="guide-command">
           <span>실행 명령</span>
           <code>{current.command.display}</code>
@@ -127,18 +117,6 @@ export function LearningGuide({
           {savedNote ? <CheckCircle2 size={14} /> : null}
           {savedNote ? "이 단계의 실습 노트가 저장되어 있습니다." : "실습 결과를 위키 노트로 저장할 수 있습니다."}
         </span>
-        <ActionButton
-          tone="primary"
-          icon={Play}
-          disabled={!observationReady}
-          onClick={onRunTest}
-        >
-          {observation
-            ? observationReady
-              ? "확인 명령 실행"
-              : "체크리스트를 먼저 완료하세요"
-            : "테스트 실행"}
-        </ActionButton>
       </footer>
     </section>
   );

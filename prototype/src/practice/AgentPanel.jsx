@@ -68,25 +68,26 @@ function AgentContextSummary({ preview, file, relatedPaths, includeTerminal, onI
           <dt>현재 파일</dt>
           <dd>{manifest?.file.relativePath ?? file?.relativePath ?? "선택된 파일 없음"}</dd>
         </div>
-        <div>
-          <dt>관련 파일</dt>
-          <dd>{manifest ? `${approvedRelated.length}개` : `${relatedPaths.length}개 후보`}</dd>
-        </div>
-        <div>
-          <dt>대화 기록</dt>
-          <dd>{manifest ? `${manifest.history.messageCount}개 메시지` : "최근 질문 포함"}</dd>
-        </div>
       </dl>
-      {(manifest ? approvedRelated : relatedPaths.map((relativePath) => ({ relativePath }))).length > 0 ? (
-        <ul className="agent-context-files">
-          {(manifest ? approvedRelated : relatedPaths.map((relativePath) => ({ relativePath }))).map((item) => (
-            <li key={item.relativePath} title={item.relativePath}>
-              {item.relativePath}
-              {item.truncated ? <span>일부</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <details className="agent-context-details">
+        <summary>추가 문맥 · 관련 파일 {manifest ? approvedRelated.length : relatedPaths.length}개</summary>
+        <dl>
+          <div>
+            <dt>대화 기록</dt>
+            <dd>{manifest ? `${manifest.history.messageCount}개 메시지` : "최근 질문 포함"}</dd>
+          </div>
+        </dl>
+        {(manifest ? approvedRelated : relatedPaths.map((relativePath) => ({ relativePath }))).length > 0 ? (
+          <ul className="agent-context-files">
+            {(manifest ? approvedRelated : relatedPaths.map((relativePath) => ({ relativePath }))).map((item) => (
+              <li key={item.relativePath} title={item.relativePath}>
+                {item.relativePath}
+                {item.truncated ? <span>일부</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </details>
       <label className="agent-terminal-context">
         <input
           type="checkbox"

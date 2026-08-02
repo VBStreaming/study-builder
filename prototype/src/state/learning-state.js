@@ -4,7 +4,7 @@ const initialState = {
   environment: "empty",
   run: "idle",
   agent: "closed",
-  focus: "balanced",
+  focus: "guide",
   editorBuffer: "clean",
   wikiBuffer: "clean",
   terminal: "inactive",

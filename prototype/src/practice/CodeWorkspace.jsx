@@ -3,17 +3,17 @@ import {
   Bot,
   CheckCircle2,
   ChevronDown,
+  ChevronUp,
   CircleX,
   FileCode2,
   Play,
   RefreshCcw,
   Save,
-  SquareTerminal,
   TerminalSquare,
   TestTube2,
   X,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { Editor, loader } from "@monaco-editor/react";
@@ -361,10 +361,6 @@ function TestTerminalContent({
 function InteractiveTerminal({ output, error, onInput, onResize }) {
   return (
     <div className="interactive-terminal" role="region" aria-label="상호작용 터미널">
-      <div className="interactive-terminal-heading">
-        <span><SquareTerminal size={15} /> 프로젝트 터미널</span>
-        <small>현재 실습 폴더에서 실행됩니다.</small>
-      </div>
       {error ? <p className="interactive-terminal-error" role="alert">{error}</p> : null}
       <TerminalSurface
         output={output}
@@ -403,7 +399,10 @@ export function CodeWorkspace({
   terminalHeight,
   onTerminalHeightChange,
 }) {
-  const panelOpen = bottomState !== "closed";
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => setCollapsed(false), [bottomState]);
+  const panelAvailable = bottomState !== "closed";
+  const panelOpen = panelAvailable && !collapsed;
   const shellOpen = bottomState === "shell";
   const testOpen = bottomState === "approval" || bottomState === "terminal";
 
@@ -441,47 +440,45 @@ export function CodeWorkspace({
             <button
               type="button"
               className={shellOpen ? "selected" : ""}
-              onClick={onOpenShell}
+              onClick={() => {
+                setCollapsed(false);
+                onOpenShell();
+              }}
             >
               <TerminalSquare size={14} /> 터미널
             </button>
             <button
               type="button"
               className={testOpen ? "selected" : ""}
-              onClick={onRunTest}
+              onClick={() => {
+                setCollapsed(false);
+                onRunTest();
+              }}
             >
-              <TestTube2 size={14} /> 테스트
-            </button>
-            <button type="button" disabled aria-disabled="true" title="문제 진단은 Java Language Server 연동 이후 제공됩니다.">
-              문제 0
+              <TestTube2 size={14} /> 테스트 실행
             </button>
           </nav>
-          {!panelOpen ? (
-            <div className="bottom-panel-closed-actions">
-              <ActionButton tone="ghost" icon={TerminalSquare} onClick={onOpenShell}>
-                터미널 열기
-              </ActionButton>
-              <ActionButton tone="ghost" icon={Play} onClick={onRunTest}>
-                테스트 실행
-              </ActionButton>
-            </div>
-          ) : (
+          {panelAvailable ? (
             <div className="bottom-panel-controls">
-              <button type="button" aria-label="패널 접기" onClick={onClosePanel}>
-                <ChevronDown size={15} />
+              <button
+                type="button"
+                aria-label={collapsed ? "패널 펼치기" : "패널 접기"}
+                onClick={() => setCollapsed((value) => !value)}
+              >
+                {collapsed ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
               </button>
               <IconAction label="패널 닫기" onClick={onClosePanel}><X size={15} /></IconAction>
             </div>
-          )}
+          ) : null}
         </header>
-        {bottomState === "approval" ? (
+        {panelOpen && bottomState === "approval" ? (
           <CommandApproval
             command={runCommand}
             onConfirm={onApproveRun}
             onCancel={onCancelRun}
           />
         ) : null}
-        {bottomState === "terminal" ? (
+        {panelOpen && bottomState === "terminal" ? (
           <TestTerminalContent
             testState={testState}
             output={terminalOutput}
@@ -492,7 +489,7 @@ export function CodeWorkspace({
             onSaveNote={onSaveNote}
           />
         ) : null}
-        {bottomState === "shell" ? (
+        {panelOpen && bottomState === "shell" ? (
           <InteractiveTerminal
             output={terminalOutput}
             error={terminalError}
