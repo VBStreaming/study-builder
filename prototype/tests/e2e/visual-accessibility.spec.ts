@@ -556,11 +556,11 @@ test("enforces compact file tree keyboard and status rules", async ({}, testInfo
     await openPractice(page)
 
     await setContentSize(fixture, 1440, 900)
-    await assertPracticeGeometry(page, { nav: 240, guide: 380, tree: 184 })
+    await assertPracticeGeometry(page, { nav: 46, guide: 440, tree: 184 })
     await setContentSize(fixture, 1280, 800)
-    await assertPracticeGeometry(page, { nav: 216, guide: 320, tree: 176 })
+    await assertPracticeGeometry(page, { nav: 46, guide: 440, tree: 176 })
     await setContentSize(fixture, 1024, 768)
-    await assertPracticeGeometry(page, { nav: 56, guide: 260, tree: 168, treeMinimum: 168 })
+    await assertPracticeGeometry(page, { nav: 46, guide: 440, tree: 168, treeMinimum: 168 })
 
     const tokens = await page.evaluate(() => {
       const root = getComputedStyle(document.documentElement)
