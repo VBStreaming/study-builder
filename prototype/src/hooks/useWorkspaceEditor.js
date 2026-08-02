@@ -114,8 +114,10 @@ export function useWorkspaceEditor({
       const selected = await selectWorkspace()
       if (connection.signal.aborted) return null
       if (selected === null) {
-        if (restoring) setMessage(null)
-        else setMessage("폴더 선택을 취소했습니다.")
+        if (restoring) {
+          setError("이전에 사용한 실습 폴더를 찾지 못했습니다. 폴더를 다시 선택해 주세요.")
+          await workspaceChangeRef.current?.(null)
+        } else setMessage("폴더 선택을 취소했습니다.")
         return null
       }
       if (

@@ -88,13 +88,21 @@ export function PracticeScreen({
   );
   const workspace = useWorkspaceEditor({
     initialPath: position.file,
-    restorePrevious: true,
+    restorePrevious: position.workspace !== null,
     onDirtyChange: (dirty) =>
       onLearningEvent({ type: dirty ? "EDIT_BUFFER" : "SAVE_EDITOR" }),
     onSelectPath: (file) => {
       void positionChangeRef.current({ file });
     },
     onWorkspaceChange: (selected) => {
+      if (selected === null) {
+        onLearningEvent({ type: "RESET_RUN" });
+        return positionChangeRef.current({
+          workspace: null,
+          file: null,
+          run: null,
+        });
+      }
       const sameWorkspace = position.workspace?.canonicalPath === selected.id;
       if (!sameWorkspace) onLearningEvent({ type: "RESET_RUN" });
       return positionChangeRef.current({
