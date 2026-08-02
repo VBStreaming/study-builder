@@ -257,8 +257,7 @@
   display: grid;
 }
 
-.vscode-tree-inline-row input,
-.vscode-tree-inline-row select {
+.vscode-tree-inline-row input {
   width: 100%;
   height: 22px;
   padding: 0 4px;
@@ -270,24 +269,10 @@
   font-size: 11.5px;
 }
 
-.vscode-tree-inline-row select {
-  margin-top: 3px;
-  border-color: #c3cbc6;
-  font-size: 10.5px;
-}
-
 .vscode-tree-inline-row small {
   padding: 3px 4px;
   font-size: 9.5px;
   line-height: 1.35;
-}
-
-.vscode-java-template-preview {
-  overflow: hidden;
-  background: #f1f4f2;
-  color: #5f6963;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .vscode-inline-error {

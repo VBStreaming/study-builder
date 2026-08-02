@@ -1,10 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "../ui/UiPrimitives.jsx";
-import {
-  describeJavaFile,
-  isJavaFilePath,
-  JAVA_TEMPLATE_OPTIONS,
-} from "./java-file-template.js";
 
 const labels = {
   "create-file": {
@@ -36,14 +31,8 @@ export function WorkspaceActionDialog({
   onConfirm,
 }) {
   const [value, setValue] = useState(action.initialValue ?? "");
-  const [template, setTemplate] = useState(action.template ?? "auto");
   const inputRef = useRef(null);
   const copy = labels[action.type];
-  const javaFile = action.type === "create-file" && isJavaFilePath(value);
-  const javaDescription = useMemo(
-    () => javaFile ? describeJavaFile(value, template) : null,
-    [javaFile, template, value],
-  );
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -53,10 +42,6 @@ export function WorkspaceActionDialog({
   const submit = () => {
     const relativePath = value.trim();
     if (pending || (action.type !== "trash" && relativePath === "")) return;
-    if (action.type === "create-file") {
-      onConfirm({ relativePath, template });
-      return;
-    }
     onConfirm(relativePath);
   };
 
@@ -87,40 +72,6 @@ export function WorkspaceActionDialog({
         ) : (
           <strong>{action.entry.relativePath}</strong>
         )}
-        {javaFile ? (
-          <div className="java-file-template-options">
-            <label>
-              Java 파일 유형
-              <select
-                value={template}
-                disabled={pending}
-                onChange={(event) => setTemplate(event.target.value)}
-              >
-                {JAVA_TEMPLATE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {javaDescription ? (
-              <dl className="java-file-preview">
-                <div>
-                  <dt>생성 유형</dt>
-                  <dd>{javaDescription.templateLabel}</dd>
-                </div>
-                <div>
-                  <dt>package</dt>
-                  <dd>{javaDescription.packageName ?? "기본 package"}</dd>
-                </div>
-                <div>
-                  <dt>타입 이름</dt>
-                  <dd>{javaDescription.typeName}</dd>
-                </div>
-              </dl>
-            ) : null}
-          </div>
-        ) : null}
         <div>
           <ActionButton disabled={pending} onClick={onCancel}>취소</ActionButton>
           <ActionButton

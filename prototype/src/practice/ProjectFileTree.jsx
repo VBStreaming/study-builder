@@ -19,11 +19,6 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  describeJavaFile,
-  isJavaFilePath,
-  JAVA_TEMPLATE_OPTIONS,
-} from "./java-file-template.js";
-import {
   ancestorPaths,
   buildVisibleFileRows,
   inlineActionLocation,
@@ -57,7 +52,6 @@ function InlineTreeEditor({
 }) {
   const location = inlineActionLocation(action);
   const [value, setValue] = useState(location?.initialName ?? "");
-  const [template, setTemplate] = useState(action.template ?? "auto");
   const [message, setMessage] = useState("");
   const inputRef = useRef(null);
 
@@ -73,12 +67,6 @@ function InlineTreeEditor({
 
   if (!location) return null;
 
-  const candidatePath = joinRelativePath(location.parentPath, value.trim());
-  const javaFile = action.type === "create-file" && isJavaFilePath(candidatePath);
-  const javaDescription = javaFile
-    ? describeJavaFile(candidatePath, template)
-    : null;
-
   const submit = () => {
     const name = value.trim();
     if (!name) {
@@ -90,11 +78,7 @@ function InlineTreeEditor({
       return;
     }
     const relativePath = joinRelativePath(location.parentPath, name);
-    if (action.type === "create-file") {
-      void onConfirm({ relativePath, template });
-    } else {
-      void onConfirm(relativePath);
-    }
+    void onConfirm(relativePath);
   };
 
   const Icon = action.type === "create-directory" ? FolderPlus : FilePlus2;
@@ -133,27 +117,6 @@ function InlineTreeEditor({
             }
           }}
         />
-        {javaFile ? (
-          <>
-            <select
-              value={template}
-              disabled={pending}
-              aria-label="Java 파일 유형"
-              onChange={(event) => setTemplate(event.target.value)}
-            >
-              {JAVA_TEMPLATE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            {javaDescription ? (
-              <small className="vscode-java-template-preview">
-                {javaDescription.templateLabel} · {javaDescription.packageName ?? "기본 package"}
-              </small>
-            ) : null}
-          </>
-        ) : null}
         {message ? <small className="vscode-inline-error" role="alert">{message}</small> : null}
       </div>
       <button type="button" aria-label="취소" onClick={onCancel}>

@@ -1,8 +1,4 @@
 import { useState } from "react";
-import {
-  createJavaFileContent,
-  isJavaFilePath,
-} from "../practice/java-file-template.js";
 
 function javaSourceDirectory(entries) {
   const application = entries.find(
@@ -42,16 +38,12 @@ export function useWorkspaceActions(workspace) {
   const confirm = async (input) => {
     if (!action) return;
     const payload = typeof input === "string"
-      ? { relativePath: input, template: "auto" }
+      ? { relativePath: input }
       : input;
     const relativePath = payload.relativePath;
-    const content =
-      action.type === "create-file" && isJavaFilePath(relativePath)
-        ? createJavaFileContent(relativePath, payload.template)
-        : "";
     const succeeded =
       action.type === "create-file"
-        ? await workspace.create("file", relativePath, content)
+        ? await workspace.create("file", relativePath, "")
         : action.type === "create-directory"
           ? await workspace.create("directory", relativePath)
           : action.type === "rename"
@@ -70,7 +62,6 @@ export function useWorkspaceActions(workspace) {
         initialValue: entry
           ? pathIn(entry, javaContext ? "NewClass.java" : "new-file.txt")
           : `${javaSourceDirectory(workspace.entries)}/NewClass.java`,
-        template: "auto",
       });
     },
     createDirectory: (entry = selectedEntry) => setAction({

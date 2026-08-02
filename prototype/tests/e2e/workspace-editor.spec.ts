@@ -97,6 +97,7 @@ test("creates renames edits saves and moves entries to OS trash", async ({}, tes
     await page.getByLabel("항목 이름").fill("NewFile.ts")
     await page.getByLabel("항목 이름").press("Enter")
     await expect(tree.getByRole("button", { name: "NewFile.ts", exact: true })).toBeVisible()
+    await expect.poll(() => readFile(join(workspace, "src", "NewFile.ts"), "utf8")).toBe("")
     await replaceEditorText(page, "export const changed = true\n")
     await page.getByRole("button", { name: "저장", exact: true }).click()
     await expect(page.getByRole("status").filter({ hasText: "파일을 저장했습니다." })).toBeVisible()
