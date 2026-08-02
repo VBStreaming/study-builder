@@ -706,6 +706,31 @@ button:disabled {
   text-underline-offset: 3px;
 }
 
+.economics-page-outline {
+  padding: 0;
+}
+
+.economics-page-outline > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 0;
+  color: #4a534e;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 620;
+  list-style: none;
+}
+
+.economics-page-outline > summary::-webkit-details-marker {
+  display: none;
+}
+
+.economics-page-outline ol {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
 .learning-page h2[id] {
   scroll-margin-top: 28px;
 }

@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
 import { App as LegacyWiki } from "./App.jsx";
 import { HomeScreen } from "./home/HomeScreen.jsx";
 import { PracticeScreen } from "./practice/PracticeScreen.jsx";
 import { findPracticeStep } from "./practice/practiceData.js";
 import { SpringWikiScreen } from "./wiki/SpringWikiScreen.jsx";
 import { ComponentShowcase } from "./ui/ComponentShowcase.jsx";
-import { IconAction } from "./ui/UiPrimitives.jsx";
 import { ProviderSettingsDialog } from "./settings/ProviderSettingsDialog.jsx";
 import { WindowTitleBar } from "./window/WindowTitleBar.jsx";
 import {
@@ -459,14 +457,13 @@ export function StudyBuilderApp() {
         ) : null}
         {screen === "legacy" ? (
           <div className="legacy-stage">
-            <LegacyWiki />
-            <IconAction
-              className="legacy-home-overlay"
-              label="홈으로"
-              onClick={() => void open("home")}
-            >
-              <ArrowLeft size={18} />
-            </IconAction>
+            <LegacyWiki
+              document={builder.document}
+              documents={builder.documents}
+              bookTitle={activeBook?.title}
+              onSelectDocument={(documentId) => open("legacy", "economics", documentId)}
+              onHome={() => void open("home")}
+            />
           </div>
         ) : null}
         {springOpen ? (
@@ -478,10 +475,6 @@ export function StudyBuilderApp() {
                 bookTitle={activeBook?.title}
                 operation={builder.operation}
                 error={builder.error}
-                documentMode={learning.document}
-                onDocumentModeChange={(mode) =>
-                  send({ type: mode === "edit" ? "EDIT_DOCUMENT" : "READ_DOCUMENT" })
-                }
                 onDirtyChange={(dirty) =>
                   send({ type: dirty ? "EDIT_WIKI_BUFFER" : "SAVE_WIKI_DOCUMENT" })
                 }

@@ -156,23 +156,40 @@ export function ReadEditControl({ mode, onChange }) {
   );
 }
 
-function HeaderBookIdentity() {
+function HeaderBookIdentity({ onHome, bookTitle = "경제 뉴스를 읽기 위한 기초 경제학" }) {
   return (
     <div className="header-book">
-      <IconButton label="학습서 목록으로 돌아가기">
+      <IconButton label="홈으로" onClick={onHome}>
         <ArrowLeft size={18} />
       </IconButton>
       <BookOpen className="book-mark" size={20} aria-hidden="true" />
-      <span className="header-title">경제 뉴스를 읽기 위한 기초 경제학</span>
+      <span className="header-title">{bookTitle}</span>
     </div>
   );
 }
 
-function HeaderBookSearch() {
+function HeaderBookSearch({ value, onChange }) {
+  const inputRef = useRef(null);
+  useEffect(() => {
+    const focusSearch = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", focusSearch);
+    return () => window.removeEventListener("keydown", focusSearch);
+  }, []);
   return (
     <label className="book-search">
       <Search size={16} aria-hidden="true" />
-      <input placeholder="책에서 검색" aria-label="책에서 검색" />
+      <input
+        ref={inputRef}
+        value={value}
+        onChange={(event) => onChange?.(event.target.value)}
+        placeholder="책에서 검색"
+        aria-label="책에서 검색"
+      />
       <kbd>⌘ K</kbd>
     </label>
   );
@@ -188,13 +205,12 @@ function HeaderToolButton({ icon: Icon, children, onClick }) {
 }
 
 function HeaderToolNavigation({
-  mode,
-  onModeChange,
   onOpenQuestions,
   onOpenSources,
   onOpenHistory,
   showMore,
   setShowMore,
+  onMoreAction,
 }) {
   return (
     <nav className="header-actions" aria-label="학습서 도구">
@@ -210,7 +226,6 @@ function HeaderToolNavigation({
       <HeaderToolButton icon={History} onClick={onOpenHistory}>
         수정 기록
       </HeaderToolButton>
-      <ReadEditControl mode={mode} onChange={onModeChange} />
       <div className="relative">
         <IconButton
           label="더보기"
@@ -221,13 +236,13 @@ function HeaderToolNavigation({
         </IconButton>
         {showMore && (
           <div className="header-popover" role="menu">
-            <button type="button" role="menuitem">
+            <button type="button" role="menuitem" onClick={() => onMoreAction("info")}>
               학습서 정보
             </button>
-            <button type="button" role="menuitem">
-              인쇄 설정
+            <button type="button" role="menuitem" onClick={() => onMoreAction("print")}>
+              인쇄
             </button>
-            <button type="button" role="menuitem">
+            <button type="button" role="menuitem" onClick={() => onMoreAction("export")}>
               내보내기
             </button>
           </div>
@@ -238,26 +253,28 @@ function HeaderToolNavigation({
 }
 
 export function AppHeader({
-  mode,
-  onModeChange,
+  onHome,
+  bookTitle,
+  query,
+  onQueryChange,
   onOpenQuestions,
   onOpenSources,
   onOpenHistory,
   showMore,
   setShowMore,
+  onMoreAction,
 }) {
   return (
     <header className="app-header">
-      <HeaderBookIdentity />
-      <HeaderBookSearch />
+      <HeaderBookIdentity onHome={onHome} bookTitle={bookTitle} />
+      <HeaderBookSearch value={query} onChange={onQueryChange} />
       <HeaderToolNavigation
-        mode={mode}
-        onModeChange={onModeChange}
         onOpenQuestions={onOpenQuestions}
         onOpenSources={onOpenSources}
         onOpenHistory={onOpenHistory}
         showMore={showMore}
         setShowMore={setShowMore}
+        onMoreAction={onMoreAction}
       />
     </header>
   );
@@ -276,9 +293,6 @@ export function PageTreeItem({ page, currentPageId, onNavigate }) {
         <span>{page[0]}.</span>
         <span>{page[1]}</span>
       </button>
-      <IconButton label={`${page[1]} 페이지 메뉴`} className="tree-menu">
-        <MoreHorizontal size={15} />
-      </IconButton>
     </div>
   );
 }
@@ -302,9 +316,6 @@ export function ChapterTreeItem({
           {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           <span>{chapter.id}. {chapter.title}</span>
         </button>
-        <IconButton label={`${chapter.title} 장 메뉴`} className="tree-menu">
-          <MoreHorizontal size={15} />
-        </IconButton>
       </div>
       {expanded && (
         <div className="page-tree">
@@ -329,6 +340,8 @@ export function BookTableOfContents({
   onNavigate,
   collapsed,
   onToggleCollapsed,
+  chaptersData = chapters,
+  bookTitle = "경제 뉴스를 읽기 위한 기초 경제학",
 }) {
   const [query, setQuery] = useState("");
 
@@ -348,7 +361,7 @@ export function BookTableOfContents({
         </IconButton>
         <BookOpen className="toc-collapsed-book" size={19} aria-hidden="true" />
         <nav className="toc-collapsed-chapters" aria-label="접힌 책의 장">
-          {chapters.map((chapter) => {
+          {chaptersData.map((chapter) => {
             const current = currentPageId.startsWith(chapter.id);
             return (
               <button
@@ -373,7 +386,7 @@ export function BookTableOfContents({
       <div className="toc-heading">
         <div>
           <span className="eyebrow">나의 학습서</span>
-          <h2>경제 뉴스를 읽기 위한 기초 경제학</h2>
+          <h2>{bookTitle}</h2>
         </div>
         <IconButton
           label="목차 접기"
@@ -394,7 +407,7 @@ export function BookTableOfContents({
       </label>
       <div className="toc-label">목차</div>
       <nav className="chapter-tree" aria-label="책의 장과 페이지">
-        {chapters.map((chapter) => {
+        {chaptersData.map((chapter) => {
           const matches =
             !query ||
             `${chapter.id} ${chapter.title} ${chapter.pages.flat().join(" ")}`
@@ -418,10 +431,6 @@ export function BookTableOfContents({
           );
         })}
       </nav>
-      <button className="add-page" type="button">
-        <FilePlus2 size={16} />
-        페이지 추가
-      </button>
       <div className="toc-footer">
         <div>
           <span>대상 학습자</span>
@@ -1256,7 +1265,156 @@ export function LearningPage({
   );
 }
 
-export function App() {
+function economicsToc(documents, query = "") {
+  const normalized = query.trim().toLowerCase();
+  const entries = documents
+    .map((document) => {
+      const match = /^(\d{2})(?:-(\d+))?\.\s*(.+)$/u.exec(document.title);
+      return match
+        ? { document, chapterId: match[1], pageId: match[2], label: match[3] }
+        : null;
+    })
+    .filter(Boolean)
+    .filter((entry) =>
+      !normalized || `${entry.document.title} ${entry.document.searchText ?? ""}`
+        .toLowerCase()
+        .includes(normalized),
+    );
+  return entries
+    .filter((entry) => !entry.pageId)
+    .map((entry) => ({
+      id: entry.chapterId,
+      title: entry.label,
+      pages: entries
+        .filter((page) => page.chapterId === entry.chapterId && page.pageId)
+        .map((page) => [`${page.chapterId}-${page.pageId}`, page.label]),
+    }));
+}
+
+function PersistedEconomicsPage({ document, documents, onNavigate }) {
+  const ordered = documents
+    .filter((candidate) => /^\d{2}(?:-\d+)?\./u.test(candidate.title))
+    .sort((left, right) => left.title.localeCompare(right.title, "ko", { numeric: true }));
+  const index = ordered.findIndex((candidate) => candidate.id === document.id);
+  const outline = document.blocks
+    .filter((block) => block.type === "heading")
+    .map((block) => ({ id: block.id, label: block.content.replace(/^#+\s*/u, "") }));
+
+  return (
+    <article className="learning-page economics-learning-page">
+      <header className="page-header">
+        <div className="chapter-label">읽기 전용 위키형 학습서</div>
+        <div className="title-row"><h1>{document.title}</h1></div>
+        {outline.length ? (
+          <details className="page-outline economics-page-outline" open>
+            <summary><List size={16} /> 이 페이지의 목차</summary>
+            <ol>{outline.map((item) => <li key={item.id}><a href={`#${item.id}`}>{item.label}</a></li>)}</ol>
+          </details>
+        ) : null}
+      </header>
+      {document.blocks.map((block) => {
+        if (block.type === "heading") {
+          return <section className="book-section" key={block.id}><h2 id={block.id}>{block.content.replace(/^#+\s*/u, "")}</h2></section>;
+        }
+        if (block.type === "code") return <pre key={block.id}><code>{block.content}</code></pre>;
+        if (block.type === "table") {
+          const rows = block.content.split("\n").filter(Boolean).map((row) => row.split("\t"));
+          return (
+            <div className="comparison-table-wrap" key={block.id}>
+              <table className="comparison-table"><tbody>{rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, cellIndex) => rowIndex === 0 ? <th key={cellIndex}>{cell}</th> : <td key={cellIndex}>{cell}</td>)}</tr>)}</tbody></table>
+            </div>
+          );
+        }
+        if (block.type === "source") return <p className="source-reference" key={block.id}>{block.content}</p>;
+        return <p className="content-block reading-block" key={block.id}>{block.content}</p>;
+      })}
+      <PageNavigation
+        previous={ordered[index - 1] ? { id: ordered[index - 1].id, title: ordered[index - 1].title } : null}
+        next={ordered[index + 1] ? { id: ordered[index + 1].id, title: ordered[index + 1].title } : null}
+        onNavigate={onNavigate}
+      />
+    </article>
+  );
+}
+
+function PersistedEconomicsWiki({
+  document,
+  documents,
+  bookTitle,
+  onSelectDocument,
+  onHome,
+}) {
+  const [query, setQuery] = useState("");
+  const [tocCollapsed, setTocCollapsed] = useState(false);
+  const [expandedChapters, setExpandedChapters] = useState({});
+  const [showMore, setShowMore] = useState(false);
+  const toc = economicsToc(documents, query);
+  const displayId = /^(\d{2}(?:-\d+)?)\./u.exec(document?.title ?? "")?.[1] ?? "";
+  useEffect(() => {
+    setExpandedChapters((current) => ({
+      ...Object.fromEntries(toc.map((chapter) => [chapter.id, true])),
+      ...current,
+    }));
+  }, [documents.length]);
+
+  const navigate = (targetId) => {
+    const target = documents.find((candidate) =>
+      candidate.id === targetId || candidate.title.startsWith(`${targetId}.`),
+    );
+    if (target) void onSelectDocument(target.id);
+  };
+
+  const more = (action) => {
+    if (action === "print") return window.print();
+    if (action === "export") {
+      const text = `${document.title}\n\n${document.blocks.map((block) => block.content).join("\n\n")}`;
+      const link = globalThis.document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      link.download = `${document.title.replaceAll(/[\\/:*?"<>|]/gu, "-")}.txt`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+      return undefined;
+    }
+    window.alert(`${bookTitle} · 읽기 전용 · ${documents.length}개 문서`);
+    return undefined;
+  };
+
+  return (
+    <div className={`app-shell ${tocCollapsed ? "toc-collapsed" : ""}`}>
+      <AppHeader
+        onHome={onHome}
+        bookTitle={bookTitle}
+        query={query}
+        onQueryChange={setQuery}
+        onOpenQuestions={() => {}}
+        onOpenSources={() => globalThis.document.querySelector(".source-reference")?.scrollIntoView({ behavior: "smooth" })}
+        onOpenHistory={() => window.alert("읽기 전용 학습서는 수정 기록이 없습니다.")}
+        showMore={showMore}
+        setShowMore={setShowMore}
+        onMoreAction={more}
+      />
+      <div className="workspace">
+        <BookTableOfContents
+          expandedChapters={expandedChapters}
+          setExpandedChapters={setExpandedChapters}
+          currentPageId={displayId}
+          onNavigate={navigate}
+          collapsed={tocCollapsed}
+          onToggleCollapsed={() => setTocCollapsed((value) => !value)}
+          chaptersData={toc}
+          bookTitle={bookTitle}
+        />
+        <main className="reading-canvas">
+          {document ? (
+            <PersistedEconomicsPage document={document} documents={documents} onNavigate={navigate} />
+          ) : <p>표시할 학습 문서가 없습니다.</p>}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function LegacyPrototypeApp({ onHome = () => {} }) {
   const initialState = useMemo(
     () => new URLSearchParams(window.location.search).get("state") || "default",
     [],
@@ -1264,7 +1422,6 @@ export function App() {
   const initialThreadState = ["answer", "proposal", "approved"].includes(
     initialState,
   );
-  const [mode, setMode] = useState(initialState === "edit" ? "edit" : "read");
   const [currentPageId, setCurrentPageId] = useState("03-2");
   const [tocCollapsed, setTocCollapsed] = useState(
     () => new URLSearchParams(window.location.search).get("toc") === "collapsed",
@@ -1426,17 +1583,31 @@ export function App() {
       className={`app-shell ${panelOpen ? "panel-open" : ""} ${tocCollapsed ? "toc-collapsed" : ""}`}
     >
       <AppHeader
-        mode={mode}
-        onModeChange={(nextMode) => {
-          setMode(nextMode);
-          setSelected(false);
-          setPanelOpen(false);
-        }}
+        onHome={onHome}
         onOpenQuestions={() => openPanelAction("question")}
         onOpenSources={() => openPanelAction("source")}
         onOpenHistory={() => openPanelAction("history")}
         showMore={showMore}
         setShowMore={setShowMore}
+        onMoreAction={(action) => {
+          setShowMore(false);
+          if (action === "print") {
+            window.print();
+            return;
+          }
+          if (action === "export") {
+            const blob = new Blob([document.querySelector(".learning-page")?.innerText ?? ""], {
+              type: "text/plain;charset=utf-8",
+            });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "03-2-기준금리.txt";
+            link.click();
+            URL.revokeObjectURL(link.href);
+            return;
+          }
+          window.alert("위키형 학습서 · 읽기 전용 · 로컬 저장 콘텐츠");
+        }}
       />
       <div className="workspace">
         <BookTableOfContents
@@ -1450,7 +1621,7 @@ export function App() {
         <main className="reading-canvas">
           <LearningPage
             page={page}
-            mode={mode}
+            mode="read"
             selected={selected}
             toolbarVisible={selected && phase === "compose"}
             onSelectSource={selectSource}
@@ -1512,4 +1683,10 @@ export function App() {
       <RevisionIndicator notice={revisionNotice} />
     </div>
   );
+}
+
+export function App(props) {
+  return props.document
+    ? <PersistedEconomicsWiki {...props} />
+    : <LegacyPrototypeApp {...props} />;
 }

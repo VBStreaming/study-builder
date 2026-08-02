@@ -37,11 +37,9 @@ test("reuses the wiki-only view and the same course header in wiki and practice"
       firstCodeBlock.getByRole("button", { name: /코드 복사/u }),
     ).toBeVisible();
 
-    await fixture.page
-      .getByLabel("읽기 또는 편집 모드")
-      .getByRole("button", { name: "편집" })
-      .click();
-    await expect(fixture.page.getByLabel("문서 제목")).toBeVisible();
+    await expect(fixture.page.getByLabel("읽기 또는 편집 모드")).toHaveCount(0);
+    await expect(fixture.page.getByLabel("Markdown 가져오기")).toHaveCount(0);
+    await expect(fixture.page.getByText(/^P\d+$/u)).toHaveCount(0);
     await expect(fixture.page.getByLabel("문서 삭제")).toHaveCount(0);
 
     await fixture.page
@@ -57,59 +55,20 @@ test("reuses the wiki-only view and the same course header in wiki and practice"
   }
 });
 
-test("renders Markdown inside tables, lists, inline code, highlighted code, and copy controls", async ({}, testInfo) => {
+test("renders repository course content without authoring controls", async ({}, testInfo) => {
   const fixture = await launchElectron(testInfo);
 
   try {
     await fixture.page.getByRole("button", { name: "위키로 이어보기" }).click();
-    await fixture.page
-      .locator('.spring-wiki-toc input[type="file"]')
-      .setInputFiles({
-        name: "markdown-rendering.md",
-        mimeType: "text/markdown",
-        buffer: Buffer.from([
-          "# Markdown 렌더링",
-          "`StudyEntity`를 작성합니다.",
-          "- Entity 생성",
-          "- Repository 생성",
-          "1. Controller 작성",
-          "2. Service 작성",
-          "",
-          "| 패키지 | 담당하는 책임 |",
-          "| --- | --- |",
-          "| `controller` | HTTP 요청을 받고 응답을 반환합니다. |",
-          "| **service** | 기능을 처리하는 순서와 규칙을 담당합니다. |",
-          "",
-          "```java",
-          "@Entity",
-          "public class StudyEntity {",
-          '    private String title = "Spring";',
-          "}",
-          "```",
-        ].join("\n")),
-      });
-
     await expect(
-      fixture.page.getByRole("heading", { name: "Markdown 렌더링" }),
+      fixture.page.getByRole("heading", { name: "Chapter 00. Spring Boot 프로젝트 생성" }),
     ).toBeVisible();
-    await expect(fixture.page.locator(".course-inline-code").first()).toHaveText("StudyEntity");
-    await expect(fixture.page.locator(".course-list.unordered > li")).toHaveCount(2);
-    await expect(fixture.page.locator(".course-list.ordered > li")).toHaveCount(2);
-
-    const table = fixture.page.locator(".wiki-table-block table");
-    await expect(table.locator("tbody tr").first().locator(".course-inline-code"))
-      .toHaveText("controller");
-    await expect(table.locator("tbody tr").nth(1).locator("strong"))
-      .toHaveText("service");
-    await expect(table).not.toContainText("`controller`");
-
-    const codeBlock = fixture.page.locator(".course-code-block.language-java");
+    const codeBlock = fixture.page.locator(".course-code-block").first();
     await expect(codeBlock).toBeVisible();
-    await expect(codeBlock.locator(".course-code-language")).toHaveText("JAVA");
-    await expect(codeBlock.locator(".syntax-token.keyword").first()).toContainText("public");
     await expect(
-      codeBlock.getByRole("button", { name: "JAVA 코드 복사" }),
+      codeBlock.getByRole("button", { name: /코드 복사/u }),
     ).toBeVisible();
+    await expect(fixture.page.getByRole("button", { name: "페이지 추가" })).toHaveCount(0);
   } finally {
     await fixture.close();
   }

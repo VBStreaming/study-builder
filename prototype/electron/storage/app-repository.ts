@@ -288,16 +288,13 @@ function normalizeSpringCourse(data: AppData): AppData {
   };
   const seed = createSeedData();
   const economicsBook = seed.books.find((book) => book.id === "economics");
-  const economicsDocument = seed.wikiDocuments.find(
-    (document) => document.id === "economics-inflation",
+  const economicsDocuments = seed.wikiDocuments.filter(
+    (document) => document.bookId === "economics",
   );
-  if (economicsBook === undefined || economicsDocument === undefined) {
+  if (economicsBook === undefined || economicsDocuments.length === 0) {
     return withSeededSpring;
   }
   const hasEconomics = withSeededSpring.books.some((book) => book.id === "economics");
-  const hasEconomicsDocument = withSeededSpring.wikiDocuments.some(
-    (document) => document.id === "economics-inflation",
-  );
   const withEconomics = hasEconomics
     ? {
         ...withSeededSpring,
@@ -310,12 +307,18 @@ function normalizeSpringCourse(data: AppData): AppData {
         ...withSeededSpring,
         books: [...withSeededSpring.books, economicsBook],
       };
-  const withEconomicsDocument = hasEconomicsDocument
-    ? withEconomics
-    : {
-        ...withEconomics,
-        wikiDocuments: [...withEconomics.wikiDocuments, economicsDocument],
-      };
+  const existingIds = new Set(withEconomics.wikiDocuments.map((document) => document.id));
+  const withEconomicsDocument = {
+    ...withEconomics,
+    wikiDocuments: [
+      ...withEconomics.wikiDocuments.map((document) =>
+        document.id === "economics-inflation" && document.blocks.length === 0
+          ? economicsDocuments.find((seeded) => seeded.id === document.id) ?? document
+          : document,
+      ),
+      ...economicsDocuments.filter((document) => !existingIds.has(document.id)),
+    ],
+  };
 
   return JSON.stringify(withEconomicsDocument) === JSON.stringify(data)
     ? data
@@ -350,7 +353,7 @@ function externalDocument(
       ...noteBlocks,
     ],
     kind: metadata === undefined ? "user" : "course",
-    readOnly: false,
+    readOnly: true,
     parentId: metadata?.parentId ?? null,
     order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
     chapterLabel: metadata?.chapterLabel ?? null,
@@ -494,7 +497,7 @@ export class AppRepository {
             bookId,
             title,
             kind: metadata === undefined ? "user" as const : "course" as const,
-            readOnly: false,
+            readOnly: true,
             parentId: metadata?.parentId ?? null,
             order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
             chapterLabel: metadata?.chapterLabel ?? null,

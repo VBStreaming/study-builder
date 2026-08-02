@@ -174,7 +174,7 @@ describe("AppRepository", () => {
       id: course.document.id,
       title: "Chapter 01. 직접 편집한 조회 API",
       kind: "course",
-      readOnly: false,
+      readOnly: true,
     });
     await expect(subject.removeWikiDocument({
       documentId: course.document.id,
@@ -188,7 +188,7 @@ describe("AppRepository", () => {
     expect((await restored.getWikiDocument(course.document.id)).document)
       .toMatchObject({
         title: "Chapter 01. 직접 편집한 조회 API",
-        readOnly: false,
+        readOnly: true,
       });
   });
 
@@ -223,7 +223,7 @@ describe("AppRepository", () => {
       bookId: "spring",
       title: "수정한 문서",
       kind: "user",
-      readOnly: false,
+      readOnly: true,
     }));
     await expect(subject.getWikiDocument(created.document.id)).rejects.toMatchObject({
       code: "NOT_FOUND",

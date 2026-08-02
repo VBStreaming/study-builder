@@ -165,15 +165,11 @@ function WikiToc({
   bookTitle,
   documentId,
   onSelect,
-  onCreate,
-  onImport,
-  importMessage,
   query,
   collapsed,
   onToggleCollapsed,
   hasPractice,
 }) {
-  const importInput = useRef(null);
   const [tocQuery, setTocQuery] = useState("");
   const model = useMemo(() => courseTocModel(documents), [documents]);
   const [expandedChapters, setExpandedChapters] = useState(() =>
@@ -186,9 +182,6 @@ function WikiToc({
     .toLowerCase();
   const filtered = documents
     .filter((document) => documentMatchesQuery(document, normalizedQuery))
-    .sort(compareDocumentOrder);
-  const userDocuments = documents
-    .filter((document) => document.kind !== "course")
     .sort(compareDocumentOrder);
   const currentDisplayId = model.displayIdByDocumentId.get(documentId) ?? "";
 
@@ -276,27 +269,7 @@ function WikiToc({
       </label>
       <div className="toc-label spring-toc-label">
         <span>목차</span>
-        <IconAction
-          label="Markdown 가져오기"
-          onClick={() => importInput.current?.click()}
-        >
-          <FileUp size={15} />
-        </IconAction>
-        <input
-          ref={importInput}
-          hidden
-          type="file"
-          accept=".md,text/markdown"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file) void onImport(file);
-          }}
-        />
       </div>
-      {importMessage ? (
-        <p className="spring-toc-status" role="status">{importMessage}</p>
-      ) : null}
       <nav className="chapter-tree spring-document-list" aria-label="책의 장과 페이지">
         {normalizedQuery ? (
           filtered.map((document) => (
@@ -342,31 +315,12 @@ function WikiToc({
                 onNavigate={navigateDisplayPage}
               />
             ))}
-            {userDocuments.length > 0 ? (
-              <div className="spring-root-pages">
-                {userDocuments.map((document, index) => {
-                  const displayId = `P${index + 1}`;
-                  return (
-                    <PageTreeItem
-                      key={document.id}
-                      page={[displayId, document.title]}
-                      currentPageId={document.id === documentId ? displayId : ""}
-                      onNavigate={(_displayId, event) => onSelect(document.id, event)}
-                    />
-                  );
-                })}
-              </div>
-            ) : null}
           </>
         )}
         {normalizedQuery && filtered.length === 0 ? (
           <p>제목과 본문에서 일치하는 내용이 없습니다.</p>
         ) : null}
       </nav>
-      <button className="add-page spring-add-page" type="button" onClick={onCreate}>
-        <FilePlus2 size={16} aria-hidden="true" />
-        페이지 추가
-      </button>
       <div className="toc-footer spring-toc-footer">
         <div>
           <span>학습 구성</span>
@@ -1135,8 +1089,6 @@ export function SpringWikiScreen({
         }
         query={query}
         onQueryChange={setQuery}
-        documentMode={editMode ? "edit" : "read"}
-        onDocumentModeChange={(mode) => changeEditMode(mode === "edit")}
         sourceCount={sourceCount}
         onOpenSources={openSources}
         onHome={onHome}
@@ -1147,9 +1099,6 @@ export function SpringWikiScreen({
           bookTitle={bookTitle}
           documentId={document?.id}
           onSelect={select}
-          onCreate={create}
-          onImport={importMarkdown}
-          importMessage={importMessage}
           query={query}
           collapsed={tocCollapsed}
           onToggleCollapsed={() => setTocCollapsed((value) => !value)}
@@ -1158,25 +1107,9 @@ export function SpringWikiScreen({
         <main className="reading-canvas spring-wiki-canvas">
           {!document ? (
             <div className="wiki-empty-state">
-              <h1>아직 문서가 없습니다.</h1>
-              <p>첫 위키 문서를 만들어 학습 내용을 기록해 보세요.</p>
-              <ActionButton tone="primary" icon={Plus} onClick={create}>
-                문서 만들기
-              </ActionButton>
+              <h1>표시할 학습 문서가 없습니다.</h1>
+              <p>학습서 콘텐츠가 설치되어 있는지 확인해 주세요.</p>
             </div>
-          ) : editMode ? (
-            <EditableDocument
-              title={title}
-              blocks={blocks}
-              chapterLabel={document.chapterLabel}
-              readingMinutes={document.readingMinutes}
-              saveState={saveState}
-              deletable={document.kind !== "course"}
-              onTitleChange={changeTitle}
-              onBlocksChange={changeBlocks}
-              onSave={save}
-              onDelete={remove}
-            />
           ) : (
             <ReadDocument
               document={document}
