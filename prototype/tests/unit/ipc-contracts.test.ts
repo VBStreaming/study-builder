@@ -9,6 +9,7 @@ import {
 import {
   INPUT_VALIDATORS,
   validateAssistantPreview,
+  validateAssistantWikiPreview,
   validateProviderSave,
   validateTerminalResize,
 } from "../../electron/ipc/validate.js"
@@ -86,6 +87,7 @@ const EXPECTED_ROWS = [
   ["provider.authStatus", "sb:provider:auth-status", ["providerId"], ["installed", "loggedIn", "executablePath", "version", "detail"]],
   ["provider.login", "sb:provider:login", ["providerId", "confirmed"], ["started"]],
   ["assistant.preview", "sb:assistant:preview", ["relativePath", "prompt"], ["previewToken", "expiresAt", "manifest", "byteCount"]],
+  ["assistant.previewWiki", "sb:assistant:preview-wiki", ["documentId", "blockId", "selectedText", "question"], ["previewToken", "expiresAt", "manifest", "byteCount"]],
   ["assistant.start", "sb:assistant:start", ["previewToken", "requestId"], ["requestId"]],
   ["assistant.cancel", "sb:assistant:cancel", ["requestId"], ["requestId", "cancelled"]],
   ["assistant.onChunk", "sb:assistant:chunk", ["requestId", "sequence", "text"], ["unsubscribe"]],
@@ -134,6 +136,7 @@ const EXPECTED_POLICIES = [
   ["provider.authStatus", "saved Codex provider", ["INVALID_INPUT", "NOT_FOUND", "UNAVAILABLE"], "10 second timeout"],
   ["provider.login", "saved Codex provider and explicit confirmation", ["INVALID_INPUT", "NOT_FOUND", "CONFLICT", "UNAVAILABLE"], "app shutdown terminates the owned login process"],
   ["assistant.preview", "supported text file and latest bounded run state", ["INVALID_INPUT", "PERMISSION_DENIED", "NOT_FOUND", "UNAVAILABLE"], "none"],
+  ["assistant.previewWiki", "selected text still exists in the stored wiki block", ["INVALID_INPUT", "CONFLICT", "NOT_FOUND", "UNAVAILABLE"], "none"],
   ["assistant.start", "unchanged context, provider/key, context confirmation", ["INVALID_INPUT", "PERMISSION_DENIED", "CONFLICT", "PROVIDER_ERROR", "UNAVAILABLE"], "none"],
   ["assistant.cancel", "owned request or already ended", ["INVALID_INPUT"], "idempotent"],
   ["assistant.onChunk", "owned request and monotonic sequence", [], "synchronous idempotent unsubscribe; late and duplicate ignored"],
@@ -170,8 +173,8 @@ describe("IPC contracts", () => {
 
     // Then: every row and fixed channel is exact and unique.
     expect(publicRows).toEqual(EXPECTED_ROWS)
-    expect(new Set(channels).size).toBe(45)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(40)
+    expect(new Set(channels).size).toBe(46)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(41)
     expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(5)
   })
 
@@ -190,7 +193,7 @@ describe("IPC contracts", () => {
     const policyCount = policies.length
 
     // Then: every policy and shared bound is pinned exactly.
-    expect(policyCount).toBe(45)
+    expect(policyCount).toBe(46)
     expect(policies).toEqual(EXPECTED_POLICIES)
     expect(Contracts.ERROR_CODES).toEqual([
       "INVALID_INPUT",
@@ -270,7 +273,7 @@ describe("IPC contracts", () => {
     })
 
     // Then: every mutation is an observable contract failure.
-    expect(mutations).toHaveLength(45 * 4)
+    expect(mutations).toHaveLength(46 * 4)
     expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 
@@ -309,6 +312,7 @@ describe("IPC contracts", () => {
       [INPUT_VALIDATORS["provider.authStatus"], { providerId: "provider_1" }],
       [INPUT_VALIDATORS["provider.login"], { providerId: "provider_1", confirmed: true }],
       [INPUT_VALIDATORS["assistant.preview"], { relativePath: "src/main.ts", prompt: "수정해줘" }],
+      [INPUT_VALIDATORS["assistant.previewWiki"], { documentId: "doc_1", blockId: "block_1", selectedText: "기준금리", question: "왜?" }],
       [INPUT_VALIDATORS["assistant.start"], { previewToken: "preview_1", requestId: "request_1" }],
       [INPUT_VALIDATORS["assistant.cancel"], { requestId: "request_1" }],
     ] as const
@@ -350,6 +354,7 @@ describe("IPC contracts", () => {
       INPUT_VALIDATORS["file.read"]({ relativePath: hostPath }),
       INPUT_VALIDATORS["file.read"]({ relativePath: "bad\0path" }),
       validateAssistantPreview({ relativePath: "a", prompt: "x".repeat(16_001) }),
+      validateAssistantWikiPreview({ documentId: "economics", blockId: "block", selectedText: "", question: "왜?" }),
     ]
 
     // When: failures and an unknown host error are serialized.

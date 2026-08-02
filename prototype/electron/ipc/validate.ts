@@ -802,6 +802,31 @@ export function validateAssistantPreview(
   return success({ relativePath: path.value, prompt: prompt.value })
 }
 
+export function validateAssistantWikiPreview(
+  value: unknown,
+): Result<{
+  readonly documentId: string
+  readonly blockId: string
+  readonly selectedText: string
+  readonly question: string
+}> {
+  const record = exactRecord(value, ["documentId", "blockId", "selectedText", "question"])
+  if (!record.ok) return record
+  const documentId = identifier(record.value["documentId"])
+  const blockId = identifier(record.value["blockId"])
+  const selectedText = boundedString(record.value["selectedText"], 1, 8_192)
+  const question = boundedString(record.value["question"], 1, 8_192)
+  if (!documentId.ok || !blockId.ok || !selectedText.ok || !question.ok) {
+    return failure("INVALID_INPUT")
+  }
+  return success({
+    documentId: documentId.value,
+    blockId: blockId.value,
+    selectedText: selectedText.value,
+    question: question.value,
+  })
+}
+
 export function validateAssistantStart(
   value: unknown,
 ): Result<{ readonly previewToken: string; readonly requestId: string }> {
@@ -853,6 +878,7 @@ export const INPUT_VALIDATORS = {
   "provider.authStatus": validateProviderAuthStatus,
   "provider.login": validateProviderLogin,
   "assistant.preview": validateAssistantPreview,
+  "assistant.previewWiki": validateAssistantWikiPreview,
   "assistant.start": validateAssistantStart,
   "assistant.cancel": validateAssistantCancel,
 } as const

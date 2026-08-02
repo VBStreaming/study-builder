@@ -3,11 +3,13 @@ import type { ServiceHandler } from "./register-handlers.js"
 import {
   validateAssistantCancel,
   validateAssistantPreview,
+  validateAssistantWikiPreview,
   validateAssistantStart,
 } from "./validate.js"
 
 type AssistantMember =
   | "assistant.preview"
+  | "assistant.previewWiki"
   | "assistant.start"
   | "assistant.cancel"
 
@@ -20,6 +22,10 @@ export function createAssistantHandlers(
     "assistant.preview": async (input, ownerId) => {
       const parsed = validateAssistantPreview(input)
       return parsed.ok ? service.preview(ownerId, parsed.value) : parsed
+    },
+    "assistant.previewWiki": async (input, ownerId) => {
+      const parsed = validateAssistantWikiPreview(input)
+      return parsed.ok ? service.previewWiki(ownerId, parsed.value) : parsed
     },
     "assistant.start": async (input, ownerId) => {
       const parsed = validateAssistantStart(input)

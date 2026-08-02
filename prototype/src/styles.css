@@ -731,6 +731,48 @@ button:disabled {
   gap: 8px;
 }
 
+.persisted-reading-block {
+  position: relative;
+}
+
+.persisted-reading-block.selected > .reading-block {
+  background: linear-gradient(transparent 55%, var(--accent-soft) 55%);
+}
+
+.wiki-context-preview {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--soft);
+  font-size: 12px;
+}
+
+.wiki-context-preview summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.wiki-context-preview dl,
+.wiki-context-preview div {
+  display: grid;
+  gap: 5px;
+}
+
+.wiki-context-preview div {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+
+.wiki-context-preview dt {
+  color: var(--muted);
+}
+
+.wiki-context-preview dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .learning-page h2[id] {
   scroll-margin-top: 28px;
 }

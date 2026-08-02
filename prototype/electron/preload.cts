@@ -312,6 +312,7 @@ const studyBuilder = {
   },
   assistant: {
     preview: (input: unknown) => ipcRenderer.invoke("sb:assistant:preview", input),
+    previewWiki: (input: unknown) => ipcRenderer.invoke("sb:assistant:preview-wiki", input),
     start: (input: unknown) => ipcRenderer.invoke("sb:assistant:start", input),
     cancel: (input: unknown) => ipcRenderer.invoke("sb:assistant:cancel", input),
     onChunk: <T,>(listener: Listener<T>) =>

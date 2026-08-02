@@ -64,6 +64,7 @@ export const assistantService = {
       history: compactHistory(context.history),
     }),
   })),
+  previewWiki: async (context) => unwrap(await api().previewWiki(context)),
   start: async (previewToken, requestId = crypto.randomUUID()) =>
     unwrap(await api().start({ previewToken, requestId })),
   cancel: async (requestId) =>

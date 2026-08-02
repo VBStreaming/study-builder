@@ -45,6 +45,7 @@ export const INVOKE_CHANNELS = {
   "provider.authStatus": "sb:provider:auth-status",
   "provider.login": "sb:provider:login",
   "assistant.preview": "sb:assistant:preview",
+  "assistant.previewWiki": "sb:assistant:preview-wiki",
   "assistant.start": "sb:assistant:start",
   "assistant.cancel": "sb:assistant:cancel",
 } as const
@@ -89,6 +90,7 @@ const INVOKE_MEMBERS = [
   "provider.authStatus",
   "provider.login",
   "assistant.preview",
+  "assistant.previewWiki",
   "assistant.start",
   "assistant.cancel",
 ] as const satisfies readonly InvokeMember[]
@@ -145,6 +147,7 @@ const VALIDATORS: Readonly<Record<InvokeMember, InputValidator | null>> = {
   "provider.authStatus": INPUT_VALIDATORS["provider.authStatus"],
   "provider.login": INPUT_VALIDATORS["provider.login"],
   "assistant.preview": INPUT_VALIDATORS["assistant.preview"],
+  "assistant.previewWiki": INPUT_VALIDATORS["assistant.previewWiki"],
   "assistant.start": INPUT_VALIDATORS["assistant.start"],
   "assistant.cancel": INPUT_VALIDATORS["assistant.cancel"],
 }

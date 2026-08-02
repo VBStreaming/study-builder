@@ -141,6 +141,7 @@ function createMainWindow(): BrowserWindow {
   const assistantService = new AssistantService({
     codex: codexService,
     readFile: (input) => workspaceService.readFile(input),
+    readWikiDocument: (documentId) => repository.getWikiDocument(documentId),
     terminalSummary: (ownerId) => terminalService.contextSummary(ownerId),
     provider: async () => {
       const selected = await providerStore.getDefault()

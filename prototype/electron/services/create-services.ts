@@ -70,6 +70,7 @@ export function createServices(
       "provider.authStatus": providerHandlers?.["provider.authStatus"] ?? handler,
       "provider.login": providerHandlers?.["provider.login"] ?? handler,
       "assistant.preview": assistantHandlers?.["assistant.preview"] ?? handler,
+      "assistant.previewWiki": assistantHandlers?.["assistant.previewWiki"] ?? handler,
       "assistant.start": assistantHandlers?.["assistant.start"] ?? handler,
       "assistant.cancel": assistantHandlers?.["assistant.cancel"] ?? handler,
     },

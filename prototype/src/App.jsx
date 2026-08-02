@@ -22,6 +22,7 @@ import {
   Lightbulb,
   Link2,
   List,
+  LoaderCircle,
   MessageCircleQuestion,
   MoreHorizontal,
   NotebookPen,
@@ -33,6 +34,7 @@ import {
   Redo2,
   RotateCcw,
   Search,
+  Send,
   Sparkles,
   Table2,
   Text,
@@ -40,6 +42,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { assistantService } from "./services/assistant-service.js";
+import { assistantMarkdownBlocks } from "./practice/assistant-markdown.js";
 
 const selectedSource =
   "기준금리는 중앙은행이 다른 금융기관과 거래할 때 기준이 되는 금리다.";
@@ -445,7 +449,7 @@ export function BookTableOfContents({
   );
 }
 
-export function InlineSelectionToolbar({ onAsk, onAction }) {
+export function InlineSelectionToolbar({ onAsk, onAction, readOnly = false }) {
   const actions = [
     [MessageCircleQuestion, "질문하기", "ask"],
     [Lightbulb, "쉽게 설명", "easy"],
@@ -453,7 +457,7 @@ export function InlineSelectionToolbar({ onAsk, onAction }) {
     [PenLine, "수정 요청", "revise"],
     [Link2, "출처 확인", "source"],
     [NotebookPen, "메모", "memo"],
-  ];
+  ].slice(0, readOnly ? 2 : undefined);
 
   return (
     <div
@@ -1291,7 +1295,99 @@ function economicsToc(documents, query = "") {
     }));
 }
 
-function PersistedEconomicsPage({ document, documents, onNavigate }) {
+function WikiAssistantMarkdown({ content }) {
+  if (!content) return <p>응답을 기다리고 있습니다…</p>;
+  const inline = (value) => String(value).split(/(\*\*[^*]+\*\*|`[^`]+`)/gu).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code key={index}>{part.slice(1, -1)}</code>;
+    return part;
+  });
+  return (
+    <div className="assistant-markdown">
+      {assistantMarkdownBlocks(content).map((block, index) => {
+        if (block.type === "code") return <pre key={index}><code>{block.content}</code></pre>;
+        if (block.type === "heading") return <h3 key={index}>{inline(block.content)}</h3>;
+        if (block.type === "ordered-list" || block.type === "unordered-list") {
+          const ListTag = block.type === "ordered-list" ? "ol" : "ul";
+          return <ListTag key={index}>{block.items.map((item, itemIndex) => <li key={itemIndex}>{inline(item)}</li>)}</ListTag>;
+        }
+        return <p key={index}>{inline(block.content)}</p>;
+      })}
+    </div>
+  );
+}
+
+function WikiQuestionPanel({
+  document,
+  selection,
+  question,
+  onQuestionChange,
+  preview,
+  status,
+  answer,
+  onPreview,
+  onSend,
+  onCancel,
+  onClose,
+}) {
+  return (
+    <aside className="context-panel wiki-question-panel" aria-label="선택 문장 질문 패널">
+      <header className="context-header">
+        <div><span>현재 페이지</span><strong>{document.title}</strong></div>
+        <IconButton label="질문 패널 닫기" onClick={onClose}><X size={19} /></IconButton>
+      </header>
+      <div className="context-scroll">
+        <section className="selected-quote">
+          <div className="panel-label">선택한 원문</div>
+          <blockquote>{selection.text}</blockquote>
+        </section>
+        <section className="question-composer">
+          <label htmlFor="wiki-question-input">이 문장에서 질문하기</label>
+          <textarea
+            id="wiki-question-input"
+            value={question}
+            onChange={(event) => onQuestionChange(event.target.value)}
+            placeholder="선택한 내용에서 이해되지 않는 부분을 질문하세요."
+            rows={4}
+          />
+          {preview ? (
+            <details className="wiki-context-preview" open>
+              <summary>AI Provider로 전송할 문맥</summary>
+              <dl>
+                <div><dt>페이지</dt><dd>{preview.manifest.page}</dd></div>
+                <div><dt>선택 문장</dt><dd>{selection.text.length.toLocaleString()}자</dd></div>
+                <div><dt>전체 전송량</dt><dd>{preview.byteCount.toLocaleString()} bytes</dd></div>
+              </dl>
+            </details>
+          ) : null}
+          <div className="composer-footer">
+            {status === "streaming" ? (
+              <button type="button" className="submit-question" onClick={onCancel}>응답 취소</button>
+            ) : preview ? (
+              <button type="button" className="submit-question" onClick={onSend} disabled={!question.trim()}>
+                질문 보내기 <Send size={15} />
+              </button>
+            ) : (
+              <button type="button" className="submit-question" onClick={onPreview} disabled={!question.trim()}>
+                전송 문맥 확인 <ArrowRight size={15} />
+              </button>
+            )}
+          </div>
+        </section>
+        {status === "preparing" ? <p role="status"><LoaderCircle className="spin" size={16} /> 문맥을 확인하고 있습니다…</p> : null}
+        {status === "error" ? <p role="alert">{answer}</p> : null}
+        {status === "streaming" || status === "completed" ? (
+          <section className="ai-explanation" aria-live="polite">
+            <div className="answer-heading"><BookOpen size={16} /><strong>AI 설명</strong></div>
+            <WikiAssistantMarkdown content={answer} />
+          </section>
+        ) : null}
+      </div>
+    </aside>
+  );
+}
+
+function PersistedEconomicsPage({ document, documents, onNavigate, selection, onSelectText, onAsk }) {
   const ordered = documents
     .filter((candidate) => /^\d{2}(?:-\d+)?\./u.test(candidate.title))
     .sort((left, right) => left.title.localeCompare(right.title, "ko", { numeric: true }));
@@ -1326,7 +1422,19 @@ function PersistedEconomicsPage({ document, documents, onNavigate }) {
           );
         }
         if (block.type === "source") return <p className="source-reference" key={block.id}>{block.content}</p>;
-        return <p className="content-block reading-block" key={block.id}>{block.content}</p>;
+        return (
+          <div className={`persisted-reading-block ${selection?.blockId === block.id ? "selected" : ""}`} key={block.id}>
+            {selection?.blockId === block.id ? (
+              <InlineSelectionToolbar onAsk={onAsk} onAction={onAsk} readOnly />
+            ) : null}
+            <p
+              className="content-block reading-block"
+              onMouseUp={(event) => onSelectText(block, event)}
+            >
+              {block.content}
+            </p>
+          </div>
+        );
       })}
       <PageNavigation
         previous={ordered[index - 1] ? { id: ordered[index - 1].id, title: ordered[index - 1].title } : null}
@@ -1348,6 +1456,13 @@ function PersistedEconomicsWiki({
   const [tocCollapsed, setTocCollapsed] = useState(false);
   const [expandedChapters, setExpandedChapters] = useState({});
   const [showMore, setShowMore] = useState(false);
+  const [selection, setSelection] = useState(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [assistantStatus, setAssistantStatus] = useState("idle");
+  const [answer, setAnswer] = useState("");
+  const requestIdRef = useRef(null);
   const toc = economicsToc(documents, query);
   const displayId = /^(\d{2}(?:-\d+)?)\./u.exec(document?.title ?? "")?.[1] ?? "";
   useEffect(() => {
@@ -1356,6 +1471,85 @@ function PersistedEconomicsWiki({
       ...current,
     }));
   }, [documents.length]);
+
+  useEffect(() => {
+    const offChunk = assistantService.onChunk((event) => {
+      if (event.requestId === requestIdRef.current) setAnswer((current) => current + event.text);
+    });
+    const offEnd = assistantService.onEnd((event) => {
+      if (event.requestId !== requestIdRef.current) return;
+      requestIdRef.current = null;
+      setAssistantStatus(event.outcome === "completed" ? "completed" : event.outcome === "cancelled" ? "idle" : "error");
+      if (event.outcome === "failed") setAnswer((current) => current || "AI 응답을 생성하지 못했습니다. 제공자 설정과 연결 상태를 확인해 주세요.");
+    });
+    return () => { offChunk(); offEnd(); };
+  }, []);
+
+  useEffect(() => {
+    setSelection(null);
+    setPanelOpen(false);
+    setPreview(null);
+    setAnswer("");
+    setAssistantStatus("idle");
+  }, [document?.id]);
+
+  const selectText = (block, event) => {
+    const range = window.getSelection();
+    const text = range?.toString().trim() ?? "";
+    if (!text || text.length > 8_192 || !event.currentTarget.contains(range?.anchorNode)) {
+      setSelection(null);
+      return;
+    }
+    setSelection({ blockId: block.id, text });
+    setPreview(null);
+  };
+
+  const openQuestion = () => {
+    if (!selection) {
+      window.alert("본문에서 궁금한 문장을 먼저 드래그해 선택해 주세요.");
+      return;
+    }
+    setPanelOpen(true);
+    window.setTimeout(() => globalThis.document.getElementById("wiki-question-input")?.focus(), 0);
+  };
+
+  const previewQuestion = async () => {
+    if (!selection || !question.trim()) return;
+    setAssistantStatus("preparing");
+    setAnswer("");
+    try {
+      setPreview(await assistantService.previewWiki({
+        documentId: document.id,
+        blockId: selection.blockId,
+        selectedText: selection.text,
+        question: question.trim(),
+      }));
+      setAssistantStatus("idle");
+    } catch (error) {
+      setAssistantStatus("error");
+      setAnswer(error instanceof Error ? error.message : "전송 문맥을 확인하지 못했습니다.");
+    }
+  };
+
+  const sendQuestion = async () => {
+    if (!preview) return;
+    const requestId = crypto.randomUUID();
+    requestIdRef.current = requestId;
+    setAssistantStatus("streaming");
+    setAnswer("");
+    try {
+      await assistantService.start(preview.previewToken, requestId);
+    } catch (error) {
+      requestIdRef.current = null;
+      setAssistantStatus("error");
+      setAnswer(error instanceof Error ? error.message : "질문을 보내지 못했습니다.");
+    }
+  };
+
+  const cancelQuestion = async () => {
+    if (!requestIdRef.current) return;
+    await assistantService.cancel(requestIdRef.current);
+  };
 
   const navigate = (targetId) => {
     const target = documents.find((candidate) =>
@@ -1380,13 +1574,13 @@ function PersistedEconomicsWiki({
   };
 
   return (
-    <div className={`app-shell ${tocCollapsed ? "toc-collapsed" : ""}`}>
+    <div className={`app-shell ${tocCollapsed ? "toc-collapsed" : ""} ${panelOpen ? "panel-open" : ""}`}>
       <AppHeader
         onHome={onHome}
         bookTitle={bookTitle}
         query={query}
         onQueryChange={setQuery}
-        onOpenQuestions={() => {}}
+        onOpenQuestions={openQuestion}
         onOpenSources={() => globalThis.document.querySelector(".source-reference")?.scrollIntoView({ behavior: "smooth" })}
         onOpenHistory={() => window.alert("읽기 전용 학습서는 수정 기록이 없습니다.")}
         showMore={showMore}
@@ -1406,9 +1600,31 @@ function PersistedEconomicsWiki({
         />
         <main className="reading-canvas">
           {document ? (
-            <PersistedEconomicsPage document={document} documents={documents} onNavigate={navigate} />
+            <PersistedEconomicsPage
+              document={document}
+              documents={documents}
+              onNavigate={navigate}
+              selection={selection}
+              onSelectText={selectText}
+              onAsk={openQuestion}
+            />
           ) : <p>표시할 학습 문서가 없습니다.</p>}
         </main>
+        {panelOpen && selection ? (
+          <WikiQuestionPanel
+            document={document}
+            selection={selection}
+            question={question}
+            onQuestionChange={(value) => { setQuestion(value); setPreview(null); }}
+            preview={preview}
+            status={assistantStatus}
+            answer={answer}
+            onPreview={previewQuestion}
+            onSend={sendQuestion}
+            onCancel={cancelQuestion}
+            onClose={() => setPanelOpen(false)}
+          />
+        ) : null}
       </div>
     </div>
   );

@@ -69,6 +69,48 @@ afterEach(async () => {
 })
 
 describe("assistant service", () => {
+  it("previews only text that still exists in the stored wiki block", async () => {
+    const service = new AssistantService({
+      readFile: async () => ({ ok: false, error: { code: "UNAVAILABLE", message: "unavailable", retryable: false } }),
+      readWikiDocument: async () => ({
+        revision: 3,
+        document: {
+          id: "economics-inflation",
+          bookId: "economics",
+          title: "03-2. 기준금리",
+          blocks: [{ id: "definition", type: "paragraph", content: "기준금리는 시장 금리의 출발점입니다." }],
+          kind: "course",
+          readOnly: true,
+          parentId: null,
+          order: 1,
+          chapterLabel: null,
+          objective: null,
+          readingMinutes: null,
+          practiceUnitIds: [],
+        },
+      }),
+      provider: async () => ({ baseUrl: "http://127.0.0.1", model: "fixture", key: "fixture" }),
+      emitChunk: () => undefined,
+      emitEnd: () => undefined,
+    })
+
+    const approved = await service.previewWiki(1, {
+      documentId: "economics-inflation",
+      blockId: "definition",
+      selectedText: "시장 금리의 출발점",
+      question: "왜 출발점인가요?",
+    })
+    const stale = await service.previewWiki(1, {
+      documentId: "economics-inflation",
+      blockId: "definition",
+      selectedText: "저장소에 없는 문장",
+      question: "왜 그런가요?",
+    })
+
+    expect(approved).toMatchObject({ ok: true, value: { manifest: { page: "03-2. 기준금리" } } })
+    expect(stale).toMatchObject({ ok: false, error: { code: "CONFLICT" } })
+  })
+
   it("sends exactly the user-confirmed preview snapshot and orders request chunks", async () => {
     // Given: a local provider and a selected Task-8 file.
     const fake = await fakeProvider(["첫째", "둘째"])
