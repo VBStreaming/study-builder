@@ -48,11 +48,7 @@ async function launch(userData: string, encryptionAvailable = true) {
 
 async function openSettings(window: Awaited<ReturnType<typeof launch>>["window"]) {
   const settings = window.getByRole("button", { name: "AI 제공자 설정" })
-  const learning = window.getByRole("button", { name: "학습 모드 열기" })
-  await expect(settings.or(learning)).toBeVisible()
-  if (await learning.isVisible()) {
-    await learning.click()
-  }
+  await expect(settings).toBeVisible()
   await settings.click()
   await expect(window.getByRole("dialog", { name: "AI 제공자" })).toBeVisible()
 }

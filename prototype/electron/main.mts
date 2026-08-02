@@ -149,6 +149,7 @@ function createMainWindow(): BrowserWindow {
         type: selected.type,
         baseUrl: selected.baseUrl,
         model: selected.model,
+        reasoningEffort: selected.reasoningEffort,
         ...(providerRequiresApiKey(selected.type)
           ? { key: await providerStore.getKey(selected.id) }
           : {}),

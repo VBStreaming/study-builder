@@ -4,13 +4,14 @@ import { join } from "node:path"
 import { IpcContractError } from "../ipc/errors.js"
 import type { SecretVault } from "./secret-vault.js"
 
-const SCHEMA_VERSION = 2 as const
+const SCHEMA_VERSION = 3 as const
 const MASKED_KEY = "••••••••" as const
 export const OPENAI_BASE_URL = "https://api.openai.com/v1" as const
 export const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta" as const
 
 export type ProviderType = "openai" | "gemini" | "openai-compatible" | "codex"
 export type ProviderAuthKind = "api-key" | "codex-cli"
+export type ReasoningEffort = "default" | "low" | "medium" | "high"
 
 export type ProviderProfile = {
   readonly id: string
@@ -18,6 +19,7 @@ export type ProviderProfile = {
   readonly type: ProviderType
   readonly baseUrl: string
   readonly model: string
+  readonly reasoningEffort: ReasoningEffort
 }
 
 type ProviderData = {
@@ -40,6 +42,7 @@ export type ProviderSaveInput = {
   readonly type: ProviderType
   readonly baseUrl?: string
   readonly model: string
+  readonly reasoningEffort?: ReasoningEffort
   readonly apiKey?: string
   readonly persistKey: boolean
   readonly sessionOnlyConfirmed: boolean
@@ -107,11 +110,11 @@ export function resolvedProviderBaseUrl(
   return normalizeProviderBaseUrl(value)
 }
 
-function parseProfile(candidate: unknown, legacy = false): ProviderProfile {
+function parseProfile(candidate: unknown, legacyType = false, legacyEffort = false): ProviderProfile {
   if (
     !isRecord(candidate)
     || Object.keys(candidate).some((key) =>
-      !["id", "name", "type", "baseUrl", "model"].includes(key))
+      !["id", "name", "type", "baseUrl", "model", "reasoningEffort"].includes(key))
     || typeof candidate["id"] !== "string"
     || typeof candidate["name"] !== "string"
     || typeof candidate["baseUrl"] !== "string"
@@ -119,8 +122,12 @@ function parseProfile(candidate: unknown, legacy = false): ProviderProfile {
   ) {
     throw new IpcContractError("IO_ERROR", "invalid-provider-profile")
   }
-  const type = legacy ? "openai-compatible" : candidate["type"]
+  const type = legacyType ? "openai-compatible" : candidate["type"]
   if (!isProviderType(type)) {
+    throw new IpcContractError("IO_ERROR", "invalid-provider-profile")
+  }
+  const reasoningEffort = legacyEffort ? "default" : candidate["reasoningEffort"]
+  if (!["default", "low", "medium", "high"].includes(String(reasoningEffort))) {
     throw new IpcContractError("IO_ERROR", "invalid-provider-profile")
   }
   return {
@@ -129,6 +136,7 @@ function parseProfile(candidate: unknown, legacy = false): ProviderProfile {
     type,
     baseUrl: resolvedProviderBaseUrl(type, candidate["baseUrl"]),
     model: candidate["model"],
+    reasoningEffort: reasoningEffort as ReasoningEffort,
   }
 }
 
@@ -140,11 +148,12 @@ function parseData(value: unknown): ProviderData {
   ) {
     throw new IpcContractError("IO_ERROR", "invalid-provider-metadata")
   }
-  const legacy = value["schemaVersion"] === 1
-  if (!legacy && value["schemaVersion"] !== SCHEMA_VERSION) {
+  const legacyType = value["schemaVersion"] === 1
+  const legacyEffort = value["schemaVersion"] === 1 || value["schemaVersion"] === 2
+  if (!legacyEffort && value["schemaVersion"] !== SCHEMA_VERSION) {
     throw new IpcContractError("IO_ERROR", "invalid-provider-metadata")
   }
-  const profiles = value["profiles"].map((candidate) => parseProfile(candidate, legacy))
+  const profiles = value["profiles"].map((candidate) => parseProfile(candidate, legacyType, legacyEffort))
   const defaultProviderId = value["defaultProviderId"]
   if (
     defaultProviderId !== null
@@ -183,6 +192,7 @@ export class ProviderConfigStore {
         type: input.type,
         baseUrl: resolvedProviderBaseUrl(input.type, input.baseUrl),
         model: input.model,
+        reasoningEffort: input.reasoningEffort ?? "default",
       }
       if (providerRequiresApiKey(profile.type)) {
         if (input.apiKey !== undefined) {

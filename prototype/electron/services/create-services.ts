@@ -60,6 +60,7 @@ export function createServices(
       "terminal.resize": terminalHandlers?.handlers["terminal.resize"] ?? handler,
       "terminal.cancel": terminalHandlers?.handlers["terminal.cancel"] ?? handler,
       "provider.list": providerHandlers?.["provider.list"] ?? handler,
+      "provider.listModels": providerHandlers?.["provider.listModels"] ?? handler,
       "provider.save": providerHandlers?.["provider.save"] ?? handler,
       "provider.test": providerHandlers?.["provider.test"] ?? handler,
       "provider.cancelTest": providerHandlers?.["provider.cancelTest"] ?? handler,

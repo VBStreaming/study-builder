@@ -77,7 +77,8 @@ const EXPECTED_ROWS = [
   ["terminal.onData", "sb:terminal:data", ["sessionId", "chunk"], ["unsubscribe"]],
   ["terminal.onExit", "sb:terminal:exit", ["sessionId", "exitCode", "signal", "summary"], ["unsubscribe"]],
   ["provider.list", "sb:provider:list", [], ["providers"]],
-  ["provider.save", "sb:provider:save", ["id?", "name", "type", "baseUrl", "model", "apiKey?", "persistKey", "sessionOnlyConfirmed"], ["provider"]],
+  ["provider.listModels", "sb:provider:list-models", ["providerId"], ["models"]],
+  ["provider.save", "sb:provider:save", ["id?", "name", "type", "baseUrl", "model", "reasoningEffort", "apiKey?", "persistKey", "sessionOnlyConfirmed"], ["provider"]],
   ["provider.test", "sb:provider:test", ["providerId", "requestId"], ["requestId", "latencyMs", "model"]],
   ["provider.cancelTest", "sb:provider:cancel-test", ["requestId"], ["requestId", "cancelled"]],
   ["provider.setDefault", "sb:provider:set-default", ["providerId"], ["provider"]],
@@ -126,6 +127,7 @@ const EXPECTED_POLICIES = [
   ["terminal.onData", "owned session ID", [], "synchronous idempotent unsubscribe; no replay"],
   ["terminal.onExit", "owned session ID", [], "exactly once; synchronous idempotent unsubscribe"],
   ["provider.list", "app ready", ["IO_ERROR", "UNAVAILABLE"], "none"],
+  ["provider.listModels", "saved provider with usable authentication", ["INVALID_INPUT", "NOT_FOUND", "PROVIDER_ERROR", "UNAVAILABLE"], "15 second timeout"],
   ["provider.save", "form confirmed and session-only confirmation when needed", ["INVALID_INPUT", "CONFLICT", "IO_ERROR", "UNAVAILABLE"], "none"],
   ["provider.test", "saved provider with usable key", ["INVALID_INPUT", "NOT_FOUND", "PROVIDER_ERROR", "UNAVAILABLE"], "15 second timeout"],
   ["provider.cancelTest", "owned in-flight test or already ended", ["INVALID_INPUT"], "idempotent"],
@@ -173,8 +175,8 @@ describe("IPC contracts", () => {
 
     // Then: every row and fixed channel is exact and unique.
     expect(publicRows).toEqual(EXPECTED_ROWS)
-    expect(new Set(channels).size).toBe(46)
-    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(41)
+    expect(new Set(channels).size).toBe(47)
+    expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "invoke")).toHaveLength(42)
     expect(Contracts.IPC_CONTRACTS.filter(({ kind }) => kind === "event")).toHaveLength(5)
   })
 
@@ -193,7 +195,7 @@ describe("IPC contracts", () => {
     const policyCount = policies.length
 
     // Then: every policy and shared bound is pinned exactly.
-    expect(policyCount).toBe(46)
+    expect(policyCount).toBe(47)
     expect(policies).toEqual(EXPECTED_POLICIES)
     expect(Contracts.ERROR_CODES).toEqual([
       "INVALID_INPUT",
@@ -273,7 +275,7 @@ describe("IPC contracts", () => {
     })
 
     // Then: every mutation is an observable contract failure.
-    expect(mutations).toHaveLength(46 * 4)
+    expect(mutations).toHaveLength(47 * 4)
     expect(mutations.every((mutation) => JSON.stringify(mutation) !== expected)).toBe(true)
   })
 
@@ -302,7 +304,8 @@ describe("IPC contracts", () => {
       [INPUT_VALIDATORS["terminal.start"], { approvalToken: "approval_1", cols: 80, rows: 24 }],
       [INPUT_VALIDATORS["terminal.resize"], { sessionId: "session_1", cols: 400, rows: 200 }],
       [INPUT_VALIDATORS["terminal.cancel"], { sessionId: "session_1" }],
-      [INPUT_VALIDATORS["provider.save"], { name: "로컬", type: "openai-compatible", baseUrl: "http://localhost:11434/v1", model: "model", persistKey: false, sessionOnlyConfirmed: true }],
+      [INPUT_VALIDATORS["provider.save"], { name: "로컬", type: "openai-compatible", baseUrl: "http://localhost:11434/v1", model: "model", reasoningEffort: "default", persistKey: false, sessionOnlyConfirmed: true }],
+      [INPUT_VALIDATORS["provider.listModels"], { providerId: "provider_1" }],
       [INPUT_VALIDATORS["provider.test"], { providerId: "provider_1", requestId: "request_1" }],
       [INPUT_VALIDATORS["provider.cancelTest"], { requestId: "request_1" }],
       [INPUT_VALIDATORS["provider.setDefault"], { providerId: "provider_1" }],
@@ -327,6 +330,7 @@ describe("IPC contracts", () => {
       type: "openai-compatible",
       baseUrl: "http://localhost:11434/v1",
       model: "model",
+      reasoningEffort: "default",
       persistKey: false,
       sessionOnlyConfirmed: true,
     })).toEqual({
@@ -336,6 +340,7 @@ describe("IPC contracts", () => {
         type: "openai-compatible",
         baseUrl: "http://localhost:11434/v1",
         model: "model",
+        reasoningEffort: "default",
         persistKey: false,
         sessionOnlyConfirmed: true,
       },
@@ -348,9 +353,9 @@ describe("IPC contracts", () => {
     const cases = [
       INPUT_VALIDATORS["wiki.list"]({ bookId: "book", extra: true }),
       INPUT_VALIDATORS["wiki.list"]({ bookId: 1 }),
-      validateProviderSave({ name: "x", type: "other", baseUrl: "https://safe.example", model: "m", persistKey: true, sessionOnlyConfirmed: false }),
+      validateProviderSave({ name: "x", type: "other", baseUrl: "https://safe.example", model: "m", reasoningEffort: "default", persistKey: true, sessionOnlyConfirmed: false }),
       validateTerminalResize({ sessionId: "session", cols: 19, rows: 201 }),
-      validateProviderSave({ name: "x", type: "openai-compatible", baseUrl: "file:///tmp/key", model: "m", persistKey: true, sessionOnlyConfirmed: false }),
+      validateProviderSave({ name: "x", type: "openai-compatible", baseUrl: "file:///tmp/key", model: "m", reasoningEffort: "default", persistKey: true, sessionOnlyConfirmed: false }),
       INPUT_VALIDATORS["file.read"]({ relativePath: hostPath }),
       INPUT_VALIDATORS["file.read"]({ relativePath: "bad\0path" }),
       validateAssistantPreview({ relativePath: "a", prompt: "x".repeat(16_001) }),
@@ -377,6 +382,7 @@ describe("IPC contracts", () => {
       name: "Provider",
       type: "openai-compatible",
       model: "model",
+      reasoningEffort: "default",
       persistKey: false,
       sessionOnlyConfirmed: true,
     } as const

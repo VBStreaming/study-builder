@@ -14,6 +14,7 @@ test("answers a real selection from the persisted wiki with confirmed context", 
     await page.getByLabel("모델").fill("fixture-model")
     await page.getByLabel("API 키").fill("fixture-secret")
     await page.getByRole("button", { name: "추가", exact: true }).last().click()
+    await expect(page.getByText("Wiki fixture", { exact: true })).toBeVisible()
     await page.getByRole("button", { name: "제공자 설정 닫기" }).click()
 
     await page.locator(".library-item").filter({ hasText: "기초 경제학" }).getByRole("button").click()

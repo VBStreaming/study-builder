@@ -118,6 +118,7 @@ describe("ProviderConfigStore", () => {
         type: "openai-compatible",
         baseUrl: "http://127.0.0.1:8765/v1",
         model: "model-b",
+        reasoningEffort: "default",
         requiresApiKey: true,
         authKind: "api-key",
         hasKey: true,
@@ -149,7 +150,7 @@ describe("ProviderConfigStore", () => {
 
     // Then JSON is versioned and contains neither raw nor encrypted key bytes
     const metadata = await readFile(join(root, "provider-profiles.json"), "utf8")
-    expect(JSON.parse(metadata).schemaVersion).toBe(2)
+    expect(JSON.parse(metadata).schemaVersion).toBe(3)
     expect(metadata).not.toContain(SECRET)
     expect(metadata).not.toContain("sealed:")
     expect(await readFile(join(root, `provider-${saved.id}.key`), "utf8")).not.toBe(SECRET)

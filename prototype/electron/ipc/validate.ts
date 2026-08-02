@@ -646,13 +646,14 @@ export function validateProviderSave(
   readonly type: "openai" | "gemini" | "openai-compatible" | "codex"
   readonly baseUrl: string
   readonly model: string
+  readonly reasoningEffort: "default" | "low" | "medium" | "high"
   readonly apiKey?: string
   readonly persistKey: boolean
   readonly sessionOnlyConfirmed: boolean
 }> {
   const record = exactRecord(
     value,
-    ["name", "type", "baseUrl", "model", "persistKey", "sessionOnlyConfirmed"],
+    ["name", "type", "baseUrl", "model", "reasoningEffort", "persistKey", "sessionOnlyConfirmed"],
     ["id", "apiKey"],
   )
   if (!record.ok) return record
@@ -673,6 +674,7 @@ export function validateProviderSave(
     ? providerUrl(record.value["baseUrl"])
     : boundedString(record.value["baseUrl"], 0, 2_048)
   const model = boundedString(record.value["model"], type === "codex" ? 0 : 1, 200)
+  const reasoningEffort = record.value["reasoningEffort"]
   const apiKey = Object.hasOwn(record.value, "apiKey")
     ? boundedString(record.value["apiKey"], 1, 8_192)
     : success(undefined)
@@ -683,6 +685,7 @@ export function validateProviderSave(
     || !name.ok
     || !baseUrl.ok
     || !model.ok
+    || (reasoningEffort !== "default" && reasoningEffort !== "low" && reasoningEffort !== "medium" && reasoningEffort !== "high")
     || !apiKey.ok
     || !persistKey.ok
     || !sessionOnlyConfirmed.ok
@@ -695,6 +698,7 @@ export function validateProviderSave(
     type,
     baseUrl: baseUrl.value,
     model: model.value,
+    reasoningEffort,
     persistKey: persistKey.value,
     sessionOnlyConfirmed: sessionOnlyConfirmed.value,
   } as const
@@ -715,6 +719,13 @@ export function validateProviderTest(
   const requestId = identifier(record.value["requestId"])
   if (!providerId.ok || !requestId.ok) return failure("INVALID_INPUT")
   return success({ providerId: providerId.value, requestId: requestId.value })
+}
+
+export function validateProviderListModels(
+  value: unknown,
+): Result<{ readonly providerId: string }> {
+  const providerId = validateOwnedId(value, "providerId")
+  return providerId.ok ? success({ providerId: providerId.value }) : providerId
 }
 
 export function validateProviderCancelTest(
@@ -869,6 +880,7 @@ export const INPUT_VALIDATORS = {
   "terminal.resize": validateTerminalResize,
   "terminal.cancel": validateTerminalCancel,
   "provider.save": validateProviderSave,
+  "provider.listModels": validateProviderListModels,
   "provider.test": validateProviderTest,
   "provider.cancelTest": validateProviderCancelTest,
   "provider.setDefault": validateProviderSetDefault,

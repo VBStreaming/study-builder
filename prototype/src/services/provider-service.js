@@ -7,6 +7,7 @@ function providerApi() {
 
 export const providerService = {
   list: () => providerApi().list(),
+  listModels: (input) => providerApi().listModels(input),
   save: (input) => providerApi().save(input),
   test: (input) => providerApi().test(input),
   cancelTest: (input) => providerApi().cancelTest(input),

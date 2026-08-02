@@ -48,20 +48,26 @@ describe("streamOpenAiCompatible", () => {
     const receipt: {
       authorization: string | undefined
       path: string | undefined
-    } = { authorization: undefined, path: undefined }
+      body: Record<string, unknown> | undefined
+    } = { authorization: undefined, path: undefined, body: undefined }
     const baseUrl = await serverFor((request, response) => {
       receipt.authorization = request.headers.authorization
       receipt.path = request.url
-      response.writeHead(200, { "content-type": "text/event-stream" })
-      response.write(": keepalive\n")
-      const payload = Buffer.from(
-        "data: {\"choices\":\ndata: [{\"delta\":{\"content\":\"안녕\"}}]}\n\n",
-      )
-      const split = payload.indexOf(Buffer.from("녕")) + 1
-      response.write(payload.subarray(0, split))
-      response.write(payload.subarray(split))
-      response.write("data: [DONE]\n\n")
-      response.end()
+      const chunks: Buffer[] = []
+      request.on("data", (chunk) => chunks.push(Buffer.from(chunk)))
+      request.on("end", () => {
+        receipt.body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>
+        response.writeHead(200, { "content-type": "text/event-stream" })
+        response.write(": keepalive\n")
+        const payload = Buffer.from(
+          "data: {\"choices\":\ndata: [{\"delta\":{\"content\":\"안녕\"}}]}\n\n",
+        )
+        const split = payload.indexOf(Buffer.from("녕")) + 1
+        response.write(payload.subarray(0, split))
+        response.write(payload.subarray(split))
+        response.write("data: [DONE]\n\n")
+        response.end()
+      })
     })
     const events: ProviderStreamEvent[] = []
 
@@ -73,6 +79,7 @@ describe("streamOpenAiCompatible", () => {
       messages: [{ role: "user", content: "ping" }],
       timeoutMs: 2_000,
       maxBytes: 64 * 1_024,
+      reasoningEffort: "high",
       onEvent: (event) => events.push(event),
     })
 
@@ -82,6 +89,7 @@ describe("streamOpenAiCompatible", () => {
     expect(receipt).toEqual({
       authorization: `Bearer ${SECRET}`,
       path: "/v1/chat/completions",
+      body: expect.objectContaining({ reasoning_effort: "high" }),
     })
   })
 
@@ -212,6 +220,46 @@ describe("streamOpenAiCompatible", () => {
 })
 
 describe("provider test handler", () => {
+  it("lists saved OpenAI-compatible models without exposing the API key", async () => {
+    const root = await mkdtemp(join(tmpdir(), "study-builder-provider-models-"))
+    fixtureRoots.push(root)
+    const store = new ProviderConfigStore({
+      directory: root,
+      vault: new SecretVault({
+        directory: root,
+        encryption: {
+          isEncryptionAvailable: () => true,
+          encryptString: (value) => Buffer.from(value, "utf8"),
+          decryptString: (value) => value.toString("utf8"),
+        },
+      }),
+    })
+    let authorization: string | undefined
+    const baseUrl = await serverFor((request, response) => {
+      authorization = request.headers.authorization
+      response.writeHead(200, { "content-type": "application/json" })
+      response.end(JSON.stringify({ data: [{ id: "gpt-z" }, { id: "gpt-a" }] }))
+    })
+    const provider = await store.save({
+      name: "models",
+      type: "openai-compatible",
+      baseUrl,
+      model: "gpt-a",
+      apiKey: SECRET,
+      persistKey: false,
+      sessionOnlyConfirmed: true,
+    })
+
+    const result = await createProviderHandlers({ store })["provider.listModels"](
+      { providerId: provider.id },
+      7,
+    )
+
+    expect(result).toEqual({ ok: true, value: { models: ["gpt-a", "gpt-z"] } })
+    expect(authorization).toBe(`Bearer ${SECRET}`)
+    expect(JSON.stringify(result)).not.toContain(SECRET)
+  })
+
   it.each([
     [401, false],
     [429, true],

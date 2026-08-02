@@ -29,6 +29,7 @@ type StreamOptions = {
   readonly maxBytes: number
   readonly signal?: AbortSignal
   readonly onEvent: (event: ProviderStreamEvent) => void
+  readonly reasoningEffort?: "default" | "low" | "medium" | "high"
 }
 
 function chunkText(value: unknown): string {
@@ -96,6 +97,9 @@ export async function streamOpenAiCompatible(
         model: options.model,
         messages: options.messages,
         stream: true,
+        ...(options.reasoningEffort && options.reasoningEffort !== "default"
+          ? { reasoning_effort: options.reasoningEffort }
+          : {}),
       }),
       signal: controller.signal,
     })

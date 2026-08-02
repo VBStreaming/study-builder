@@ -265,6 +265,7 @@ test("recovers provider failure and cancellation without persisting a key", asyn
         type: "openai-compatible",
         baseUrl,
         model: "fixture-model",
+        reasoningEffort: "default",
         apiKey,
         persistKey: false,
         sessionOnlyConfirmed: true,

@@ -300,6 +300,7 @@ const studyBuilder = {
   },
   provider: {
     list: () => ipcRenderer.invoke("sb:provider:list"),
+    listModels: (input: unknown) => ipcRenderer.invoke("sb:provider:list-models", input),
     save: (input: unknown) => ipcRenderer.invoke("sb:provider:save", input),
     test: (input: unknown) => ipcRenderer.invoke("sb:provider:test", input),
     cancelTest: (input: unknown) => ipcRenderer.invoke("sb:provider:cancel-test", input),

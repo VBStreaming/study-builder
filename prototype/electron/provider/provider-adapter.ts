@@ -6,12 +6,14 @@ import {
   type ProviderStreamEvent,
 } from "./openai-compatible.js"
 import type { ProviderType } from "./provider-config.js"
+import type { ReasoningEffort } from "./provider-config.js"
 
 export type ProviderConnection = {
   readonly type?: ProviderType
   readonly baseUrl: string
   readonly model: string
   readonly key?: string
+  readonly reasoningEffort?: ReasoningEffort
 }
 
 export async function streamProvider(options: {
@@ -31,6 +33,9 @@ export async function streamProvider(options: {
     maxBytes: options.maxBytes,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
     onEvent: options.onEvent,
+    ...(options.connection.reasoningEffort === undefined
+      ? {}
+      : { reasoningEffort: options.connection.reasoningEffort }),
   }
   if (type === "codex") {
     if (options.codex === undefined) {

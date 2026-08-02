@@ -52,7 +52,7 @@ test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
       }
     })
 
-    // Then: Node/Electron globals are absent and only 44 capabilities exist.
+    // Then: Node/Electron globals are absent and only explicit capabilities exist.
     expect(surface).toEqual({
       process: "undefined",
       require: "undefined",
@@ -62,11 +62,11 @@ test("loads the Study Builder shell with isolation", async ({}, testInfo) => {
       ]),
       leaves: [
         "appState.get", "appState.update",
-        "assistant.cancel", "assistant.onChunk", "assistant.onEnd", "assistant.preview", "assistant.start",
+        "assistant.cancel", "assistant.onChunk", "assistant.onEnd", "assistant.preview", "assistant.previewWiki", "assistant.start",
         "environment.inspect",
         "file.create", "file.read", "file.write",
         "navigation.openExternal",
-        "provider.authStatus", "provider.cancelTest", "provider.clearKey", "provider.list", "provider.login", "provider.remove", "provider.replaceKey", "provider.save", "provider.setDefault", "provider.test",
+        "provider.authStatus", "provider.cancelTest", "provider.clearKey", "provider.list", "provider.listModels", "provider.login", "provider.remove", "provider.replaceKey", "provider.save", "provider.setDefault", "provider.test",
         "terminal.approve", "terminal.cancel", "terminal.input", "terminal.onData", "terminal.onExit", "terminal.resize", "terminal.start",
         "wiki.create", "wiki.get", "wiki.list", "wiki.remove", "wiki.savePracticeNote", "wiki.update",
         "workspace.createDirectory", "workspace.initializeTemplate", "workspace.onDidChange", "workspace.pick", "workspace.rename", "workspace.restore", "workspace.trash", "workspace.tree", "workspace.unwatch", "workspace.watch",

@@ -9,6 +9,7 @@ import {
   validateProviderCancelTest,
   validateProviderClearKey,
   validateProviderLogin,
+  validateProviderListModels,
   validateProviderRemove,
   validateProviderReplaceKey,
   validateProviderSave,
@@ -22,6 +23,7 @@ import type { ProviderStreamEvent } from "../provider/openai-compatible.js"
 
 type ProviderMember =
   | "provider.list"
+  | "provider.listModels"
   | "provider.save"
   | "provider.test"
   | "provider.cancelTest"
@@ -50,6 +52,50 @@ export function createProviderHandlers(
 
   return {
     "provider.list": async () => success(await options.store.list()),
+    "provider.listModels": async (input) => {
+      const parsed = validateProviderListModels(input)
+      if (!parsed.ok) return parsed
+      const provider = await options.store.get(parsed.value.providerId)
+      if (provider.type === "codex") {
+        return success({ models: provider.model ? [provider.model] : [] })
+      }
+      const key = await options.store.getKey(provider.id)
+      const response = await fetch(`${provider.baseUrl}/models`, {
+        headers: provider.type === "gemini"
+          ? { "x-goog-api-key": key }
+          : { authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(15_000),
+      })
+      if (!response.ok) return providerFailure(
+        response.status === 401 || response.status === 403
+          ? "auth"
+          : response.status === 429
+            ? "rate-limit"
+            : response.status >= 500 ? "server" : "protocol",
+      )
+      const payload: unknown = await response.json()
+      const candidates = typeof payload === "object" && payload !== null
+        ? provider.type === "gemini" && "models" in payload
+          ? payload.models
+          : "data" in payload ? payload.data : []
+        : []
+      const models = Array.isArray(candidates)
+        ? candidates.flatMap((candidate) => {
+            if (typeof candidate !== "object" || candidate === null) return []
+            const raw = "id" in candidate ? candidate.id : "name" in candidate ? candidate.name : null
+            if (typeof raw !== "string") return []
+            if (
+              provider.type === "gemini"
+              && "supportedGenerationMethods" in candidate
+              && Array.isArray(candidate.supportedGenerationMethods)
+              && !candidate.supportedGenerationMethods.includes("generateContent")
+            ) return []
+            const model = raw.replace(/^models\//u, "").trim()
+            return model && model.length <= 200 ? [model] : []
+          }).slice(0, 500).sort((left, right) => left.localeCompare(right))
+        : []
+      return success({ models: [...new Set(models)] })
+    },
     "provider.save": async (input) => {
       const parsed = validateProviderSave(input)
       if (!parsed.ok) return parsed
@@ -82,6 +128,7 @@ export function createProviderHandlers(
             type: provider.type,
             baseUrl: provider.baseUrl,
             model: provider.model,
+            reasoningEffort: provider.reasoningEffort,
             key,
           },
           ...(options.codex === undefined ? {} : { codex: options.codex }),

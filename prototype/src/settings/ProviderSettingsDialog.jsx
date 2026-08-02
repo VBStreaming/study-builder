@@ -42,6 +42,7 @@ const EMPTY_FORM = {
   baseUrl: "",
   model: TYPE_DETAILS.openai.model,
   apiKey: "",
+  reasoningEffort: "default",
 };
 
 export function ProviderSettingsDialog({ onClose }) {
@@ -53,6 +54,7 @@ export function ProviderSettingsDialog({ onClose }) {
   const [sessionOnly, setSessionOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [codexStatus, setCodexStatus] = useState(null);
+  const [models, setModels] = useState([]);
 
   const refresh = async () => {
     try {
@@ -91,9 +93,11 @@ export function ProviderSettingsDialog({ onClose }) {
       baseUrl: profile.type === "openai-compatible" ? profile.baseUrl : "",
       model: profile.model,
       apiKey: "",
+      reasoningEffort: profile.reasoningEffort ?? "default",
     });
     setSessionOnly(false);
     setCodexStatus(null);
+    setModels([]);
     if (profile.type === "codex") void refreshCodex(profile.id);
     if (clearMessage) setMessage("");
   };
@@ -125,6 +129,7 @@ export function ProviderSettingsDialog({ onClose }) {
       type: form.type,
       baseUrl: form.type === "openai-compatible" ? form.baseUrl : "",
       model: form.model,
+      reasoningEffort: form.reasoningEffort,
       ...(form.type !== "codex" && form.apiKey ? { apiKey: form.apiKey } : {}),
       persistKey: form.type === "codex" ? false : !sessionOnly,
       sessionOnlyConfirmed: form.type === "codex" ? false : sessionOnly,
@@ -217,6 +222,7 @@ export function ProviderSettingsDialog({ onClose }) {
                   baseUrl: type === "openai-compatible" ? form.baseUrl : "",
                   model: TYPE_DETAILS[type].model,
                   apiKey: "",
+                  reasoningEffort: "default",
                 });
                 setCodexStatus(null);
               }}
@@ -249,7 +255,38 @@ export function ProviderSettingsDialog({ onClose }) {
               required={form.type !== "codex"}
               placeholder={form.type === "codex" ? "비우면 Codex 기본 모델 사용" : "모델 이름"}
               onChange={(event) => setForm({ ...form, model: event.target.value })}
+              list="provider-model-options"
             />
+            <datalist id="provider-model-options">
+              {models.map((model) => <option key={model} value={model} />)}
+            </datalist>
+            {selected ? (
+              <ActionButton
+                icon={RefreshCw}
+                disabled={busy || (selected.requiresApiKey && !selected.hasKey)}
+                onClick={() => void run(
+                  () => providerService.listModels({ providerId: selected.id }),
+                  "모델 목록을 불러왔습니다.",
+                ).then((value) => value && setModels(value.models))}
+              >
+                모델 목록 불러오기
+              </ActionButton>
+            ) : null}
+          </label>
+          <label>
+            추론 강도
+            <select
+              name="reasoningEffort"
+              aria-label="추론 강도"
+              value={form.reasoningEffort}
+              onChange={(event) => setForm({ ...form, reasoningEffort: event.target.value })}
+            >
+              <option value="default">모델 기본값</option>
+              <option value="low">낮음</option>
+              <option value="medium">보통</option>
+              <option value="high">높음</option>
+            </select>
+            <small className="provider-help">지원하는 OpenAI 계열 모델에만 요청 옵션으로 전달됩니다.</small>
           </label>
           {keyProvider ? (
             <>

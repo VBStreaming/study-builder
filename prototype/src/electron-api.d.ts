@@ -51,12 +51,14 @@ type RevisionedDocument = {
   readonly document: WikiDocument
 }
 type ProviderType = "openai" | "gemini" | "openai-compatible" | "codex"
+type ReasoningEffort = "default" | "low" | "medium" | "high"
 type ProviderMetadata = {
   readonly id: string
   readonly name: string
   readonly type: ProviderType
   readonly baseUrl: string
   readonly model: string
+  readonly reasoningEffort: ReasoningEffort
   readonly hasKey: boolean
   readonly maskedKey: string | null
   readonly isDefault: boolean
@@ -199,7 +201,8 @@ interface StudyBuilderApi {
   }
   readonly provider: {
     readonly list: () => Promise<IpcResult<readonly ProviderMetadata[]>>
-    readonly save: (input: { readonly id?: string; readonly name: string; readonly type: ProviderType; readonly baseUrl: string; readonly model: string; readonly apiKey?: string; readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean }) => Promise<IpcResult<ProviderMetadata>>
+    readonly listModels: (input: { readonly providerId: string }) => Promise<IpcResult<{ readonly models: readonly string[] }>>
+    readonly save: (input: { readonly id?: string; readonly name: string; readonly type: ProviderType; readonly baseUrl: string; readonly model: string; readonly reasoningEffort: ReasoningEffort; readonly apiKey?: string; readonly persistKey: boolean; readonly sessionOnlyConfirmed: boolean }) => Promise<IpcResult<ProviderMetadata>>
     readonly test: (input: { readonly providerId: string; readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly latencyMs: number; readonly model: string }>>
     readonly cancelTest: (input: { readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly cancelled: boolean }>>
     readonly setDefault: (input: { readonly providerId: string }) => Promise<IpcResult<ProviderMetadata>>
@@ -211,6 +214,7 @@ interface StudyBuilderApi {
   }
   readonly assistant: {
     readonly preview: (input: { readonly relativePath: string; readonly prompt: string }) => Promise<IpcResult<{ readonly previewToken: string; readonly expiresAt: number; readonly manifest: AssistantContextManifest; readonly byteCount: number }>>
+    readonly previewWiki: (input: { readonly documentId: string; readonly blockId: string; readonly selectedText: string; readonly question: string }) => Promise<IpcResult<{ readonly previewToken: string; readonly expiresAt: number; readonly manifest: AssistantContextManifest; readonly byteCount: number }>>
     readonly start: (input: { readonly previewToken: string; readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string }>>
     readonly cancel: (input: { readonly requestId: string }) => Promise<IpcResult<{ readonly requestId: string; readonly cancelled: boolean }>>
     readonly onChunk: (listener: (event: { readonly requestId: string; readonly sequence: number; readonly text: string }) => void) => Unsubscribe
