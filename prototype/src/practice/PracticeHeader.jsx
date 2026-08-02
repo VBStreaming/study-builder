@@ -1,10 +1,7 @@
 import {
   PanelTop,
-  Settings,
   Wrench,
 } from "lucide-react";
-import { useState } from "react";
-import { ProviderSettingsDialog } from "../settings/ProviderSettingsDialog.jsx";
 import { CourseWorkspaceHeader } from "../wiki/CourseWorkspaceHeader.jsx";
 import {
   IconAction,
@@ -25,7 +22,6 @@ export function PracticeHeader({
   query,
   onQueryChange,
 }) {
-  const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
   const statusTone =
     !workspaceConnected
       ? "neutral"
@@ -59,11 +55,6 @@ export function PracticeHeader({
       searchPlaceholder="프로젝트 파일 검색"
       searchDisabled={!workspaceConnected}
       onHome={onHome}
-      overlay={
-        providerSettingsOpen ? (
-          <ProviderSettingsDialog onClose={() => setProviderSettingsOpen(false)} />
-        ) : null
-      }
     >
       <SegmentedControl
         value={focusMode}
@@ -84,12 +75,6 @@ export function PracticeHeader({
       </IconAction>
       <IconAction label="패널 구성 초기화" onClick={onResetLayout}>
         <PanelTop size={17} />
-      </IconAction>
-      <IconAction
-        label="AI 제공자 설정"
-        onClick={() => setProviderSettingsOpen(true)}
-      >
-        <Settings size={17} />
       </IconAction>
     </CourseWorkspaceHeader>
   );

@@ -103,8 +103,7 @@ export function createAppTabSession(initialTab = HOME_APP_TAB) {
   return {
     tabs,
     activeId: initialTab.id,
-    history: [initialTab],
-    historyIndex: 0,
+    historyByTab: { [initialTab.id]: { entries: [initialTab], index: 0 } },
     lastClosed: null,
   };
 }
@@ -115,32 +114,36 @@ export function openAppTab(session, tab, options = {}) {
     return tabs === session.tabs ? session : { ...session, tabs };
   }
   if (options.recordHistory === false) {
-    const history = [...session.history];
-    if (history.length === 0) history.push(tab);
-    else history[session.historyIndex] = tab;
+    const current = session.historyByTab[tab.id] ?? { entries: [], index: 0 };
+    const entries = [...current.entries];
+    if (entries.length === 0) entries.push(tab);
+    else entries[current.index] = tab;
     return {
       ...session,
       tabs,
       activeId: tab.id,
-      history,
+      historyByTab: { ...session.historyByTab, [tab.id]: { entries, index: current.index } },
     };
   }
 
-  const currentHistoryTab = session.history[session.historyIndex];
+  const current = session.historyByTab[tab.id] ?? { entries: [], index: -1 };
+  const currentHistoryTab = current.entries[current.index];
   if (currentHistoryTab && sameTab(currentHistoryTab, tab)) {
     if (tabs === session.tabs && session.activeId === tab.id) return session;
     return { ...session, tabs, activeId: tab.id };
   }
-  const history = [
-    ...session.history.slice(0, session.historyIndex + 1),
+  const entries = [
+    ...current.entries.slice(0, current.index + 1),
     tab,
   ];
   return {
     ...session,
     tabs,
     activeId: tab.id,
-    history,
-    historyIndex: history.length - 1,
+    historyByTab: {
+      ...session.historyByTab,
+      [tab.id]: { entries, index: entries.length - 1 },
+    },
   };
 }
 
@@ -155,12 +158,10 @@ export function updateActiveAppTab(session, route, options = {}) {
 
 export function updateAppTab(session, tab) {
   const tabs = upsertTab(session.tabs, tab);
-  const history = session.history.map((entry, index) =>
-    index === session.historyIndex && entry.id === tab.id ? tab : entry,
-  );
-  return tabs === session.tabs && history.every((entry, index) => entry === session.history[index])
-    ? session
-    : { ...session, tabs, history };
+  const current = session.historyByTab[tab.id];
+  if (!current) return tabs === session.tabs ? session : { ...session, tabs };
+  const entries = current.entries.map((entry, index) => index === current.index ? tab : entry);
+  return { ...session, tabs, historyByTab: { ...session.historyByTab, [tab.id]: { ...current, entries } } };
 }
 
 /** @param {string} sourceId @param {string | null} targetId */
@@ -187,46 +188,33 @@ export function closeAppTab(session, tabId) {
   const activeId = session.activeId === tabId
     ? (tabs[index] ?? tabs[index - 1] ?? tabs[0] ?? HOME_APP_TAB).id
     : session.activeId;
-  const available = new Set(tabs.map((tab) => tab.id));
-  const historyBeforeCurrent = session.history
-    .slice(0, session.historyIndex + 1)
-    .filter((entry) => entry.id !== tabId && available.has(entry.id));
-  const historyAfterCurrent = session.history
-    .slice(session.historyIndex + 1)
-    .filter((entry) => entry.id !== tabId && available.has(entry.id));
+  const historyByTab = { ...session.historyByTab };
+  delete historyByTab[tabId];
   const activeTab = tabs.find((tab) => tab.id === activeId) ?? HOME_APP_TAB;
-  if (!sameTab(historyBeforeCurrent.at(-1) ?? {}, activeTab)) {
-    historyBeforeCurrent.push(activeTab);
-  }
-  const history = [...historyBeforeCurrent, ...historyAfterCurrent];
+  if (!historyByTab[activeId]) historyByTab[activeId] = { entries: [activeTab], index: 0 };
   return {
     ...session,
     tabs,
     activeId,
-    history,
-    historyIndex: Math.max(0, historyBeforeCurrent.length - 1),
+    historyByTab,
     lastClosed: closing,
   };
 }
 
 export function moveAppTabHistory(session, direction) {
   const delta = direction === "back" ? -1 : 1;
-  const available = new Set(session.tabs.map((tab) => tab.id));
-  let nextIndex = session.historyIndex + delta;
-  while (
-    nextIndex >= 0 &&
-    nextIndex < session.history.length &&
-    !available.has(session.history[nextIndex].id)
-  ) {
-    nextIndex += delta;
-  }
-  if (nextIndex < 0 || nextIndex >= session.history.length) return session;
-  const destination = session.history[nextIndex];
+  const current = session.historyByTab[session.activeId];
+  if (!current) return session;
+  const nextIndex = current.index + delta;
+  if (nextIndex < 0 || nextIndex >= current.entries.length) return session;
+  const destination = current.entries[nextIndex];
   return {
     ...session,
     tabs: upsertTab(session.tabs, destination),
-    activeId: destination.id,
-    historyIndex: nextIndex,
+    historyByTab: {
+      ...session.historyByTab,
+      [session.activeId]: { ...current, index: nextIndex },
+    },
   };
 }
 

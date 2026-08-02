@@ -7,6 +7,7 @@ import { findPracticeStep } from "./practice/practiceData.js";
 import { SpringWikiScreen } from "./wiki/SpringWikiScreen.jsx";
 import { ComponentShowcase } from "./ui/ComponentShowcase.jsx";
 import { IconAction } from "./ui/UiPrimitives.jsx";
+import { ProviderSettingsDialog } from "./settings/ProviderSettingsDialog.jsx";
 import { WindowTitleBar } from "./window/WindowTitleBar.jsx";
 import {
   canMoveAppTabHistory,
@@ -41,6 +42,7 @@ export function StudyBuilderApp() {
   const builder = useStudyBuilderState();
   const [learning, setLearning] = useState(createLearningState);
   const [tabSession, setTabSession] = useState(createAppTabSession);
+  const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
   const learningRef = useRef(learning);
   const tabSessionRef = useRef(tabSession);
   const wikiCleanupRef = useRef(null);
@@ -207,8 +209,12 @@ export function StudyBuilderApp() {
       const tab = options.newTab ? createDuplicateAppTab(route) : route;
       const previous = tabSessionRef.current;
       if (options.newTab) {
-        replaceTabSession(openAppTab(previous, tab, { activate: false }));
-        return true;
+        const next = openAppTab(previous, tab, { activate: options.activateNewTab === true });
+        replaceTabSession(next);
+        if (!options.activateNewTab) return true;
+        const opened = await navigateToTab(tab, options.statePatch);
+        if (!opened) replaceTabSession(previous);
+        return opened;
       }
       const updated = updateActiveAppTab(previous, tab);
       const destination = findAppTab(updated, updated.activeId) ?? tab;
@@ -310,24 +316,6 @@ export function StudyBuilderApp() {
     return <ComponentShowcase />;
   }
 
-  const openNewDocument = async () => {
-    if (!builder.state) return;
-    const previous = tabSessionRef.current;
-    const wikiRoute = createTabFor(
-      "spring-wiki",
-      builder.state.book,
-      builder.state.page,
-    );
-    if (!(await navigateToTab(wikiRoute))) return;
-    const created = await builder.createDocument();
-    if (!created) return;
-    send({ type: "EDIT_DOCUMENT" });
-    const createdTab = createDuplicateAppTab(
-      createTabFor("spring-wiki", created.bookId, created.id, created.title),
-    );
-    replaceTabSession(openAppTab(previous, createdTab));
-  };
-
   const titleBar = (
     <WindowTitleBar
       tabs={tabSession.tabs}
@@ -338,7 +326,16 @@ export function StudyBuilderApp() {
       onClose={closeTab}
       onGoBack={() => void moveHistory("back")}
       onGoForward={() => void moveHistory("forward")}
-      onNewTab={() => void openNewDocument()}
+      books={builder.state?.library?.books ?? []}
+      onOpenBook={(book) =>
+        void open(
+          book.id === "economics" ? "legacy" : "spring-wiki",
+          book.id,
+          book.currentPageId,
+          { newTab: true, activateNewTab: true },
+        )
+      }
+      onOpenSettings={() => setProviderSettingsOpen(true)}
       onReorder={(sourceId, targetId) =>
         replaceTabSession(reorderAppTab(tabSessionRef.current, sourceId, targetId))
       }
@@ -532,6 +529,9 @@ export function StudyBuilderApp() {
       </div>
       {builder.status === "ready" && builder.error ? (
         <div className="app-operation-error" role="alert">{builder.error}</div>
+      ) : null}
+      {providerSettingsOpen ? (
+        <ProviderSettingsDialog onClose={() => setProviderSettingsOpen(false)} />
       ) : null}
     </div>
   );

@@ -78,7 +78,8 @@ html[data-runtime="browser"] .window-titlebar-leading {
 }
 
 .window-history-actions button,
-.window-new-tab {
+.window-new-tab,
+.window-settings {
   width: 30px;
   height: 30px;
   display: grid;
@@ -92,7 +93,8 @@ html[data-runtime="browser"] .window-titlebar-leading {
 }
 
 .window-history-actions button:hover:not(:disabled),
-.window-new-tab:hover {
+.window-new-tab:hover,
+.window-settings:hover {
   background: var(--surface-hover);
   color: var(--ink);
 }
@@ -219,6 +221,72 @@ html[data-runtime="browser"] .window-titlebar-leading {
   align-self: center;
   flex: 0 0 auto;
   margin-left: 4px;
+}
+
+.window-library-picker {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  -webkit-app-region: no-drag;
+}
+
+.window-library-menu {
+  position: absolute;
+  z-index: 300;
+  top: 43px;
+  left: 0;
+  width: min(360px, calc(100vw - 32px));
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 16px 48px rgba(36, 47, 40, 0.18);
+  color: var(--ink);
+}
+
+.window-library-menu > input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--soft);
+  color: inherit;
+}
+
+.window-library-menu [role="listbox"] {
+  max-height: 320px;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+.window-library-menu [role="option"] {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.window-library-menu [role="option"]:hover {
+  background: var(--surface-hover);
+}
+
+.window-library-menu small,
+.window-library-menu p {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.window-settings {
+  align-self: center;
+  flex: 0 0 auto;
+  margin-left: 2px;
 }
 
 .window-titlebar-drag-tail {

@@ -5,9 +5,10 @@ import {
   FlaskConical,
   Home,
   Plus,
+  Settings,
   X,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const icons = {
   home: Home,
@@ -24,9 +25,14 @@ export function WindowTitleBar({
   onClose,
   onGoBack,
   onGoForward,
-  onNewTab,
+  books = [],
+  onOpenBook,
+  onOpenSettings,
   onReorder,
 }) {
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const libraryRef = useRef(null);
   const tabRefs = useRef(new Map());
   const activeIdRef = useRef(activeId);
   activeIdRef.current = activeId;
@@ -37,6 +43,20 @@ export function WindowTitleBar({
       inline: "nearest",
     });
   }, [activeId, tabs.length]);
+
+  useEffect(() => {
+    if (!libraryOpen) return undefined;
+    const close = (event) => {
+      if (!libraryRef.current?.contains(event.target)) setLibraryOpen(false);
+    };
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [libraryOpen]);
+
+  const normalizedQuery = query.trim().toLowerCase();
+  const visibleBooks = normalizedQuery
+    ? books.filter((book) => `${book.title} ${book.goal ?? ""}`.toLowerCase().includes(normalizedQuery))
+    : books;
 
   const focusTabAt = (index) => {
     const tab = tabs[index];
@@ -167,14 +187,56 @@ export function WindowTitleBar({
         </div>
       </div>
 
+      <div className="window-library-picker" ref={libraryRef}>
+        <button
+          type="button"
+          className="window-new-tab"
+          aria-label="학습서 새 탭 열기"
+          title="학습서 새 탭 열기"
+          aria-expanded={libraryOpen}
+          onClick={() => setLibraryOpen((open) => !open)}
+        >
+          <Plus size={17} />
+        </button>
+        {libraryOpen ? (
+          <div className="window-library-menu" role="dialog" aria-label="학습서 선택">
+            <input
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="학습서 검색"
+              aria-label="학습서 검색"
+            />
+            <div role="listbox" aria-label="학습서 목록">
+              {visibleBooks.map((book) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  key={book.id}
+                  onClick={() => {
+                    setLibraryOpen(false);
+                    setQuery("");
+                    onOpenBook(book);
+                  }}
+                >
+                  <strong>{book.title}</strong>
+                  <small>{book.kind === "practice" ? "실습형 학습서" : "위키형 학습서"}</small>
+                </button>
+              ))}
+              {visibleBooks.length === 0 ? <p>일치하는 학습서가 없습니다.</p> : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
       <button
         type="button"
-        className="window-new-tab"
-        aria-label="새 위키 문서 탭 열기"
-        title="새 위키 문서 탭 열기"
-        onClick={onNewTab}
+        className="window-settings"
+        aria-label="AI 제공자 설정"
+        title="AI 제공자 설정"
+        onClick={onOpenSettings}
       >
-        <Plus size={17} />
+        <Settings size={16} />
       </button>
       <div
         className="window-titlebar-drag-tail"

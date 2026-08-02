@@ -95,12 +95,14 @@
   display: grid;
   grid-template-columns: 74px minmax(0, 1fr);
   gap: var(--space-2);
-  overflow: hidden;
   color: var(--muted);
   font-size: var(--type-caption);
   line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+}
+
+.book-details > span > :last-child {
+  overflow-wrap: anywhere;
 }
 
 .book-details small {

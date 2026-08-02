@@ -102,6 +102,25 @@ describe("application title-bar tabs", () => {
       .toBe("spring-service")
   })
 
+  it("keeps navigation history local to each tab", () => {
+    const primary = openAppTab(createAppTabSession(), wiki)
+    const secondary = createDuplicateAppTab(createAppTab({
+      screen: "spring-wiki",
+      book: "spring",
+      page: "spring-service",
+      title: "Service",
+    }))
+    const withSecondary = openAppTab(primary, secondary)
+    const secondaryNext = { ...secondary, page: "spring-entity", title: "Entity" }
+    const navigated = openAppTab(withSecondary, secondaryNext)
+    const primaryActive = openAppTab(navigated, wiki)
+
+    expect(canMoveAppTabHistory(primaryActive, "back")).toBe(false)
+    expect(moveAppTabHistory(openAppTab(primaryActive, secondaryNext), "back").tabs
+      .find((tab: { readonly id: string }) => tab.id === secondary.id)?.page)
+      .toBe("spring-service")
+  })
+
   it("does not create a new session when the active route is reopened unchanged", () => {
     const session = openAppTab(createAppTabSession(), wiki)
 

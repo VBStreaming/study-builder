@@ -27,7 +27,7 @@ test("stacks and restores opened application surfaces in the custom title bar", 
     await expect(tabs.nth(1)).toContainText("Spring Boot 실습")
 
     await page.getByRole("button", { name: "이전 화면" }).click()
-    await expect(page.getByRole("heading", { name: "오늘 이어서 배울까요?" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Chapter 00. Spring Boot 프로젝트 생성" })).toBeVisible()
     await page.getByRole("button", { name: "다음 화면" }).click()
     await expect(page.getByTestId("practice-screen")).toBeVisible()
 
@@ -46,15 +46,17 @@ test("stacks and restores opened application surfaces in the custom title bar", 
   }
 })
 
-test("creates a real wiki document from the title-bar plus button", async ({}, testInfo) => {
+test("opens a searchable learning-book picker from the title-bar plus button", async ({}, testInfo) => {
   const fixture = await launchElectron(testInfo)
   try {
-    await fixture.page.getByRole("button", { name: "새 위키 문서 탭 열기" }).click()
+    await fixture.page.getByRole("button", { name: "학습서 새 탭 열기" }).click()
+    await fixture.page.getByLabel("학습서 검색").fill("경제")
+    await fixture.page.getByRole("option", { name: /경제 뉴스를 읽기 위한 기초 경제학/ }).click()
 
-    await expect(fixture.page.getByLabel("문서 제목")).toHaveValue("새 문서")
     await expect(
-      fixture.page.getByTestId("window-titlebar").getByRole("tab", { name: "새 문서" }),
+      fixture.page.getByTestId("window-titlebar").getByRole("tab", { name: "기초 경제학" }),
     ).toBeVisible()
+    await expect(fixture.page.getByRole("heading", { name: "03-2. 기준금리" })).toBeVisible()
   } finally {
     await fixture.close()
   }

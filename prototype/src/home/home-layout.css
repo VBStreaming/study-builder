@@ -25,6 +25,10 @@
   width: 100%;
 }
 
+.home-header > .sb-book-identity {
+  min-width: 0;
+}
+
 .home-header-actions {
   min-width: 0;
   display: flex;
