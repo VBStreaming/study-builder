@@ -1,6 +1,6 @@
 # Study Builder Electron MVP 개발 계획
 
-> 상태: **피드백 P0/P1 구현 및 회귀 QA 완료, unsigned macOS 릴리스 후보 검증 중**
+> 상태: **피드백 P0/P1 구현 및 회귀 QA 완료, unsigned macOS 릴리스 후보 검증 완료**
 >
 > 기준일: 2026-07-31 · 대상: macOS 우선의 로컬 Electron 제품
 
@@ -14,6 +14,7 @@
 | 실습 계약 | 18개 단위에 산출물, 최소 2개 요구사항과 최소 2개 완료 기준을 정의하고 course build에서 검증한다. |
 | Provider | Main에서 모델 목록을 조회하고 Provider metadata에 추론 강도를 저장한다. API Key는 Renderer로 반환하지 않는다. |
 | 회귀 QA | TypeScript 통과, Vitest 46 files·240 tests, Sites 4 tests, Electron E2E 54 tests를 retry 0으로 통과했다. 1440·1280·1024 실제 Electron 캡처를 현재 기본 화면으로 갱신했다. |
+| 패키징 | macOS arm64 unsigned `.app`·DMG·ZIP 생성, ASAR 6,521 entries와 native `node-pty`·Spring 템플릿 감사, 패키지 실행·재시작 Smoke Test 1개를 통과했다. |
 
 릴리스 전 남은 핵심 작업은 manifest가 참조하는 단계별 Spring 검증 클래스 제공이다. 현재 시작 템플릿에는 `StudymateApplicationTests`만 있으므로 후반 실습 명령은 해당 테스트 소스가 추가되기 전에는 성공할 수 없다. classpath 기반 Eclipse JDT Language Server 통합도 아직 없으며 현재는 Monaco의 정적 Java 지원과 템플릿의 VS Code 확장 권장으로 제한한다.
 
