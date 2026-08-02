@@ -103,6 +103,15 @@ export function LearningGuide({
             <ul>{current.task.map((item) => <li key={item}>{item}</li>)}</ul>
           )}
         </div>
+        <section className="guide-contract" aria-labelledby="guide-contract-title">
+          <span id="guide-contract-title">구현 계약</span>
+          <strong>{current.deliverable}</strong>
+          <ul>{current.requirements.map((item) => <li key={item}>{item}</li>)}</ul>
+        </section>
+        <section className="guide-acceptance" aria-labelledby="guide-acceptance-title">
+          <span id="guide-acceptance-title">완료 기준</span>
+          <ul>{current.acceptance.map((item) => <li key={item}>{item}</li>)}</ul>
+        </section>
         <div className="guide-check">
           <span>학습 확인</span>
           <ul>{current.check.map((item) => <li key={item}>{item}</li>)}</ul>

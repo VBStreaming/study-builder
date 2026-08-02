@@ -35,6 +35,8 @@
 .guide-outline > div > span,
 .guide-concepts > span,
 .task-box > span,
+.guide-contract > span,
+.guide-acceptance > span,
 .guide-check > span,
 .guide-action-group > span,
 .guide-command > span {
@@ -134,6 +136,8 @@
 
 .guide-concepts,
 .task-box,
+.guide-contract,
+.guide-acceptance,
 .guide-check {
   margin-top: var(--space-6);
   padding: var(--space-4);
@@ -146,6 +150,23 @@
   background: var(--paper);
 }
 
+.guide-contract {
+  border-color: var(--accent);
+  background: var(--accent-faint);
+}
+
+.guide-contract > strong {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--ink);
+  font-size: var(--type-ui);
+}
+
+.guide-acceptance {
+  border-color: var(--success-line);
+  background: var(--success-soft);
+}
+
 .guide-check {
   border-color: var(--success-line);
   background: var(--success-soft);
@@ -153,6 +174,8 @@
 
 .guide-concepts ul,
 .task-box ul,
+.guide-contract ul,
+.guide-acceptance ul,
 .guide-check ul {
   margin: var(--space-3) 0 0;
   padding-left: var(--space-5);

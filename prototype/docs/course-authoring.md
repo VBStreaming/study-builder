@@ -62,7 +62,7 @@ electron/storage/course-practice.ts
 public/course-assets/
 ```
 
-기본 강의 문서는 읽기 전용입니다. 사용자는 앱의 **내 문서로 복사**를 눌러 개인 문서로 만든 뒤 편집합니다. 이전 버전 기본 문서를 수정한 사용자 데이터는 마이그레이션할 때 `(이전 편집본)` 개인 문서로 보존됩니다.
+배포 학습서는 모두 읽기 전용입니다. 앱 안에서는 강의 원문을 추가·수정·삭제하지 않으며, 저자는 이 source 폴더와 manifest를 바꾼 뒤 다시 빌드합니다. 이전 버전에서 수정된 사용자 데이터는 마이그레이션할 때 원본을 잃지 않도록 별도 문서로 보존합니다.
 
 ## 2. 실습 단계 만들기
 
@@ -76,31 +76,46 @@ resources/course-sources/spring-course/practice-manifest.json
 
 ```json
 {
-  "id": 19,
-  "unitId": "spring-practice-19",
-  "pageId": "spring-chapter-06",
-  "sectionHeading": "소유자 권한 검사",
-  "chapter": "Chapter 06",
-  "title": "소유자 인가 확인",
-  "heading": "다른 사용자의 수정을 거부하세요",
-  "objective": "인증과 리소스 인가를 구분합니다.",
-  "concepts": ["Authentication", "ownerId", "403"],
-  "task": ["검사 위치를 찾습니다.", "실패 테스트를 작성합니다."],
-  "check": ["401과 403을 설명할 수 있습니다."],
-  "file": "src/main/java/com/ducami/studymate/domain/study/service/StudyService.java",
-  "verification": {
-    "kind": "command",
-    "commandId": "practice-19-test",
-    "display": "./gradlew test --tests '*StudyAuthorizationTest'",
-    "executable": "./gradlew",
-    "args": ["test", "--tests", "*StudyAuthorizationTest"]
-  }
+  "version": 3,
+  "units": [{
+    "id": 19,
+    "unitId": "spring-practice-19",
+    "pageId": "spring-chapter-06",
+    "sectionHeading": "소유자 권한 검사",
+    "chapter": "Chapter 06",
+    "title": "소유자 인가 확인",
+    "heading": "다른 사용자의 수정을 거부하세요",
+    "objective": "인증과 리소스 인가를 구분합니다.",
+    "concepts": ["Authentication", "ownerId", "403"],
+    "task": ["검사 위치를 찾습니다.", "실패 테스트를 작성합니다."],
+    "check": ["401과 403을 설명할 수 있습니다."],
+    "deliverable": "Study 소유자 인가 계약",
+    "requirements": [
+      "Controller가 인증 사용자의 userId를 Service에 전달합니다.",
+      "Service가 변경 전에 Study ownerId와 userId를 비교합니다."
+    ],
+    "acceptance": [
+      "본인 수정은 성공하고 다른 사용자의 수정은 HTTP 403입니다.",
+      "인증되지 않은 401과 권한이 없는 403을 구분합니다."
+    ],
+    "file": "src/main/java/com/ducami/studymate/domain/study/service/StudyService.java",
+    "verification": {
+      "kind": "command",
+      "commandId": "practice-19-test",
+      "display": "./gradlew test --tests '*StudyAuthorizationTest'",
+      "executable": "./gradlew",
+      "args": ["test", "--tests", "*StudyAuthorizationTest"]
+    }
+  }]
 }
 ```
 
 - `pageId`는 `course-manifest.json`의 실제 문서 ID여야 합니다.
 - `sectionHeading`은 해당 원문의 실제 제목과 일치해야 합니다.
 - `file`은 Workspace 기준 상대 경로만 사용합니다.
+- `deliverable`은 사용자가 이번 단계에서 완성할 API, Entity, Service 또는 확인 기록을 한 문장으로 적습니다.
+- `requirements`에는 Endpoint와 HTTP method, Request·Response 필드, 테이블·컬럼·자료형, Service 동작처럼 구현 전에 알아야 할 계약을 최소 두 개 적습니다.
+- `acceptance`에는 성공·실패 결과와 상태 코드, 저장 여부처럼 테스트로 판정할 완료 기준을 최소 두 개 적습니다.
 - `display`, `executable`, `args`는 정확히 일치하는 명령만 승인됩니다.
 - `command` 실습은 명령이 성공해야 완료됩니다.
 - `observation` 실습은 체크리스트를 확인하고 명령을 실행한 뒤 노트를 저장해야 완료됩니다.
@@ -139,9 +154,9 @@ npm run build:templates
 
 생성된 `resources/templates/spring-boot-rest.zip`은 직접 수정하지 않습니다. 완성 예시는 `resources/reference-sources/studymate-complete/`에만 두며 사용자 Workspace에는 복사하지 않습니다.
 
-## 4. 개인 위키 Markdown 만들기
+## 4. 별도 읽기 자료 Markdown 만들기
 
-강의 배포와 무관한 개인 자료는 앱에서 **Markdown 가져오기**로 추가할 수 있습니다.
+강의 배포와 무관한 읽기 자료도 source와 manifest에 등록해 배포합니다. 현재 상용 UI는 런타임 Markdown 가져오기나 사용자 편집 기능을 노출하지 않습니다.
 
 ````md
 # 나의 Spring 메모
@@ -157,7 +172,7 @@ class Example {}
 [Spring Boot 공식 문서](https://spring.io/projects/spring-boot)
 ````
 
-가져오기는 새 개인 문서를 만들며 기본 강의나 원본 파일을 덮어쓰지 않습니다. 파일은 UTF-8, `.md`, 1MB 이하만 허용됩니다.
+파일은 UTF-8 Markdown으로 저장하고, 빌드 전 repository에 API Key나 개인 정보가 포함되지 않았는지 확인합니다.
 
 ## 5. 검증
 
@@ -173,7 +188,7 @@ npm run test:e2e
 수동으로 다음을 확인합니다.
 
 1. 16개 문서가 부모·자식 목차로 표시되고 본문 검색이 동작합니다.
-2. 기본 강의는 읽기 전용이며 복사한 개인 문서만 편집됩니다.
+2. 배포 학습서는 읽기 전용이며 추가·수정 UI가 노출되지 않습니다.
 3. 실습 CTA는 연결된 본문 절에만 나타납니다.
 4. 18개 실습은 실행 또는 관찰 증거가 있어야 완료됩니다.
 5. 빈 폴더에 시작 템플릿을 만든 뒤 파일 저장, 터미널 실행, Workspace 재시작 복원이 동작합니다.

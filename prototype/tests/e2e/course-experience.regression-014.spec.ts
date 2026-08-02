@@ -13,6 +13,9 @@ test("keeps compact chapter navigation readable and progress truthful", async ({
     await fixture.page.getByRole("button", { name: "Spring Boot 환경 만들기" }).click()
     await expect(fixture.page.getByText("환경 준비됨").first()).toBeVisible()
     await fixture.page.getByRole("button", { name: "닫기", exact: true }).click()
+    await expect(fixture.page.getByText("구현 계약", { exact: true })).toBeVisible()
+    await expect(fixture.page.getByText("실행 가능한 Spring Boot 시작 프로젝트", { exact: true })).toBeVisible()
+    await expect(fixture.page.getByText("완료 기준", { exact: true })).toBeVisible()
 
     await fixture.page
       .getByRole("tablist", { name: "집중 모드" })

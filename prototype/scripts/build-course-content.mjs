@@ -14,6 +14,39 @@ const documentIdByPageId = new Map(
   manifest.documents.map((document) => [document.sourcePageId, document.id]),
 );
 
+if (practiceManifest.version !== 3 || !Array.isArray(practiceManifest.units)) {
+  throw new Error("practice-manifest.json은 version 3 units 배열이어야 합니다.");
+}
+const documentIds = new Set(manifest.documents.map((document) => document.id));
+const practiceIds = new Set();
+const commandIds = new Set();
+for (const unit of practiceManifest.units) {
+  const commandId = unit.verification?.commandId;
+  const stringList = (value) =>
+    Array.isArray(value)
+    && value.length >= 2
+    && value.every((item) => typeof item === "string" && item.trim().length >= 10);
+  if (
+    !Number.isSafeInteger(unit.id)
+    || typeof unit.unitId !== "string"
+    || practiceIds.has(unit.unitId)
+    || typeof commandId !== "string"
+    || commandIds.has(commandId)
+    || !documentIds.has(unit.pageId)
+    || typeof unit.deliverable !== "string"
+    || unit.deliverable.trim().length < 5
+    || !stringList(unit.requirements)
+    || !stringList(unit.acceptance)
+    || typeof unit.file !== "string"
+    || unit.file.startsWith("/")
+    || unit.file.split("/").includes("..")
+  ) {
+    throw new Error(`실습 계약이 올바르지 않습니다: ${unit.unitId ?? "unknown"}`);
+  }
+  practiceIds.add(unit.unitId);
+  commandIds.add(commandId);
+}
+
 function softenProse(value) {
   return value
     .replace(

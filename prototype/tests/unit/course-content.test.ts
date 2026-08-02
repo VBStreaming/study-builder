@@ -59,6 +59,9 @@ describe("Spring course content pack", () => {
     expect(practiceSteps).toHaveLength(18);
 
     for (const step of practiceSteps) {
+      expect(step.deliverable.length, `${step.title}: deliverable`).toBeGreaterThan(4);
+      expect(step.requirements.length, `${step.title}: requirements`).toBeGreaterThanOrEqual(2);
+      expect(step.acceptance.length, `${step.title}: acceptance`).toBeGreaterThanOrEqual(2);
       const document = SPRING_COURSE_WIKI_DOCUMENTS.find(
         (candidate) => candidate.id === step.pageId,
       );
