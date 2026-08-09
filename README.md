@@ -6,6 +6,14 @@ AI는 선택 기능입니다. AI를 사용하지 않아도 위키, 파일 편집
 
 현재 MVP의 원칙은 **로컬 우선**, **사용자 승인**, **기존 파일 비파괴**, **BYOP(Bring Your Own Provider)**입니다. 클라우드 계정, 동기화, 협업, 결제와 자동 업데이트는 포함하지 않습니다.
 
+## 개발 문서
+
+이 저장소의 `prototype/`은 역사적인 디렉터리 이름입니다. 개발 대상은 시연용
+프로토타입이 아니라 실제 파일·저장 데이터·프로세스·Provider를 사용하는 Electron
+제품입니다. 새 기능을 만들기 전에 [프로덕션 개발 계약](docs/production-development-contract.md)을
+읽고, 런타임 하드코딩 금지·실제 IPC 경계·실패 처리·재시작 복원·완료 증거 규칙을
+따르십시오.
+
 ## 현재 MVP 기능
 
 - 홈, 위키 문서, 실습 화면을 누적하는 커스텀 Electron 상단 탭 Bar
@@ -148,7 +156,7 @@ npm run dev
 
 ## 학습서 콘텐츠 만들기
 
-현재 상용 UI의 배포 학습서는 읽기 전용입니다. 앱 안에서 새 문서를 만들거나 Markdown을 가져오고 원문을 수정하지 않습니다. 콘텐츠 저자는 `prototype/resources/course-sources/` 아래 Markdown과 manifest를 수정한 뒤 `npm run build:course`로 Renderer 콘텐츠와 Electron seed를 함께 생성합니다.
+배포 학습서 원문은 읽기 전용으로 보호합니다. 사용자는 읽기 전용 원문을 덮어쓰지 않고 개인 학습서에서 새 문서 생성, UTF-8 Markdown 가져오기, 블록 편집과 저장을 수행할 수 있습니다. 콘텐츠 저자는 `prototype/resources/course-sources/` 아래 Markdown과 manifest를 수정한 뒤 `npm run build:course`로 Renderer 콘텐츠와 Electron seed를 함께 생성합니다.
 
 실습 계약은 `practice-manifest.json`, 시작 프로젝트는 `prototype/resources/template-sources/spring-boot-rest/`에서 관리합니다. 자세한 스키마와 생성물 경계는 [강의 자료 제작 방법](prototype/docs/course-authoring.md)을 참고하십시오.
 

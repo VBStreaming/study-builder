@@ -9,6 +9,7 @@ const sourceRoot = join(prototypeRoot, "resources", "template-sources", "spring-
 const outputPath = join(prototypeRoot, "resources", "templates", "spring-boot-rest.zip");
 const DOS_TIME = 0;
 const DOS_DATE = 33; // 1980-01-01
+const IGNORED_TEMPLATE_DIRECTORIES = new Set([".gradle", "build", "out", "target", "node_modules"]);
 
 const crcTable = new Uint32Array(256);
 for (let index = 0; index < 256; index += 1) {
@@ -33,7 +34,9 @@ async function collectFiles(directory) {
   entries.sort((left, right) => left.name.localeCompare(right.name, "en"));
   for (const entry of entries) {
     const absolutePath = join(directory, entry.name);
-    if (entry.isDirectory()) output.push(...await collectFiles(absolutePath));
+    if (entry.isDirectory() && !IGNORED_TEMPLATE_DIRECTORIES.has(entry.name)) {
+      output.push(...await collectFiles(absolutePath));
+    }
     else if (entry.isFile()) output.push(absolutePath);
     else throw new Error(`Unsupported template entry: ${absolutePath}`);
   }

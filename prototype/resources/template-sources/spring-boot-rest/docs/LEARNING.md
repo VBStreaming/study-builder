@@ -9,23 +9,27 @@
 - `src/main/java/com/ducami/studymate/StudymateApplication.java`: 애플리케이션 시작점입니다.
 - `src/main/resources/application.yaml`: 실행 환경의 기본 설정입니다.
 - `src/test/java/com/ducami/studymate/StudymateApplicationTests.java`: Spring Context 시작 여부를 확인합니다.
+- `src/test/java/com/ducami/studymate/practice/PracticeVerificationTests.java`: 각 Chapter의 계약을 확인하는 단계별 검증 테스트입니다.
 
 ## 실행 명령
 
 ```bash
-./gradlew test
+./gradlew test --tests '*StudymateApplicationTests'
 ./gradlew bootRun
 ```
 
 Windows PowerShell 또는 명령 프롬프트에서는 다음 명령을 사용합니다.
 
 ```powershell
-.\gradlew.bat test
+.\gradlew.bat test --tests "*StudymateApplicationTests"
 .\gradlew.bat bootRun
 ```
 
 ## 학습 원칙
 
 API의 요청과 응답을 먼저 정한 뒤 Entity, Repository, DTO, Service, Controller를 필요한 순서로 작성합니다. 현재 Chapter의 테스트가 통과하기 전에는 다음 Chapter의 완성 코드를 먼저 복사하지 않습니다.
+
+각 실습 명령은 현재 단계의 검증 클래스만 실행합니다. 시작 프로젝트에서 아직 만들지 않은
+클래스를 참조하는 단계는 의도적으로 실패하므로, 실패 로그를 구현할 계약의 목록으로 사용합니다.
 
 장문 설명은 Study Builder 위키의 `spring-chapter-00`부터 `spring-chapter-06` 문서에서 확인합니다.

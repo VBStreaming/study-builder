@@ -32,6 +32,15 @@ afterEach(async () => {
 });
 
 describe("AppRepository", () => {
+  it("keeps bundled course pages read-only while exposing personal pages as editable", async () => {
+    const { repository: subject } = await repository();
+
+    expect((await subject.getWikiDocument("spring-chapter-00")).document.readOnly)
+      .toBe(true);
+    expect((await subject.getWikiDocument("economics-inflation")).document.readOnly)
+      .toBe(false);
+  });
+
   it("persists app position and restores it from a new repository", async () => {
     // Given
     const { root, repository: first } = await repository();
@@ -154,7 +163,7 @@ describe("AppRepository", () => {
     expect(completed.state.library.books[0]?.progress).toBe(6);
   });
 
-  it("updates built-in course documents in place and preserves them after restart", async () => {
+  it("protects built-in course documents from writes and preserves them after restart", async () => {
     const { root, repository: subject } = await repository();
     const course = await subject.getWikiDocument("spring-chapter-01");
     const blocks = course.document.blocks.map((block, index) =>
@@ -163,22 +172,15 @@ describe("AppRepository", () => {
         : block,
     );
 
-    const updated = await subject.updateWikiDocument({
+    await expect(subject.updateWikiDocument({
       documentId: course.document.id,
       expectedRevision: course.revision,
       title: "Chapter 01. 직접 편집한 조회 API",
       blocks,
-    });
-
-    expect(updated.document).toMatchObject({
-      id: course.document.id,
-      title: "Chapter 01. 직접 편집한 조회 API",
-      kind: "course",
-      readOnly: true,
-    });
+    })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
     await expect(subject.removeWikiDocument({
       documentId: course.document.id,
-      expectedRevision: updated.revision,
+      expectedRevision: course.revision,
     })).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
 
     const restored = new AppRepository(
@@ -187,7 +189,7 @@ describe("AppRepository", () => {
     );
     expect((await restored.getWikiDocument(course.document.id)).document)
       .toMatchObject({
-        title: "Chapter 01. 직접 편집한 조회 API",
+        title: course.document.title,
         readOnly: true,
       });
   });
@@ -223,7 +225,7 @@ describe("AppRepository", () => {
       bookId: "spring",
       title: "수정한 문서",
       kind: "user",
-      readOnly: true,
+      readOnly: false,
     }));
     await expect(subject.getWikiDocument(created.document.id)).rejects.toMatchObject({
       code: "NOT_FOUND",

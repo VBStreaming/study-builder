@@ -983,11 +983,18 @@ export function SpringWikiScreen({
   const [assistantStatus, setAssistantStatus] = useState("idle");
   const [answer, setAnswer] = useState("");
   const requestIdRef = useRef(null);
-  const editMode = documentMode === "edit";
+  const markdownInputRef = useRef(null);
+  const canAuthor =
+    document?.readOnly === false &&
+    typeof onCreateDocument === "function" &&
+    typeof onSaveDocument === "function" &&
+    typeof onRemoveDocument === "function";
+  const activeDocumentMode =
+    canAuthor ? documentMode : "read";
   const hasPractice = documents.some(
     (candidate) => (candidate.practiceUnitIds?.length ?? 0) > 0,
   );
-  const sourceCount = (editMode ? blocks : document?.blocks ?? [])
+  const sourceCount = (activeDocumentMode === "edit" ? blocks : document?.blocks ?? [])
     .filter((block) => block.type === "source").length;
 
   useEffect(() => {
@@ -1132,13 +1139,14 @@ export function SpringWikiScreen({
   };
 
   const changeEditMode = (next) => {
-    if (!next && !confirmDiscard()) return;
-    if (!next) {
+    const edit = next === "edit";
+    if (!edit && !confirmDiscard()) return;
+    if (!edit) {
       setTitle(document?.title ?? "");
       setBlocks(document?.blocks ?? []);
       setDirty(false);
     }
-    onDocumentModeChange(next ? "edit" : "read");
+    onDocumentModeChange(edit ? "edit" : "read");
   };
 
   const changeTitle = (value) => {
@@ -1152,6 +1160,8 @@ export function SpringWikiScreen({
     setDirty(true);
     setSaveState("idle");
   };
+
+  const openMarkdownPicker = () => markdownInputRef.current?.click();
 
   const openSources = () => {
     globalThis.document.getElementById("wiki-sources")?.scrollIntoView({
@@ -1233,7 +1243,35 @@ export function SpringWikiScreen({
         onOpenSources={openSources}
         onOpenQuestions={openQuestion}
         onHome={onHome}
-      />
+        documentMode={
+          canAuthor ? activeDocumentMode : null
+        }
+        onDocumentModeChange={changeEditMode}
+      >
+        {canAuthor ? (
+          <>
+            <input
+              ref={markdownInputRef}
+              type="file"
+              accept=".md,text/markdown"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void importMarkdown(file);
+              }}
+            />
+            <button type="button" onClick={() => void create()}>
+              <FilePlus2 size={16} aria-hidden="true" />
+              <span>새 문서</span>
+            </button>
+            <button type="button" onClick={openMarkdownPicker}>
+              <FileUp size={16} aria-hidden="true" />
+              <span>Markdown 가져오기</span>
+            </button>
+          </>
+        ) : null}
+      </CourseWorkspaceHeader>
       <div className="workspace course-wiki-workspace">
         <WikiToc
           documents={documents}
@@ -1251,6 +1289,19 @@ export function SpringWikiScreen({
               <h1>표시할 학습 문서가 없습니다.</h1>
               <p>학습서 콘텐츠가 설치되어 있는지 확인해 주세요.</p>
             </div>
+          ) : activeDocumentMode === "edit" && document.readOnly === false ? (
+            <EditableDocument
+              title={title}
+              blocks={blocks}
+              chapterLabel={document.chapterLabel}
+              readingMinutes={document.readingMinutes}
+              saveState={saveState}
+              deletable
+              onTitleChange={changeTitle}
+              onBlocksChange={changeBlocks}
+              onSave={() => void save()}
+              onDelete={() => void remove()}
+            />
           ) : (
             <ReadDocument
               document={document}

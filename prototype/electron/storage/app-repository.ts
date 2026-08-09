@@ -353,7 +353,7 @@ function externalDocument(
       ...noteBlocks,
     ],
     kind: metadata === undefined ? "user" : "course",
-    readOnly: true,
+    readOnly: metadata !== undefined,
     parentId: metadata?.parentId ?? null,
     order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
     chapterLabel: metadata?.chapterLabel ?? null,
@@ -497,7 +497,7 @@ export class AppRepository {
             bookId,
             title,
             kind: metadata === undefined ? "user" as const : "course" as const,
-            readOnly: true,
+            readOnly: metadata !== undefined,
             parentId: metadata?.parentId ?? null,
             order: metadata?.order ?? Number.MAX_SAFE_INTEGER,
             chapterLabel: metadata?.chapterLabel ?? null,
@@ -551,6 +551,9 @@ export class AppRepository {
   updateWikiDocument(input: WikiWrite): Promise<RevisionedDocument> {
     return this.write(input.expectedRevision, (current) => {
       this.findDocument(current, input.documentId);
+      if (SPRING_COURSE_DOCUMENT_IDS.has(input.documentId)) {
+        throw new IpcContractError("PERMISSION_DENIED");
+      }
       return {
         ...current,
         wikiDocuments: current.wikiDocuments.map((document) =>

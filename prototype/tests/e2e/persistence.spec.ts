@@ -135,18 +135,36 @@ test("persists wiki CRUD and rejects stale writes across restart", async ({}, te
 
     await expect(page.getByLabel("읽기 또는 편집 모드")).toHaveCount(0);
     const updated = await page.evaluate(async () => {
-      const current = await window.studyBuilder?.wiki.get({ documentId: "spring-chapter-00" });
-      if (!current?.ok) return current;
-      return window.studyBuilder?.wiki.update({
-        documentId: current.value.document.id,
-        expectedRevision: current.value.revision,
-        title: "Controller CRUD 검증",
-        blocks: current.value.document.blocks.map((block, index) => index === 0
-          ? { ...block, content: "재시작 뒤에도 남는 본문" }
-          : block),
+      const course = await window.studyBuilder?.wiki.get({ documentId: "spring-chapter-00" });
+      if (!course?.ok) return course;
+      const forbidden = await window.studyBuilder?.wiki.update({
+        documentId: course.value.document.id,
+        expectedRevision: course.value.revision,
+        title: "강의 원문을 덮어쓰면 안 됩니다",
+        blocks: course.value.document.blocks,
       });
+      const created = await window.studyBuilder?.wiki.create({
+        bookId: "spring",
+        title: "Controller CRUD 검증",
+        blocks: [{ id: "persisted_block", type: "paragraph", content: "재시작 뒤에도 남는 본문" }],
+      });
+      if (!created?.ok) return created;
+      const personal = await window.studyBuilder?.wiki.update({
+        documentId: created.value.document.id,
+        expectedRevision: created.value.revision,
+        title: created.value.document.title,
+        blocks: created.value.document.blocks,
+      });
+      if (!personal?.ok) return personal;
+      const state = await window.studyBuilder?.appState.get();
+      if (!state?.ok) return state;
+      await window.studyBuilder?.appState.update({
+        expectedRevision: state.value.revision,
+        patch: { screen: "spring-wiki", mode: "wiki", page: personal.value.document.id },
+      });
+      return { forbidden: forbidden?.ok ? null : forbidden?.error.code };
     });
-    expect(updated?.ok).toBe(true);
+    expect(updated).toEqual({ forbidden: "PERMISSION_DENIED" });
   } finally {
     await app.close();
   }
@@ -177,8 +195,13 @@ test("persists wiki CRUD and rejects stale writes across restart", async ({}, te
         confirmed: true,
       });
       const listedAfter = await window.studyBuilder?.wiki.list({ bookId: "spring" });
+      const listed = await window.studyBuilder?.wiki.list({ bookId: "spring" });
+      const currentItem = listed?.ok
+        ? listed.value.find((item) => item.title === "Controller CRUD 검증")
+        : undefined;
+      if (currentItem === undefined) return { error: "personal-document-not-found" };
       const current = await window.studyBuilder?.wiki.get({
-        documentId: "spring-chapter-00",
+        documentId: currentItem.id,
       });
       if (!current?.ok) return current;
       const failed = await window.studyBuilder?.wiki.update({
@@ -188,7 +211,7 @@ test("persists wiki CRUD and rejects stale writes across restart", async ({}, te
         blocks: current.value.document.blocks,
       });
       const after = await window.studyBuilder?.wiki.get({
-        documentId: "spring-chapter-00",
+        documentId: current.value.document.id,
       });
       return {
         createdWasListed: listedBefore?.ok && listedBefore.value.some((item) => item.id === created.value.document.id),

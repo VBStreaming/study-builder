@@ -45,7 +45,7 @@ describe("WorkspaceTemplateService", () => {
       guideFile: "docs/LEARNING.md",
       testCommand: "./gradlew test",
     })
-    expect(result.value.createdFiles).toBe(20)
+    expect(result.value.createdFiles).toBe(21)
     expect(result.value.archiveSha256).toMatch(/^[a-f0-9]{64}$/u)
     expect(await readFile(join(root, "build.gradle"), "utf8")).toContain("JavaLanguageVersion.of(21)")
     expect(await readFile(join(root, result.value.entryFile), "utf8")).toContain("@SpringBootApplication")

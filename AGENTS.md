@@ -3,6 +3,24 @@
 이 문서는 새 에이전트가 현재 작업을 안전하게 이어가기 위한 저장소 수준 안내서다.
 작업 시작 전 이 파일과 수정 대상 아래의 `prototype/AGENTS.md`를 모두 읽는다.
 
+## 0. 최우선 계약: 프로토타입이 아닌 프로덕션 제품
+
+Study Builder의 개발 목표는 화면 시연용 프로토타입이 아니라 실제 사용자 데이터,
+로컬 파일, 프로세스와 AI Provider를 안전하게 다루는 배포 가능한 Electron 제품이다.
+`prototype/`은 역사적인 디렉터리 이름일 뿐 품질 기준이 아니다.
+
+작업 시작 전 반드시 [`docs/production-development-contract.md`](docs/production-development-contract.md)를
+읽고 따른다. 특히 다음을 금지한다.
+
+- Renderer에 고정된 학습서, 진행률, 파일, 실행 결과 또는 AI 답변을 실제 데이터처럼 넣기
+- 파일·PTY·Provider를 호출하지 않고 `setTimeout`이나 로컬 상태로 성공을 연출하기
+- 브라우저 fallback이나 테스트 mock을 Electron 제품 기능의 완료 증거로 사용하기
+- 저장·실행 실패를 성공 Toast나 빈 결과로 숨기기
+
+기능 완료는 실제 Renderer → Preload → Main → 저장소·Workspace·프로세스·Provider
+왕복과 실패·취소·재시작 복원을 검증한 뒤에만 선언한다. 현재 공개 배포에 남은 서명,
+공증 등의 작업은 숨기거나 가짜로 대체하지 않는다.
+
 ## 1. 현재 제품 방향
 
 Study Builder는 로컬 우선 Electron 학습 애플리케이션이다.
@@ -15,6 +33,7 @@ Study Builder는 로컬 우선 Electron 학습 애플리케이션이다.
 
 상세 제품 결정과 반응형 규칙은 다음 문서가 기준이다.
 
+- `docs/production-development-contract.md`
 - `prototype/AGENTS.md`
 - `design.md`
 - `README.md`

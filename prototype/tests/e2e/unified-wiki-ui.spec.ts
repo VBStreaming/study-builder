@@ -100,3 +100,65 @@ test("renders wiki-only and practice-enabled books through the same wiki view", 
     await fixture.close();
   }
 });
+
+test("edits and imports a personal wiki document through the Electron repository", async ({}, testInfo) => {
+  let fixture = await launchElectron(testInfo);
+
+  try {
+    await fixture.page
+      .locator(".library-item")
+      .filter({ hasText: "경제 뉴스를 읽기 위한 기초 경제학" })
+      .getByRole("button")
+      .click();
+    await expect(fixture.page.getByLabel("읽기 또는 편집 모드")).toBeVisible();
+    await expect(
+      fixture.page.getByRole("button", { name: "Markdown 가져오기" }),
+    ).toBeVisible();
+
+    await fixture.page.locator('input[type="file"]').setInputFiles({
+      name: "개인 학습 메모.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# 개인 학습 메모\n\n직접 저장한 내용입니다.", "utf8"),
+    });
+    await expect(
+      fixture.page.getByRole("heading", { name: "개인 학습 메모" }),
+    ).toBeVisible();
+    await expect(fixture.page.getByText("직접 저장한 내용입니다.")).toBeVisible();
+
+    await fixture.page.getByRole("button", { name: "편집", exact: true }).click();
+    await fixture.page.getByLabel("문서 제목").fill("수정한 개인 학습 메모");
+    await fixture.page
+      .getByLabel("블록 내용")
+      .last()
+      .fill("편집 후에도 실제 저장소에 남는 내용입니다.");
+    await fixture.page.getByRole("button", { name: "저장", exact: true }).click();
+    await expect(fixture.page.getByText("저장되었습니다.")).toBeVisible();
+    const readButton = fixture.page.getByRole("button", { name: "읽기", exact: true });
+    await readButton.click();
+    await expect(readButton).toHaveClass(/active/u);
+    await expect(fixture.page.locator(".spring-wiki-editor")).toHaveCount(0);
+    await expect(
+      fixture.page.getByRole("heading", { name: "수정한 개인 학습 메모" }),
+    ).toBeVisible();
+    await expect(
+      fixture.page.getByText("편집 후에도 실제 저장소에 남는 내용입니다."),
+    ).toBeVisible();
+
+    const sandbox = {
+      root: fixture.root,
+      userData: fixture.userData,
+      workspace: fixture.workspace,
+      trash: fixture.trash,
+    };
+    await fixture.close({ removeRoot: false });
+    fixture = await launchElectron(testInfo, { sandbox });
+    await expect(
+      fixture.page.getByRole("heading", { name: "수정한 개인 학습 메모" }),
+    ).toBeVisible();
+    await expect(
+      fixture.page.getByText("편집 후에도 실제 저장소에 남는 내용입니다."),
+    ).toBeVisible();
+  } finally {
+    await fixture.close();
+  }
+});

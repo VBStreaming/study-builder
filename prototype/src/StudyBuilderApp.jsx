@@ -40,6 +40,7 @@ export function StudyBuilderApp() {
   const [learning, setLearning] = useState(createLearningState);
   const [tabSession, setTabSession] = useState(createAppTabSession);
   const [providerSettingsOpen, setProviderSettingsOpen] = useState(false);
+  const [wikiDocumentMode, setWikiDocumentMode] = useState("read");
   const learningRef = useRef(learning);
   const tabSessionRef = useRef(tabSession);
   const wikiCleanupRef = useRef(null);
@@ -371,16 +372,23 @@ export function StudyBuilderApp() {
       documentId,
       { newTab: options.newTab === true },
     );
+    if (opened && options.newTab !== true) setWikiDocumentMode("read");
     return opened ? (target ?? { id: documentId }) : null;
   };
 
   const createDocument = async (title, blocks) => {
     const created = await builder.createDocument(title, blocks);
     if (created) {
+      setWikiDocumentMode("edit");
       replaceTabSession(
         updateActiveAppTab(
           tabSessionRef.current,
-          createTabFor("spring-wiki", created.bookId, created.id, created.title),
+          createTabFor(
+            created.bookId === "economics" ? "legacy" : "spring-wiki",
+            created.bookId,
+            created.id,
+            created.title,
+          ),
           { recordHistory: false },
         ),
       );
@@ -402,7 +410,20 @@ export function StudyBuilderApp() {
     return saved;
   };
 
-  const removeDocument = async () => builder.removeDocument();
+  const removeDocument = async () => {
+    const removed = await builder.removeDocument();
+    if (removed) setWikiDocumentMode("read");
+    return removed;
+  };
+
+  const selectLegacyDocument = async (documentId, options = {}) => {
+    const target = builder.documents.find((item) => item.id === documentId);
+    const opened = await open("legacy", "economics", documentId, {
+      newTab: options.newTab === true,
+    });
+    if (opened && options.newTab !== true) setWikiDocumentMode("read");
+    return opened ? (target ?? { id: documentId }) : null;
+  };
 
   const savePracticeNote = async (note, runSummary) =>
     builder.savePracticeNote(note, runSummary);
@@ -460,11 +481,16 @@ export function StudyBuilderApp() {
               document={builder.document}
               documents={builder.documents}
               bookTitle={activeBook?.title}
-              onSelectDocument={(documentId, options = {}) =>
-                open("legacy", "economics", documentId, {
-                  newTab: options.newTab === true,
-                })
+              documentMode={wikiDocumentMode}
+              onDocumentModeChange={setWikiDocumentMode}
+              onDirtyChange={(dirty) =>
+                send({ type: dirty ? "EDIT_WIKI_BUFFER" : "SAVE_WIKI_DOCUMENT" })
               }
+              registerCleanup={registerWikiCleanup}
+              onSelectDocument={selectLegacyDocument}
+              onCreateDocument={createDocument}
+              onSaveDocument={saveDocument}
+              onRemoveDocument={removeDocument}
               onHome={() => void open("home")}
             />
           </div>
@@ -478,6 +504,8 @@ export function StudyBuilderApp() {
                 bookTitle={activeBook?.title}
                 operation={builder.operation}
                 error={builder.error}
+                documentMode={wikiDocumentMode}
+                onDocumentModeChange={setWikiDocumentMode}
                 onDirtyChange={(dirty) =>
                   send({ type: dirty ? "EDIT_WIKI_BUFFER" : "SAVE_WIKI_DOCUMENT" })
                 }

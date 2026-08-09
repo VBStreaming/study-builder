@@ -1,4 +1,23 @@
-# Prototype Instructions
+# Study Builder Product Instructions
+
+## Production product rule
+
+`prototype/` is a legacy directory name. Work in this directory targets the real
+Study Builder Electron product, not a disposable UI prototype. Read
+[`../docs/production-development-contract.md`](../docs/production-development-contract.md)
+before changing runtime behavior.
+
+- Do not hardcode user books, progress, Workspace files, command results, provider
+  responses, or AI answers into Renderer components.
+- Browser-only memory data is a review fallback, not a production implementation or
+  completion proof. Do not extend it for privileged features.
+- File, persistence, PTY, environment, Provider, and assistant behavior must use the
+  real Preload/Main boundary and include failure, cancellation, cleanup, and restart
+  verification.
+- Test fixtures and mock providers must remain test-only. They must exercise the real
+  production adapter and IPC path instead of becoming a runtime fallback.
+- If a production dependency is missing, show an actionable unavailable/error state.
+  Never fake success to keep the flow moving.
 
 Run the local server yourself and open the preview in the browser available to this environment. Do not give the user server-start instructions when you can run it.
 
@@ -6,11 +25,11 @@ Before making substantial visual changes, use the Product Design plugin's `get-c
 
 When implementing from a selected generated mock, treat that image as the source of truth for layout, component anatomy, density, spacing, color, typography, visible content, and hierarchy.
 
-Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts/prepare-sites-build.mjs`, and `tests/sites-worker.test.mjs` intact so the same local prototype can be handed to Sites. Before a Sites handoff, run `npm run build` and `npm run test:sites`; the build must leave `dist/client/index.html`, `dist/server/index.js`, and `dist/.openai/hosting.json`.
+Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts/prepare-sites-build.mjs`, and `tests/sites-worker.test.mjs` intact so the same product UI can be handed to Sites for review. Before a Sites handoff, run `npm run build` and `npm run test:sites`; the build must leave `dist/client/index.html`, `dist/server/index.js`, and `dist/.openai/hosting.json`.
 
 ## Durable Product Decisions
 
-- Treat the local React prototype as the primary review artifact; do not make Figma the only interactive deliverable.
+- Treat the local Electron-backed React application as the primary review artifact; do not make Figma the only interactive deliverable.
 - The home screen is a personal learning-book library, not a course marketplace or progress dashboard.
 - Model books as either `위키형 학습서` or `실습형 학습서`. Every book uses the same shared wiki renderer, header, table of contents, and reading canvas. Only practice-enabled books expose the Wiki/Learning workspace switch or open Learning Mode; economics, interest-rate, writing, and similar reading-first books hide those controls rather than using a separate legacy View.
 - In Wiki edit mode, paragraph blocks must support Notion-like mouse reordering from the block handle while preserving direct text editing and the existing block menu.

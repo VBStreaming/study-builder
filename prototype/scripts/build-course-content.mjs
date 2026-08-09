@@ -10,6 +10,13 @@ const manifest = JSON.parse(
 const practiceManifest = JSON.parse(
   await readFile(join(courseRoot, "practice-manifest.json"), "utf8"),
 );
+const practiceVerifierSource = await readFile(
+  join(
+    root,
+    "resources/template-sources/spring-boot-rest/src/test/java/com/ducami/studymate/practice/PracticeVerificationTests.java",
+  ),
+  "utf8",
+);
 const documentIdByPageId = new Map(
   manifest.documents.map((document) => [document.sourcePageId, document.id]),
 );
@@ -22,6 +29,7 @@ const practiceIds = new Set();
 const commandIds = new Set();
 for (const unit of practiceManifest.units) {
   const commandId = unit.verification?.commandId;
+  const testClass = unit.verification?.args?.at(-1)?.match(/^\*(\w+)$/u)?.[1];
   const stringList = (value) =>
     Array.isArray(value)
     && value.length >= 2
@@ -40,6 +48,9 @@ for (const unit of practiceManifest.units) {
     || typeof unit.file !== "string"
     || unit.file.startsWith("/")
     || unit.file.split("/").includes("..")
+    || (unit.verification.kind === "command"
+      && testClass !== "StudymateApplicationTests"
+      && !practiceVerifierSource.includes(`class ${testClass}`))
   ) {
     throw new Error(`실습 계약이 올바르지 않습니다: ${unit.unitId ?? "unknown"}`);
   }
