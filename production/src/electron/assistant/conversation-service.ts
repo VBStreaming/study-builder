@@ -42,13 +42,12 @@ export class ConversationService {
       this.history.push(user, assistant)
       return success({ message: assistant, context: context.value, history: [...this.history] })
     } finally {
-      this.active = null
+      if (this.active === controller) this.active = null
     }
   }
 
   cancel(): void {
     this.active?.abort()
-    this.active = null
   }
 
   reset(): void {
