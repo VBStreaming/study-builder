@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { test } from "node:test"
 
 import { JsonWorkspaceStore } from "../dist/electron/persistence/workspace-store.js"
+import { FileSystemService } from "../dist/electron/workspace/filesystem-service.js"
 import { WorkspaceSession } from "../dist/electron/workspace/workspace-session.js"
 
 async function sandbox() {
@@ -24,6 +25,20 @@ function store(filePath) {
   return new JsonWorkspaceStore({ filePath })
 }
 
+async function filesystem(root, workspaceName = "project") {
+  const workspace = await project(root, workspaceName)
+  const trash = join(root, "trash")
+  await mkdir(trash, { recursive: true })
+  return {
+    workspace,
+    trash,
+    service: new FileSystemService(
+      { currentRoot: () => workspace },
+      async (path) => rename(path, join(trash, basename(path))),
+    ),
+  }
+}
+
 test("restores an empty session when no workspace has been selected", async () => {
   const { root, stateFile } = await sandbox()
   try {
@@ -38,6 +53,94 @@ test("restores an empty session when no workspace has been selected", async () =
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("performs generic filesystem CRUD with revision checks and trash delegation", async () => {
+  const { root } = await sandbox()
+  try {
+    const { service, trash, workspace } = await filesystem(root)
+    const directory = await service.createDirectory("src")
+    assert.equal(directory.ok, true)
+    const created = await service.createFile("src/app.txt", "one")
+    assert.equal(created.ok, true)
+    if (!created.ok) return
+
+    const listed = await service.list()
+    assert.equal(listed.ok, true)
+    if (!listed.ok) return
+    assert.equal(listed.value.some((entry) => entry.relativePath === "src/app.txt"), true)
+
+    const read = await service.read("src/app.txt")
+    assert.equal(read.ok, true)
+    if (!read.ok) return
+    assert.equal(read.value.content, "one")
+
+    const written = await service.write({
+      relativePath: "src/app.txt",
+      content: "two",
+      expectedRevision: read.value.revision,
+    })
+    assert.equal(written.ok, true)
+    const stale = await service.write({
+      relativePath: "src/app.txt",
+      content: "three",
+      expectedRevision: read.value.revision,
+    })
+    assert.deepEqual(stale, {
+      ok: false,
+      error: {
+        code: "CONFLICT",
+        message: "파일이 외부에서 변경되었습니다. 다시 읽어 주세요.",
+        retryable: true,
+      },
+    })
+
+    const current = await service.read("src/app.txt")
+    assert.equal(current.ok, true)
+    if (!current.ok) return
+    const moved = await service.rename({
+      fromRelativePath: "src/app.txt",
+      toRelativePath: "src/main.txt",
+      expectedRevision: current.value.revision,
+    })
+    assert.equal(moved.ok, true)
+    if (!moved.ok) return
+    const trashed = await service.trash({
+      relativePath: "src/main.txt",
+      expectedRevision: moved.value.revision,
+      confirmed: true,
+    })
+    assert.deepEqual(trashed, { ok: true, value: { relativePath: "src/main.txt", trashed: true } })
+    assert.equal(await readFile(join(trash, "main.txt"), "utf8"), "two")
+    assert.equal(await readFile(join(workspace, "package.json"), "utf8"), "{\"name\":\"generic-project\"}\n")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("blocks traversal, symlink escape, sensitive files, and binary content", async () => {
+  const { root } = await sandbox()
+  const outside = await project(root, "outside")
+  try {
+    const { service, workspace } = await filesystem(root, "safe-project")
+    await service.createFile(".env", "TOKEN=hidden")
+    await service.createFile("image.bin", "\0binary")
+    await symlink(outside, join(workspace, "linked"), "dir")
+
+    assert.equal((await service.createFile("../escape.txt", "no")).error.code, "INVALID_PATH")
+    assert.equal((await service.read(".env")).error.code, "SENSITIVE_FILE")
+    assert.equal((await service.read("image.bin")).error.code, "BINARY_FILE")
+    assert.equal((await service.list("linked")).error.code, "PERMISSION_DENIED")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("requires a workspace and rejects mutations after close", async () => {
+  const service = new FileSystemService({ currentRoot: () => null }, async () => {})
+  assert.equal((await service.list()).error.code, "WORKSPACE_REQUIRED")
+  service.close()
+  assert.equal((await service.list()).error.code, "CLOSED")
 })
 
 test("picks and restores an arbitrary project without exposing its absolute path", async () => {
