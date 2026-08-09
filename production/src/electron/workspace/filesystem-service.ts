@@ -20,8 +20,11 @@ import {
   type RenameMutation,
   type TrashItem,
   type WorkspaceRootProvider,
+  type WorkspaceChangeListener,
+  type WorkspaceWatchHandle,
 } from "../../shared/filesystem-contracts.js"
 import { workspaceGrant, workspaceDestination, existingWorkspacePath, filesystemError, sensitiveFile } from "./path-policy.js"
+import { startWorkspaceWatch } from "./workspace-watcher.js"
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024
 const MAX_TREE_ENTRIES = 5000
@@ -97,6 +100,7 @@ async function writeAtomic(path: string, content: Uint8Array, mode: number): Pro
 
 export class FileSystemService {
   private closed = false
+  private watchHandle: WorkspaceWatchHandle | null = null
 
   constructor(
     private readonly rootProvider: WorkspaceRootProvider,
@@ -263,8 +267,19 @@ export class FileSystemService {
     }
   }
 
+  async watch(listener: WorkspaceChangeListener): Promise<Result<WorkspaceWatchHandle, FileSystemError>> {
+    const grant = this.grant()
+    if (!grant.ok) return grant
+    if (this.watchHandle !== null) return failure(filesystemError("CONFLICT"))
+    const started = await startWorkspaceWatch(grant.value.canonicalRoot, listener)
+    if (started.ok) this.watchHandle = started.value
+    return started
+  }
+
   close(): void {
     this.closed = true
+    this.watchHandle?.stop()
+    this.watchHandle = null
   }
 
   private grant(): Result<ReturnType<typeof workspaceGrant>, FileSystemError> {

@@ -143,6 +143,36 @@ test("requires a workspace and rejects mutations after close", async () => {
   assert.equal((await service.list()).error.code, "CLOSED")
 })
 
+test("watches external create, change, and remove events and stops cleanly", async () => {
+  const { root } = await sandbox()
+  try {
+    const { service, workspace } = await filesystem(root, "watched-project")
+    const changes = []
+    const watching = await service.watch((change) => changes.push(change))
+    assert.equal(watching.ok, true)
+    if (!watching.ok) return
+
+    const waitFor = async (kind, relativePath) => {
+      const started = Date.now()
+      while (!changes.some((change) => change.kind === kind && change.relativePath === relativePath)) {
+        if (Date.now() - started > 3000) throw new Error(`watch event timeout: ${kind} ${relativePath}`)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+
+    await writeFile(join(workspace, "external.txt"), "one")
+    await waitFor("created", "external.txt")
+    await writeFile(join(workspace, "external.txt"), "two")
+    await waitFor("changed", "external.txt")
+    await rm(join(workspace, "external.txt"))
+    await waitFor("removed", "external.txt")
+    watching.value.stop()
+    service.close()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("picks and restores an arbitrary project without exposing its absolute path", async () => {
   const { root, stateFile } = await sandbox()
   const workspace = await project(root, "node-project")

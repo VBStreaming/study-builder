@@ -56,3 +56,14 @@ export type WorkspaceRootProvider = {
 }
 
 export type TrashItem = (absolutePath: string) => Promise<void>
+
+export type WorkspaceChange = {
+  readonly kind: "created" | "changed" | "removed"
+  readonly relativePath: string
+}
+
+export type WorkspaceChangeListener = (change: WorkspaceChange) => void
+
+export type WorkspaceWatchHandle = {
+  readonly stop: () => void
+}
