@@ -154,6 +154,27 @@ async function openFile(path: string): Promise<void> {
   setStatus("File loaded")
 }
 
+async function reloadSelectedFile(): Promise<void> {
+  if (selectedPath === null || dirty) return
+  const result = await window.studyBuilder.file.read(selectedPath)
+  if (!result.ok) {
+    selectedPath = null
+    revision = null
+    savedContent = ""
+    if (editor !== null) {
+      editor.value = ""
+      editor.disabled = true
+    }
+    if (fileName !== null) fileName.textContent = "Select a text file"
+    if (save !== null) save.disabled = true
+    return resultError(result)
+  }
+  revision = result.value.revision
+  savedContent = result.value.content
+  if (editor !== null) editor.value = savedContent
+  setStatus("File reloaded after external change")
+}
+
 document.querySelector<HTMLButtonElement>("#pick")?.addEventListener("click", async () => {
   const result = await window.studyBuilder.workspace.pick()
   if (!result.ok) return resultError(result)
@@ -207,8 +228,15 @@ terminalInput?.addEventListener("keydown", (event) => {
 })
 
 unsubscribe = window.studyBuilder.workspace.onChanged((change) => {
-  void refresh()
-  if (change.relativePath === selectedPath && dirty) setStatus("File changed externally; reload before saving", true)
+  void (async () => {
+    await refresh()
+    if (change.relativePath !== selectedPath) return
+    if (dirty) {
+      setStatus("File changed externally; reload before saving", true)
+      return
+    }
+    await reloadSelectedFile()
+  })()
 })
 
 window.addEventListener("beforeunload", () => {
