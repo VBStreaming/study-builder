@@ -1,0 +1,13 @@
+appId: com.studybuilder.production
+productName: Study Builder
+directories:
+  output: release
+files:
+  - dist/**/*
+  - package.json
+asar: true
+asarUnpack:
+  - node_modules/node-pty/**/*
+linux:
+  target:
+    - dir
