@@ -53,6 +53,15 @@ app.innerHTML = `
     footer { display: flex; align-items: center; padding: 0 16px; border-top: 1px solid #28313c; color: #9aa7b5; font-size: 12px; }
     footer button { margin-left: auto; padding: 3px 8px; font-size: 11px; }
     .error { color: #ff9e9e; }
+    dialog { width: min(420px, calc(100vw - 32px)); border: 1px solid #3b4655; border-radius: 8px; background: #171e27; color: #e8ecf1; padding: 0; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+    dialog::backdrop { background: rgba(5, 8, 12, .72); }
+    dialog form { display: grid; gap: 16px; padding: 20px; }
+    dialog h2 { margin: 0; font-size: 16px; }
+    dialog input { width: 100%; border: 1px solid #3b4655; border-radius: 4px; background: #10161d; color: inherit; padding: 8px 10px; }
+    dialog input:focus, dialog button:focus-visible { outline: 2px solid #c16b56; outline-offset: 2px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    #dialog-confirm { background: #8f4436; border-color: #ad5947; }
+    #dialog-confirm:hover { background: #a65343; }
   </style>
   <div class="shell">
     <header><h1>Study Builder</h1><button id="pick">Open workspace</button><span id="workspace-name">No workspace selected</span></header>
@@ -60,7 +69,14 @@ app.innerHTML = `
       <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="refresh">Refresh</button><button id="rename" disabled>Rename</button><button id="trash" disabled>Trash</button><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea><div class="terminal"><div class="terminal-bar"><strong>Terminal</strong><button id="terminal-open">Start</button><button id="terminal-close">Stop</button><input id="terminal-input" aria-label="Terminal input" placeholder="Type a command and press Enter" disabled /></div><pre id="terminal-output"></pre></div><div class="assistant"><div class="assistant-bar"><strong>Assistant</strong><button id="assistant-ask">Ask</button><button id="assistant-cancel">Cancel</button></div><pre id="assistant-answer"></pre><input id="assistant-question" aria-label="Assistant question" placeholder="Ask about this project and press Enter" /></div></section>
     </div>
     <footer><span id="status">Starting…</span><button id="dismiss-status" hidden>Dismiss</button></footer>
-  </div>`
+  </div>
+  <dialog id="interaction-dialog" aria-labelledby="dialog-title">
+    <form method="dialog">
+      <h2 id="dialog-title"></h2>
+      <input id="dialog-input" aria-labelledby="dialog-title" autocomplete="off" />
+      <div class="dialog-actions"><button id="dialog-cancel" type="button">Cancel</button><button id="dialog-confirm" type="submit">Confirm</button></div>
+    </form>
+  </dialog>`
 
 const workspaceName = document.querySelector<HTMLSpanElement>("#workspace-name")
 const tree = document.querySelector<HTMLDivElement>("#tree")
@@ -75,6 +91,12 @@ const terminalInput = document.querySelector<HTMLInputElement>("#terminal-input"
 const terminalOutput = document.querySelector<HTMLPreElement>("#terminal-output")
 const assistantQuestion = document.querySelector<HTMLInputElement>("#assistant-question")
 const assistantAnswer = document.querySelector<HTMLPreElement>("#assistant-answer")
+const interactionDialog = document.querySelector<HTMLDialogElement>("#interaction-dialog")
+const dialogForm = document.querySelector<HTMLFormElement>("#interaction-dialog form")
+const dialogTitle = document.querySelector<HTMLHeadingElement>("#dialog-title")
+const dialogInput = document.querySelector<HTMLInputElement>("#dialog-input")
+const dialogCancel = document.querySelector<HTMLButtonElement>("#dialog-cancel")
+const dialogConfirm = document.querySelector<HTMLButtonElement>("#dialog-confirm")
 let assistantDeltaUnsubscribe: (() => void) | null = null
 let streamingAnswer = ""
 let terminalRunning = false
@@ -99,6 +121,54 @@ dismissStatus?.addEventListener("click", () => setStatus("Ready"))
 
 function resultError(result: { readonly ok: false; readonly error: { readonly message: string } }): void {
   setStatus(result.error.message, true)
+}
+
+function showInteractionDialog(message: string, initialValue?: string): Promise<string | null> {
+  if (interactionDialog === null || dialogForm === null || dialogTitle === null || dialogInput === null || dialogCancel === null || dialogConfirm === null) {
+    throw new Error("Interaction dialog is missing")
+  }
+  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  dialogTitle.textContent = message
+  dialogInput.hidden = initialValue === undefined
+  dialogInput.value = initialValue ?? ""
+  dialogConfirm.textContent = initialValue === undefined ? "Confirm" : "OK"
+
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (value: string | null): void => {
+      if (settled) return
+      settled = true
+      dialogForm.removeEventListener("submit", submit)
+      interactionDialog.removeEventListener("cancel", cancel)
+      interactionDialog.removeEventListener("close", close)
+      dialogCancel.removeEventListener("click", cancelClick)
+      if (interactionDialog.open) interactionDialog.close()
+      previousFocus?.focus()
+      resolve(value)
+    }
+    const submit = (event: SubmitEvent): void => {
+      event.preventDefault()
+      finish(dialogInput.hidden ? "confirmed" : dialogInput.value)
+    }
+    const cancel = (event: Event): void => {
+      event.preventDefault()
+      finish(null)
+    }
+    const cancelClick = (): void => finish(null)
+    const close = (): void => finish(null)
+
+    dialogForm.addEventListener("submit", submit)
+    interactionDialog.addEventListener("cancel", cancel)
+    interactionDialog.addEventListener("close", close)
+    dialogCancel.addEventListener("click", cancelClick)
+    interactionDialog.showModal()
+    if (dialogInput.hidden) dialogConfirm.focus()
+    else dialogInput.select()
+  })
+}
+
+async function confirmInteraction(message: string): Promise<boolean> {
+  return await showInteractionDialog(message) !== null
 }
 
 function appendTerminal(data: string): void {
@@ -160,7 +230,7 @@ async function refresh(): Promise<void> {
 }
 
 async function openFile(path: string): Promise<void> {
-  if (dirty && !window.confirm("Discard unsaved changes?")) return
+  if (dirty && !await confirmInteraction("Discard unsaved changes?")) return
   const result = await window.studyBuilder.file.read(path)
   if (!result.ok) return resultError(result)
   selectedPath = result.value.relativePath
@@ -215,7 +285,7 @@ document.querySelector<HTMLButtonElement>("#pick")?.addEventListener("click", as
 })
 
 document.querySelector<HTMLButtonElement>("#new-file")?.addEventListener("click", async () => {
-  const path = window.prompt("Relative file path")
+  const path = await showInteractionDialog("Relative file path", "")
   if (path === null) return
   const result = await window.studyBuilder.file.create(path)
   if (!result.ok) return resultError(result)
@@ -224,7 +294,7 @@ document.querySelector<HTMLButtonElement>("#new-file")?.addEventListener("click"
 })
 
 document.querySelector<HTMLButtonElement>("#new-dir")?.addEventListener("click", async () => {
-  const path = window.prompt("Relative folder path")
+  const path = await showInteractionDialog("Relative folder path", "")
   if (path === null) return
   const result = await window.studyBuilder.file.createDirectory(path)
   if (!result.ok) return resultError(result)
@@ -235,7 +305,7 @@ document.querySelector<HTMLButtonElement>("#refresh")?.addEventListener("click",
 
 renameButton?.addEventListener("click", async () => {
   if (selectedPath === null || revision === null) return
-  const nextPath = window.prompt("New relative file path", selectedPath)
+  const nextPath = await showInteractionDialog("New relative file path", selectedPath)
   if (nextPath === null || nextPath === selectedPath) return
   const result = await window.studyBuilder.file.rename({
     fromRelativePath: selectedPath,
@@ -248,7 +318,7 @@ renameButton?.addEventListener("click", async () => {
 })
 
 trashButton?.addEventListener("click", async () => {
-  if (selectedPath === null || revision === null || !window.confirm(`Move ${selectedPath} to the trash?`)) return
+  if (selectedPath === null || revision === null || !await confirmInteraction(`Move ${selectedPath} to the trash?`)) return
   const result = await window.studyBuilder.file.trash({ relativePath: selectedPath, expectedRevision: revision, confirmed: true })
   if (!result.ok) return resultError(result)
   selectedPath = null
