@@ -5,6 +5,8 @@ import { JsonWorkspaceStore } from "./persistence/workspace-store.js"
 import { FileSystemService } from "./workspace/filesystem-service.js"
 import { WorkspaceSession } from "./workspace/workspace-session.js"
 import { TerminalService, terminalError } from "./terminal/terminal-service.js"
+import { ConversationService } from "./assistant/conversation-service.js"
+import { OpenAICompatibleProvider } from "./provider/openai-compatible-provider.js"
 import { failure } from "../shared/result.js"
 import { filesystemError } from "./workspace/path-policy.js"
 import type { StudyBuilderApi } from "../shared/electron-api.js"
@@ -15,6 +17,7 @@ let runtime: {
   readonly session: WorkspaceSession
   readonly files: FileSystemService
   readonly terminal: TerminalService
+  readonly assistant: ConversationService
 } | null = null
 
 function isRecord(input: unknown): input is Record<string, unknown> {
@@ -58,6 +61,7 @@ function registerHandlers(): void {
     const picked = await active.session.pick()
     if (picked.ok) {
       active.terminal.close()
+      active.assistant.reset()
       await watchCurrentWorkspace()
     }
     return picked
@@ -68,6 +72,7 @@ function registerHandlers(): void {
     const restored = await active.session.restore()
     if (restored.ok && restored.value.lifecycle === "ready") {
       active.terminal.close()
+      active.assistant.reset()
       await watchCurrentWorkspace()
     } else {
       active.terminal.close()
@@ -163,6 +168,32 @@ function registerHandlers(): void {
     const active = runtime
     return active === null ? failure(terminalError("CLOSED")) : active.terminal.close()
   }))
+  ipcMain.handle("assistant:ask", guarded(async (input: unknown) => {
+    const active = runtime
+    if (active === null) return failure({ code: "CONTEXT_ERROR", message: "Assistant가 종료되었습니다.", retryable: true })
+    const values = record(input)
+    const question = stringField(input, "question")
+    if (question === null) return failure({ code: "INVALID_INPUT", message: "질문을 입력해 주세요.", retryable: false })
+    const request = {
+      question,
+      ...(typeof values?.["selectedPath"] === "string" ? { selectedPath: values["selectedPath"] } : {}),
+      ...(typeof values?.["selectedText"] === "string" ? { selectedText: values["selectedText"] } : {}),
+      ...(typeof values?.["terminalOutput"] === "string" ? { terminalOutput: values["terminalOutput"] } : {}),
+    }
+    return active.assistant.ask(request)
+  }))
+  ipcMain.handle("assistant:cancel", guarded(async () => {
+    const active = runtime
+    if (active === null) return failure({ code: "CONTEXT_ERROR", message: "Assistant가 종료되었습니다.", retryable: true })
+    active.assistant.cancel()
+    return { ok: true, value: null }
+  }))
+  ipcMain.handle("assistant:reset", guarded(async () => {
+    const active = runtime
+    if (active === null) return failure({ code: "CONTEXT_ERROR", message: "Assistant가 종료되었습니다.", retryable: true })
+    active.assistant.reset()
+    return { ok: true, value: null }
+  }))
 }
 
 async function createWindow(): Promise<void> {
@@ -191,10 +222,19 @@ app.whenReady().then(async () => {
     },
     store,
   })
+  const files = new FileSystemService(session, async (path) => shell.trashItem(path))
   runtime = {
     session,
-    files: new FileSystemService(session, async (path) => shell.trashItem(path)),
+    files,
     terminal: new TerminalService(session),
+    assistant: new ConversationService(
+      new OpenAICompatibleProvider({
+        endpoint: process.env["OPENAI_BASE_URL"] ?? "https://api.openai.com/v1/chat/completions",
+        model: process.env["OPENAI_MODEL"] ?? "gpt-4o-mini",
+        apiKey: async () => process.env["OPENAI_API_KEY"] ?? null,
+      }),
+      files,
+    ),
   }
   registerHandlers()
   await createWindow()
@@ -202,6 +242,7 @@ app.whenReady().then(async () => {
 
 app.on("before-quit", () => {
   runtime?.terminal.close()
+  runtime?.assistant.cancel()
   runtime?.files.close()
   runtime = null
 })

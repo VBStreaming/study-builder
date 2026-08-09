@@ -38,6 +38,11 @@ const api: StudyBuilderApi = {
       return () => ipcRenderer.removeListener("terminal:exit", callback)
     },
   },
+  assistant: {
+    ask: (request) => ipcRenderer.invoke("assistant:ask", request),
+    cancel: () => ipcRenderer.invoke("assistant:cancel"),
+    reset: () => ipcRenderer.invoke("assistant:reset"),
+  },
 }
 
 contextBridge.exposeInMainWorld("studyBuilder", api)

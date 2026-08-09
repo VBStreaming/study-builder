@@ -36,7 +36,7 @@ app.innerHTML = `
     .entry { text-align: left; border: 0; background: transparent; padding: 7px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .entry.directory { color: #8fc3ff; }
     .entry.selected { background: #26384d; }
-    section { display: grid; grid-template-rows: 44px 1fr 220px; min-width: 0; }
+    section { display: grid; grid-template-rows: 44px 1fr 220px 230px; min-width: 0; }
     .editor-bar { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid #28313c; }
     #file-name { color: #c4d0dc; flex: 1; }
     textarea { width: 100%; height: 100%; resize: none; border: 0; outline: 0; padding: 18px; background: #0d1014; color: #e8ecf1; font: 14px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
@@ -45,13 +45,18 @@ app.innerHTML = `
     .terminal-bar strong { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8794a3; }
     #terminal-output { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: #c7d3df; }
     #terminal-input { flex: 1; min-width: 0; border: 1px solid #3b4655; border-radius: 4px; background: #10161d; color: inherit; padding: 4px 7px; }
+    .assistant { display: grid; grid-template-rows: 34px 1fr 36px; border-top: 1px solid #28313c; min-height: 0; }
+    .assistant-bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid #28313c; }
+    .assistant-bar strong { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8794a3; }
+    #assistant-answer { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    #assistant-question { width: 100%; border: 0; border-top: 1px solid #28313c; outline: 0; background: #10161d; color: inherit; padding: 8px 12px; }
     footer { display: flex; align-items: center; padding: 0 16px; border-top: 1px solid #28313c; color: #9aa7b5; font-size: 12px; }
     .error { color: #ff9e9e; }
   </style>
   <div class="shell">
     <header><h1>Study Builder</h1><button id="pick">Open workspace</button><span id="workspace-name">No workspace selected</span></header>
     <div class="body"><aside><h2>Workspace files</h2><div id="tree"></div><button id="new-file">New file</button><button id="new-dir">New folder</button></aside>
-      <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="refresh">Refresh</button><button id="rename" disabled>Rename</button><button id="trash" disabled>Trash</button><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea><div class="terminal"><div class="terminal-bar"><strong>Terminal</strong><button id="terminal-open">Start</button><button id="terminal-close">Stop</button><input id="terminal-input" aria-label="Terminal input" placeholder="Type a command and press Enter" disabled /></div><pre id="terminal-output"></pre></div></section>
+      <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="refresh">Refresh</button><button id="rename" disabled>Rename</button><button id="trash" disabled>Trash</button><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea><div class="terminal"><div class="terminal-bar"><strong>Terminal</strong><button id="terminal-open">Start</button><button id="terminal-close">Stop</button><input id="terminal-input" aria-label="Terminal input" placeholder="Type a command and press Enter" disabled /></div><pre id="terminal-output"></pre></div><div class="assistant"><div class="assistant-bar"><strong>Assistant</strong><button id="assistant-ask">Ask</button><button id="assistant-cancel">Cancel</button></div><pre id="assistant-answer"></pre><input id="assistant-question" aria-label="Assistant question" placeholder="Ask about this project and press Enter" /></div></section>
     </div>
     <footer id="status">Starting…</footer>
   </div>`
@@ -66,6 +71,8 @@ const trashButton = document.querySelector<HTMLButtonElement>("#trash")
 const status = document.querySelector<HTMLElement>("#status")
 const terminalInput = document.querySelector<HTMLInputElement>("#terminal-input")
 const terminalOutput = document.querySelector<HTMLPreElement>("#terminal-output")
+const assistantQuestion = document.querySelector<HTMLInputElement>("#assistant-question")
+const assistantAnswer = document.querySelector<HTMLPreElement>("#assistant-answer")
 let terminalRunning = false
 let terminalDataUnsubscribe: (() => void) | null = null
 let terminalExitUnsubscribe: (() => void) | null = null
@@ -262,6 +269,27 @@ terminalInput?.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || !terminalRunning || terminalInput.value.length === 0) return
   void window.studyBuilder.terminal.write(`${terminalInput.value}\n`)
   terminalInput.value = ""
+})
+
+async function askAssistant(): Promise<void> {
+  if (assistantQuestion === null || assistantQuestion.value.trim().length === 0) return
+  const question = assistantQuestion.value
+  assistantQuestion.value = ""
+  const result = await window.studyBuilder.assistant.ask({
+    question,
+    ...(selectedPath === null ? {} : { selectedPath }),
+    ...(editor === null || editor.disabled ? {} : { selectedText: editor.value }),
+    ...(terminalOutput === null ? {} : { terminalOutput: terminalOutput.textContent ?? "" }),
+  })
+  if (!result.ok) return resultError(result)
+  if (assistantAnswer !== null) assistantAnswer.textContent = `${assistantAnswer.textContent ?? ""}\nYou: ${question}\nAssistant: ${result.value.message.content}`.trim()
+  setStatus("Assistant answered")
+}
+
+document.querySelector<HTMLButtonElement>("#assistant-ask")?.addEventListener("click", () => void askAssistant())
+document.querySelector<HTMLButtonElement>("#assistant-cancel")?.addEventListener("click", () => void window.studyBuilder.assistant.cancel())
+assistantQuestion?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") void askAssistant()
 })
 
 unsubscribe = window.studyBuilder.workspace.onChanged((change) => {
