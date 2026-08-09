@@ -33,14 +33,13 @@ export class ConversationService {
       const context = await buildAssistantContext(this.files, request)
       if (!context.ok) return context
       const user: AssistantMessage = { role: "user", content: request.question }
-      this.history.push(user)
-      const input = { messages: [...this.history], context: context.value, signal: controller.signal }
+      const input = { messages: [...this.history, user], context: context.value, signal: controller.signal }
       const response = this.provider.stream === undefined
         ? await this.provider.complete(input)
         : await this.provider.stream(input, onDelta ?? (() => undefined))
       if (!response.ok) return failure(response.error)
       const assistant: AssistantMessage = { role: "assistant", content: response.value }
-      this.history.push(assistant)
+      this.history.push(user, assistant)
       return success({ message: assistant, context: context.value, history: [...this.history] })
     } finally {
       this.active = null
