@@ -2,7 +2,7 @@
 
 This is the new production application boundary. It is intentionally separate from `prototype/`.
 
-Phase 2 now contains the generic Workspace session, persistent restore, and workspace-scoped filesystem CRUD service. It is not a runnable Electron app yet; the Electron shell and IPC integration follow in later phases. Product behavior must not be copied from the prototype wholesale: each capability is migrated after its generic boundary is defined and tested.
+The package now contains a runnable Electron shell with generic Workspace restore, filesystem CRUD/watchers, an editor, interactive PTY terminal, bounded Assistant conversation, data-only Course actions, and a narrow IPC bridge. Product behavior is migrated by vertical slice rather than copied from the prototype wholesale.
 
 Rules for this directory:
 
@@ -17,3 +17,16 @@ Run the Phase 0 guard with:
 ```bash
 npm test
 ```
+
+Release validation:
+
+```bash
+npm run typecheck
+npm test
+npm run package:dir
+npm run inspect:package
+```
+
+`OPENAI_BASE_URL`, `OPENAI_MODEL`, and `OPENAI_API_KEY` are read by Electron Main only. The API key is never exposed through Preload.
+
+The real Electron smoke flow is `npm run capture:electron`. It seeds a temporary generic workspace, verifies restore and PTY input through Playwright Electron, and writes the requested artifacts in the repository root. It requires an X server such as `xvfb-run` on Linux.

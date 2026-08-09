@@ -3,6 +3,21 @@
 기준일: 2026-08-09
 원칙: `prototype/`은 보존하고, 실제 Production 코드는 새 `production/`에서만 만든다.
 
+## Current Implementation Status
+
+| Area | Status | Evidence |
+|---|---|---|
+| Workspace and persistence | Complete | Main `WorkspaceSession`, versioned JSON restore, missing/corrupt state tests |
+| Filesystem and Explorer boundary | Complete | Main-scoped CRUD, revision checks, trash delegation, watcher tests |
+| Editor and external changes | Complete | Renderer dirty/revision flow and clean-buffer watcher reload |
+| Interactive terminal | Complete | Real `node-pty` workspace shell and PTY input/resize/exit tests |
+| Course abstraction | Complete | Generic catalog/action runner with two structurally different course tests |
+| Assistant/provider | Complete | Bounded generic context, follow-up history, SSE streaming, Main-only provider key |
+| Error UX | Complete | Dismissible errors and auto-expiring success status |
+| Packaging gate | Complete for Linux unpacked artifact | `package:dir` plus ASAR/native `node-pty` inspection |
+| Real Electron smoke | Complete | Playwright Electron restore + PTY flow; PNG/WebM artifacts verified |
+| Signing, installers, OS matrix | Pending | Requires release credentials and platform runners |
+
 ## Production Definition
 
 Production Ready는 다음을 모두 실제 Electron artifact에서 확인한 상태다.
@@ -26,7 +41,7 @@ production/
   tsconfig*.json
   electron/
     main.ts
-    preload.ts
+    preload.cts
     ipc/
     persistence/
     workspace/
