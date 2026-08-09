@@ -6,6 +6,7 @@ import { test } from "node:test"
 
 import { JsonWorkspaceStore } from "../dist/electron/persistence/workspace-store.js"
 import { FileSystemService } from "../dist/electron/workspace/filesystem-service.js"
+import { TerminalService } from "../dist/electron/terminal/terminal-service.js"
 import { WorkspaceSession } from "../dist/electron/workspace/workspace-session.js"
 
 async function sandbox() {
@@ -167,6 +168,42 @@ test("watches external create, change, and remove events and stops cleanly", asy
     await rm(join(workspace, "external.txt"))
     await waitFor("removed", "external.txt")
     watching.value.stop()
+    service.close()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("runs an interactive PTY in the selected workspace and handles resize and exit", async () => {
+  const { root } = await sandbox()
+  try {
+    const { workspace } = await filesystem(root, "terminal-project")
+    const output = []
+    let exited = false
+    const service = new TerminalService({ currentRoot: () => workspace })
+    const opened = service.open(
+      { cols: 80, rows: 24 },
+      (data) => output.push(data),
+      () => { exited = true },
+    )
+    assert.equal(opened.ok, true)
+    if (!opened.ok) return
+    assert.equal(opened.value.state, "running")
+    assert.equal(service.resize({ cols: 100, rows: 30 }).ok, true)
+    assert.equal(service.write("node -e \"console.log(process.cwd())\"\n").ok, true)
+
+    const started = Date.now()
+    while (!output.join("").includes(workspace)) {
+      if (Date.now() - started > 3000) throw new Error("PTY output timeout")
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.equal(service.write("exit\n").ok, true)
+    const exitStarted = Date.now()
+    while (!exited) {
+      if (Date.now() - exitStarted > 3000) throw new Error("PTY exit timeout")
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    assert.equal(service.write("after-exit\n").error.code, "CLOSED")
     service.close()
   } finally {
     await rm(root, { recursive: true, force: true })
