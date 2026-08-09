@@ -22,6 +22,8 @@ test("production package does not import the prototype or course fixtures", asyn
   const files = await filesUnder(productionRoot)
   const runtimeFiles = files.filter((file) =>
     !file.pathname.includes("/tests/")
+    && !file.pathname.includes("/node_modules/")
+    && !file.pathname.includes("/dist/")
     && !file.pathname.endsWith("/README.md")
     && !file.pathname.endsWith("/package.json"),
   )
@@ -37,6 +39,8 @@ test("production package exposes only the migrated runtime surface", async () =>
   const files = await filesUnder(productionRoot)
   const runtimeFiles = files.filter((file) =>
     !file.pathname.includes("/tests/")
+    && !file.pathname.includes("/node_modules/")
+    && !file.pathname.includes("/dist/")
     && !file.pathname.endsWith("/README.md")
     && !file.pathname.endsWith("/package.json"),
   )

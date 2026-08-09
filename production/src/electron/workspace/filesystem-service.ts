@@ -272,12 +272,26 @@ export class FileSystemService {
     if (!grant.ok) return grant
     if (this.watchHandle !== null) return failure(filesystemError("CONFLICT"))
     const started = await startWorkspaceWatch(grant.value.canonicalRoot, listener)
-    if (started.ok) this.watchHandle = started.value
+    if (started.ok) {
+      const rawHandle = started.value
+      const handle: WorkspaceWatchHandle = {
+        stop: () => {
+          rawHandle.stop()
+          if (this.watchHandle === handle) this.watchHandle = null
+        },
+      }
+      this.watchHandle = handle
+      return success(handle)
+    }
     return started
   }
 
   close(): void {
     this.closed = true
+    this.stopWatch()
+  }
+
+  stopWatch(): void {
     this.watchHandle?.stop()
     this.watchHandle = null
   }
