@@ -51,6 +51,7 @@ app.innerHTML = `
     #assistant-answer { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; }
     #assistant-question { width: 100%; border: 0; border-top: 1px solid #28313c; outline: 0; background: #10161d; color: inherit; padding: 8px 12px; }
     footer { display: flex; align-items: center; padding: 0 16px; border-top: 1px solid #28313c; color: #9aa7b5; font-size: 12px; }
+    footer button { margin-left: auto; padding: 3px 8px; font-size: 11px; }
     .error { color: #ff9e9e; }
   </style>
   <div class="shell">
@@ -58,7 +59,7 @@ app.innerHTML = `
     <div class="body"><aside><h2>Workspace files</h2><div id="tree"></div><button id="new-file">New file</button><button id="new-dir">New folder</button></aside>
       <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="refresh">Refresh</button><button id="rename" disabled>Rename</button><button id="trash" disabled>Trash</button><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea><div class="terminal"><div class="terminal-bar"><strong>Terminal</strong><button id="terminal-open">Start</button><button id="terminal-close">Stop</button><input id="terminal-input" aria-label="Terminal input" placeholder="Type a command and press Enter" disabled /></div><pre id="terminal-output"></pre></div><div class="assistant"><div class="assistant-bar"><strong>Assistant</strong><button id="assistant-ask">Ask</button><button id="assistant-cancel">Cancel</button></div><pre id="assistant-answer"></pre><input id="assistant-question" aria-label="Assistant question" placeholder="Ask about this project and press Enter" /></div></section>
     </div>
-    <footer id="status">Starting…</footer>
+    <footer><span id="status">Starting…</span><button id="dismiss-status" hidden>Dismiss</button></footer>
   </div>`
 
 const workspaceName = document.querySelector<HTMLSpanElement>("#workspace-name")
@@ -69,6 +70,7 @@ const save = document.querySelector<HTMLButtonElement>("#save")
 const renameButton = document.querySelector<HTMLButtonElement>("#rename")
 const trashButton = document.querySelector<HTMLButtonElement>("#trash")
 const status = document.querySelector<HTMLElement>("#status")
+const dismissStatus = document.querySelector<HTMLButtonElement>("#dismiss-status")
 const terminalInput = document.querySelector<HTMLInputElement>("#terminal-input")
 const terminalOutput = document.querySelector<HTMLPreElement>("#terminal-output")
 const assistantQuestion = document.querySelector<HTMLInputElement>("#assistant-question")
@@ -78,12 +80,22 @@ let streamingAnswer = ""
 let terminalRunning = false
 let terminalDataUnsubscribe: (() => void) | null = null
 let terminalExitUnsubscribe: (() => void) | null = null
+let statusTimer: number | undefined
 
 function setStatus(message: string, error = false): void {
   if (status === null) return
+  if (statusTimer !== undefined) window.clearTimeout(statusTimer)
   status.textContent = message
   status.className = error ? "error" : ""
+  if (dismissStatus !== null) dismissStatus.hidden = !error
+  if (!error) {
+    statusTimer = window.setTimeout(() => {
+      if (status !== null) status.textContent = "Ready"
+    }, 4000)
+  }
 }
+
+dismissStatus?.addEventListener("click", () => setStatus("Ready"))
 
 function resultError(result: { readonly ok: false; readonly error: { readonly message: string } }): void {
   setStatus(result.error.message, true)
