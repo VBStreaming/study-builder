@@ -51,6 +51,7 @@ async function watchCurrentWorkspace(): Promise<void> {
   active.files.stopWatch()
   await active.files.watch((change) => {
     windowInstance?.webContents.send("workspace:changed", change)
+    if (change.kind === "error") void watchCurrentWorkspace()
   })
 }
 

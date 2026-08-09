@@ -38,7 +38,13 @@ export async function startWorkspaceWatch(
       if (relativePath === null) return
       void handleEvent(eventType, changedPath, relativePath)
     })
-    watcher.on("error", () => {
+    watcher.on("error", (error) => {
+      if (stopped) return
+      listener({
+        kind: "error",
+        message: error.message || "Workspace watcher failed",
+        recoverable: true,
+      })
       stop()
     })
     watchers.set(directory, watcher)

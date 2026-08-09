@@ -405,6 +405,10 @@ assistantDeltaUnsubscribe = window.studyBuilder.assistant.onDelta((delta) => {
 })
 
 unsubscribe = window.studyBuilder.workspace.onChanged((change) => {
+  if (change.kind === "error") {
+    setStatus(`${change.message} Retrying workspace watcher…`, true)
+    return
+  }
   void (async () => {
     await refresh()
     if (change.relativePath !== selectedPath) return
