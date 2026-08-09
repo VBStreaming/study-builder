@@ -11,6 +11,14 @@ import {
   type TerminalSize,
 } from "../../shared/terminal-contracts.js"
 
+const sensitiveEnvironmentVariable = /(?:^|_)(?:API_?KEY|ACCESS_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)(?:_|$)/i
+
+function terminalEnvironment(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([name, value]) => value !== undefined && !sensitiveEnvironmentVariable.test(name)),
+  )
+}
+
 export function terminalError(code: TerminalError["code"]): TerminalError {
   const messages: Record<TerminalError["code"], string> = {
     CLOSED: "터미널이 종료되었습니다.",
@@ -95,7 +103,7 @@ class TerminalSession {
       cols: size.cols,
       rows: size.rows,
       cwd: root,
-      env: process.env,
+      env: terminalEnvironment(),
     })
     this.process.onData(onData)
     this.process.onExit(({ exitCode, signal }) => {
