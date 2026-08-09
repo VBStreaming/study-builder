@@ -1,9 +1,10 @@
 import type {
+  AssistantDeltaListener,
   AssistantProvider,
   ProviderError,
   ProviderInput,
 } from "../../shared/assistant-contracts.js"
-import { failure, success } from "../../shared/result.js"
+import { failure, success, type Result } from "../../shared/result.js"
 
 type ProviderOptions = {
   readonly endpoint: string
@@ -35,14 +36,66 @@ function responseText(value: unknown): string | null {
   return choice["message"]["content"]
 }
 
+function responseDelta(value: unknown): string | null {
+  if (!isRecord(value) || !Array.isArray(value["choices"])) return null
+  const choice = value["choices"][0]
+  if (!isRecord(choice) || !isRecord(choice["delta"]) || typeof choice["delta"]["content"] !== "string") return null
+  return choice["delta"]["content"]
+}
+
+async function readStream(response: Response, onDelta: AssistantDeltaListener): Promise<Result<string, ProviderError>> {
+  if (response.body === null) return failure(providerError("UNAVAILABLE", false))
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  let answer = ""
+  const consume = (line: string): boolean => {
+    if (!line.startsWith("data:")) return false
+    const data = line.slice(5).trim()
+    if (data === "[DONE]") return true
+    try {
+      const delta = responseDelta(JSON.parse(data))
+      if (delta !== null) {
+        answer += delta
+        onDelta(delta)
+      }
+      return false
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new Error("provider stream payload is invalid", { cause: error })
+      throw error
+    }
+  }
+  while (true) {
+    const chunk = await reader.read()
+    buffer += decoder.decode(chunk.value ?? new Uint8Array(), { stream: !chunk.done })
+    const lines = buffer.split("\n")
+    buffer = lines.pop() ?? ""
+    if (lines.some(consume)) return success(answer)
+    if (chunk.done) return success(answer)
+  }
+}
+
 export class OpenAICompatibleProvider implements AssistantProvider {
   constructor(private readonly options: ProviderOptions) {}
 
   async complete(input: ProviderInput) {
+    return this.request(input, false, undefined)
+  }
+
+  async stream(input: ProviderInput, onDelta: AssistantDeltaListener) {
+    return this.request(input, true, onDelta)
+  }
+
+  private async request(
+    input: ProviderInput,
+    streaming: boolean,
+    onDelta: AssistantDeltaListener | undefined,
+  ): Promise<Result<string, ProviderError>> {
     let apiKey: string | null
     try {
       apiKey = await this.options.apiKey()
-    } catch {
+    } catch (error) {
+      if (!(error instanceof Error)) throw error
       return failure(providerError("AUTH", false))
     }
     if (apiKey === null || apiKey.length === 0) return failure(providerError("AUTH", false))
@@ -52,14 +105,13 @@ export class OpenAICompatibleProvider implements AssistantProvider {
         headers: {
           "content-type": "application/json",
           authorization: `Bearer ${apiKey}`,
+          ...(streaming ? { accept: "text/event-stream" } : {}),
         },
         body: JSON.stringify({
           model: this.options.model,
+          ...(streaming ? { stream: true } : {}),
           messages: [
-            {
-              role: "system",
-              content: `Project context:\n${JSON.stringify(input.context)}`,
-            },
+            { role: "system", content: `Project context:\n${JSON.stringify(input.context)}` },
             ...input.messages,
           ],
         }),
@@ -68,6 +120,7 @@ export class OpenAICompatibleProvider implements AssistantProvider {
       if (response.status === 401 || response.status === 403) return failure(providerError("AUTH", false))
       if (response.status === 429) return failure(providerError("RATE_LIMIT", true))
       if (!response.ok) return failure(providerError("UNAVAILABLE", response.status >= 500))
+      if (streaming && onDelta !== undefined) return readStream(response, onDelta)
       const text = responseText(await response.json())
       return text === null ? failure(providerError("UNAVAILABLE", false)) : success(text)
     } catch (error) {

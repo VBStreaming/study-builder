@@ -9,7 +9,7 @@ import type {
 import type { WorkspaceError, WorkspaceSnapshot } from "./workspace-contracts.js"
 import type { Result } from "./result.js"
 import type { TerminalDataListener, TerminalError, TerminalExitListener, TerminalSize, TerminalSnapshot } from "./terminal-contracts.js"
-import type { AssistantRequest, ConversationError, ConversationReply } from "./assistant-contracts.js"
+import type { AssistantDeltaListener, AssistantRequest, ConversationError, ConversationReply } from "./assistant-contracts.js"
 
 export type StudyBuilderApi = {
   readonly workspace: {
@@ -50,5 +50,6 @@ export type StudyBuilderApi = {
     readonly ask: (request: AssistantRequest) => Promise<Result<ConversationReply, ConversationError>>
     readonly cancel: () => Promise<Result<null, ConversationError>>
     readonly reset: () => Promise<Result<null, ConversationError>>
+    readonly onDelta: (listener: AssistantDeltaListener) => () => void
   }
 }

@@ -3,6 +3,7 @@ import { failure, success, type Result } from "../../shared/result.js"
 import type {
   AssistantMessage,
   AssistantProvider,
+  AssistantDeltaListener,
   AssistantRequest,
   ConversationError,
   ConversationReply,
@@ -23,7 +24,7 @@ export class ConversationService {
     private readonly files: FileSystemService,
   ) {}
 
-  async ask(request: AssistantRequest): Promise<Result<ConversationReply, ConversationError>> {
+  async ask(request: AssistantRequest, onDelta?: AssistantDeltaListener): Promise<Result<ConversationReply, ConversationError>> {
     if (request.question.trim().length === 0) return failure(invalidInput())
     if (this.active !== null) return failure({ code: "BUSY", message: "이전 답변을 기다리는 중입니다.", retryable: false })
     const controller = new AbortController()
@@ -33,7 +34,10 @@ export class ConversationService {
       if (!context.ok) return context
       const user: AssistantMessage = { role: "user", content: request.question }
       this.history.push(user)
-      const response = await this.provider.complete({ messages: [...this.history], context: context.value, signal: controller.signal })
+      const input = { messages: [...this.history], context: context.value, signal: controller.signal }
+      const response = this.provider.stream === undefined
+        ? await this.provider.complete(input)
+        : await this.provider.stream(input, onDelta ?? (() => undefined))
       if (!response.ok) return failure(response.error)
       const assistant: AssistantMessage = { role: "assistant", content: response.value }
       this.history.push(assistant)

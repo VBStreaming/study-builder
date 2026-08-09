@@ -180,7 +180,7 @@ function registerHandlers(): void {
       ...(typeof values?.["selectedText"] === "string" ? { selectedText: values["selectedText"] } : {}),
       ...(typeof values?.["terminalOutput"] === "string" ? { terminalOutput: values["terminalOutput"] } : {}),
     }
-    return active.assistant.ask(request)
+    return active.assistant.ask(request, (delta) => windowInstance?.webContents.send("assistant:delta", delta))
   }))
   ipcMain.handle("assistant:cancel", guarded(async () => {
     const active = runtime

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron"
 import type { StudyBuilderApi } from "../shared/electron-api.js"
 import type { WorkspaceChange } from "../shared/filesystem-contracts.js"
 import type { TerminalDataListener, TerminalExitListener } from "../shared/terminal-contracts.js"
+import type { AssistantDeltaListener } from "../shared/assistant-contracts.js"
 
 const api: StudyBuilderApi = {
   workspace: {
@@ -42,6 +43,11 @@ const api: StudyBuilderApi = {
     ask: (request) => ipcRenderer.invoke("assistant:ask", request),
     cancel: () => ipcRenderer.invoke("assistant:cancel"),
     reset: () => ipcRenderer.invoke("assistant:reset"),
+    onDelta: (listener: AssistantDeltaListener) => {
+      const callback = (_event: Electron.IpcRendererEvent, delta: string): void => listener(delta)
+      ipcRenderer.on("assistant:delta", callback)
+      return () => ipcRenderer.removeListener("assistant:delta", callback)
+    },
   },
 }
 

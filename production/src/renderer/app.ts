@@ -73,6 +73,8 @@ const terminalInput = document.querySelector<HTMLInputElement>("#terminal-input"
 const terminalOutput = document.querySelector<HTMLPreElement>("#terminal-output")
 const assistantQuestion = document.querySelector<HTMLInputElement>("#assistant-question")
 const assistantAnswer = document.querySelector<HTMLPreElement>("#assistant-answer")
+let assistantDeltaUnsubscribe: (() => void) | null = null
+let streamingAnswer = ""
 let terminalRunning = false
 let terminalDataUnsubscribe: (() => void) | null = null
 let terminalExitUnsubscribe: (() => void) | null = null
@@ -275,6 +277,8 @@ async function askAssistant(): Promise<void> {
   if (assistantQuestion === null || assistantQuestion.value.trim().length === 0) return
   const question = assistantQuestion.value
   assistantQuestion.value = ""
+  streamingAnswer = ""
+  if (assistantAnswer !== null) assistantAnswer.textContent = ""
   const result = await window.studyBuilder.assistant.ask({
     question,
     ...(selectedPath === null ? {} : { selectedPath }),
@@ -282,7 +286,7 @@ async function askAssistant(): Promise<void> {
     ...(terminalOutput === null ? {} : { terminalOutput: terminalOutput.textContent ?? "" }),
   })
   if (!result.ok) return resultError(result)
-  if (assistantAnswer !== null) assistantAnswer.textContent = `${assistantAnswer.textContent ?? ""}\nYou: ${question}\nAssistant: ${result.value.message.content}`.trim()
+  if (assistantAnswer !== null && streamingAnswer.length === 0) assistantAnswer.textContent = result.value.message.content
   setStatus("Assistant answered")
 }
 
@@ -290,6 +294,11 @@ document.querySelector<HTMLButtonElement>("#assistant-ask")?.addEventListener("c
 document.querySelector<HTMLButtonElement>("#assistant-cancel")?.addEventListener("click", () => void window.studyBuilder.assistant.cancel())
 assistantQuestion?.addEventListener("keydown", (event) => {
   if (event.key === "Enter") void askAssistant()
+})
+
+assistantDeltaUnsubscribe = window.studyBuilder.assistant.onDelta((delta) => {
+  streamingAnswer += delta
+  if (assistantAnswer !== null) assistantAnswer.textContent = streamingAnswer
 })
 
 unsubscribe = window.studyBuilder.workspace.onChanged((change) => {
@@ -308,6 +317,7 @@ window.addEventListener("beforeunload", () => {
   unsubscribe?.()
   terminalDataUnsubscribe?.()
   terminalExitUnsubscribe?.()
+  assistantDeltaUnsubscribe?.()
   void window.studyBuilder.terminal.close()
 })
 void window.studyBuilder.workspace.restore().then(async (result) => {

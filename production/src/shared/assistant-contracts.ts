@@ -25,6 +25,8 @@ export type ProviderInput = {
   readonly signal: AbortSignal
 }
 
+export type AssistantDeltaListener = (delta: string) => void
+
 export type ProviderError = {
   readonly code: "AUTH" | "CANCELLED" | "NETWORK" | "RATE_LIMIT" | "UNAVAILABLE"
   readonly message: string
@@ -33,6 +35,7 @@ export type ProviderError = {
 
 export type AssistantProvider = {
   readonly complete: (input: ProviderInput) => Promise<Result<string, ProviderError>>
+  readonly stream?: (input: ProviderInput, onDelta: AssistantDeltaListener) => Promise<Result<string, ProviderError>>
 }
 
 export type ConversationError = ProviderError | {

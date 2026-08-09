@@ -47,3 +47,30 @@ test("maps provider authentication and rate limit failures to safe errors", asyn
     error: { code: "AUTH", message: "AI Provider 인증이 필요합니다.", retryable: false },
   })
 })
+
+test("parses OpenAI-compatible SSE deltas and preserves their order", async () => {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "content-type": "text/event-stream" })
+    response.write('data: {"choices":[{"delta":{"content":"first"}}]}\n\n')
+    response.write('data: {"choices":[{"delta":{"content":" second"}}]}\n\n')
+    response.end("data: [DONE]\n\n")
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  try {
+    const address = server.address()
+    const provider = new OpenAICompatibleProvider({
+      endpoint: `http://127.0.0.1:${address.port}`,
+      model: "stream-model",
+      apiKey: async () => "stream-key",
+    })
+    const deltas = []
+    const result = await provider.stream(
+      { messages: [{ role: "user", content: "stream" }], context: { tree: [], files: [], selectedText: null, terminalOutput: "" }, signal: new AbortController().signal },
+      (delta) => deltas.push(delta),
+    )
+    assert.deepEqual(result, { ok: true, value: "first second" })
+    assert.deepEqual(deltas, ["first", " second"])
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+  }
+})
