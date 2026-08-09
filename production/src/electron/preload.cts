@@ -1,8 +1,10 @@
-import { contextBridge, ipcRenderer } from "electron"
+import electron = require("electron")
 import type { StudyBuilderApi } from "../shared/electron-api.js"
 import type { WorkspaceChange } from "../shared/filesystem-contracts.js"
 import type { TerminalDataListener, TerminalExitListener } from "../shared/terminal-contracts.js"
 import type { AssistantDeltaListener } from "../shared/assistant-contracts.js"
+
+const { contextBridge, ipcRenderer } = electron
 
 const api: StudyBuilderApi = {
   workspace: {
