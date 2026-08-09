@@ -20,6 +20,7 @@
     "package:dir": "npm run build:desktop && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --dir --config electron-builder.yml",
     "package:mac": "npm run build:desktop && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg zip --config electron-builder.yml",
     "preview": "vite preview",
+    "capture:smoke": "node capture-smoke.mjs",
     "postinstall": "electron-builder install-app-deps",
     "test": "vitest run",
     "test:e2e": "playwright test --grep-invert @packaged",

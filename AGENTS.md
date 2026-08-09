@@ -199,6 +199,16 @@ npm run test:e2e -- --workers=1 --retries=0
 별도 lint script는 없다. 타입 검사, Vitest, Playwright, `git diff --check`를 사용한다.
 E2E 시각 테스트는 `audit/`의 PNG를 갱신할 수 있으므로 커밋 전 변경 내용을 확인한다.
 
+## 6.1 캡처·영상 스모크 검증
+
+- 브라우저 레이아웃만 확인할 때는 Vite dev server를 `0.0.0.0`으로 실행하고 Playwright Chromium으로 접속한다. 기본 캡처 해상도는 `1440x900` PNG다.
+- 영상은 Playwright `recordVideo` 또는 page/video 캡처를 사용해 실제 UI 흐름을 약 10~20초 녹화한다. 정지 화면을 영상 파일로 위장하거나 fake artifact를 만들지 않는다.
+- 먼저 `prototype/capture-smoke.mjs`와 `prototype/package.json`의 `capture:smoke` 스크립트를 확인하고 재사용한다. 브라우저 캡처의 기본 산출물은 `artifacts/smoke-test.png`와 `artifacts/smoke-test.webm`이다.
+- 캡처 전 해당 기능의 typecheck, 관련 테스트, build를 실행한다. 캡처 후 두 파일이 실제로 존재하고 0바이트가 아닌지 확인하며, PNG는 실제 해상도를 확인하고 WebM은 `ffprobe` 등으로 재생 가능한지 검증한다.
+- Electron Main/Preload/PTY/Workspace/Provider처럼 Electron 런타임이 필요한 기능은 브라우저 캡처를 성공 근거로 삼지 않는다. `dev:desktop` 또는 Playwright Electron fixture로 실제 Electron 앱을 실행하고 캡처한다.
+- `DISPLAY`가 없으면 먼저 `xvfb-run` 등 가능한 대안을 확인한다. 대안이 없거나 실행이 실패하면 실패 사실과 원인을 기록하고 캡처 산출물을 만들지 않는다.
+- 기능 단위 순서는 `구현 → 관련 테스트 → 캡처/검증 → 독립 커밋`으로 반복한다. 캡처가 필요한 기능은 캡처 검증이 끝나기 전에 완료 또는 커밋으로 보고하지 않는다.
+
 관련 회귀 테스트:
 
 - 경제학/Spring 공통 위키 View: `prototype/tests/e2e/unified-wiki-ui.spec.ts`
