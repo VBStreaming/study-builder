@@ -51,7 +51,7 @@ app.innerHTML = `
   <div class="shell">
     <header><h1>Study Builder</h1><button id="pick">Open workspace</button><span id="workspace-name">No workspace selected</span></header>
     <div class="body"><aside><h2>Workspace files</h2><div id="tree"></div><button id="new-file">New file</button><button id="new-dir">New folder</button></aside>
-      <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea><div class="terminal"><div class="terminal-bar"><strong>Terminal</strong><button id="terminal-open">Start</button><button id="terminal-close">Stop</button><input id="terminal-input" aria-label="Terminal input" placeholder="Type a command and press Enter" disabled /></div><pre id="terminal-output"></pre></div></section>
+      <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="refresh">Refresh</button><button id="rename" disabled>Rename</button><button id="trash" disabled>Trash</button><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea><div class="terminal"><div class="terminal-bar"><strong>Terminal</strong><button id="terminal-open">Start</button><button id="terminal-close">Stop</button><input id="terminal-input" aria-label="Terminal input" placeholder="Type a command and press Enter" disabled /></div><pre id="terminal-output"></pre></div></section>
     </div>
     <footer id="status">Starting…</footer>
   </div>`
@@ -61,6 +61,8 @@ const tree = document.querySelector<HTMLDivElement>("#tree")
 const editor = document.querySelector<HTMLTextAreaElement>("#editor")
 const fileName = document.querySelector<HTMLSpanElement>("#file-name")
 const save = document.querySelector<HTMLButtonElement>("#save")
+const renameButton = document.querySelector<HTMLButtonElement>("#rename")
+const trashButton = document.querySelector<HTMLButtonElement>("#trash")
 const status = document.querySelector<HTMLElement>("#status")
 const terminalInput = document.querySelector<HTMLInputElement>("#terminal-input")
 const terminalOutput = document.querySelector<HTMLPreElement>("#terminal-output")
@@ -150,6 +152,8 @@ async function openFile(path: string): Promise<void> {
   }
   if (fileName !== null) fileName.textContent = selectedPath
   if (save !== null) save.disabled = false
+  if (renameButton !== null) renameButton.disabled = false
+  if (trashButton !== null) trashButton.disabled = false
   renderTree()
   setStatus("File loaded")
 }
@@ -167,6 +171,8 @@ async function reloadSelectedFile(): Promise<void> {
     }
     if (fileName !== null) fileName.textContent = "Select a text file"
     if (save !== null) save.disabled = true
+    if (renameButton !== null) renameButton.disabled = true
+    if (trashButton !== null) trashButton.disabled = true
     return resultError(result)
   }
   revision = result.value.revision
@@ -201,6 +207,37 @@ document.querySelector<HTMLButtonElement>("#new-dir")?.addEventListener("click",
   if (path === null) return
   const result = await window.studyBuilder.file.createDirectory(path)
   if (!result.ok) return resultError(result)
+  await refresh()
+})
+
+document.querySelector<HTMLButtonElement>("#refresh")?.addEventListener("click", () => void refresh())
+
+renameButton?.addEventListener("click", async () => {
+  if (selectedPath === null || revision === null) return
+  const nextPath = window.prompt("New relative file path", selectedPath)
+  if (nextPath === null || nextPath === selectedPath) return
+  const result = await window.studyBuilder.file.rename({
+    fromRelativePath: selectedPath,
+    toRelativePath: nextPath,
+    expectedRevision: revision,
+  })
+  if (!result.ok) return resultError(result)
+  await refresh()
+  await openFile(result.value.relativePath)
+})
+
+trashButton?.addEventListener("click", async () => {
+  if (selectedPath === null || revision === null || !window.confirm(`Move ${selectedPath} to the trash?`)) return
+  const result = await window.studyBuilder.file.trash({ relativePath: selectedPath, expectedRevision: revision, confirmed: true })
+  if (!result.ok) return resultError(result)
+  selectedPath = null
+  revision = null
+  dirty = false
+  if (editor !== null) { editor.value = ""; editor.disabled = true }
+  if (fileName !== null) fileName.textContent = "Select a text file"
+  if (save !== null) save.disabled = true
+  if (renameButton !== null) renameButton.disabled = true
+  if (trashButton !== null) trashButton.disabled = true
   await refresh()
 })
 
