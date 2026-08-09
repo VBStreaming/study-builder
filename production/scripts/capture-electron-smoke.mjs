@@ -85,10 +85,20 @@ try {
   const video = page.video();
   if (video === null) throw new Error("Electron Playwright video recording is unavailable");
 
+  const terminalOutput = page.locator("#terminal-output");
+  await terminalOutput.waitFor({ state: "visible" });
+  const outputBeforePwd = (await terminalOutput.textContent()) ?? "";
   await page.getByRole("button", { name: "Start" }).click();
   await page.locator("#terminal-input").fill("pwd");
   await page.locator("#terminal-input").press("Enter");
-  await page.waitForTimeout(1000);
+  await page.waitForFunction(
+    ({ expected, previous }) => {
+      const output = document.querySelector("#terminal-output")?.textContent ?? "";
+      const appended = output.startsWith(previous) ? output.slice(previous.length) : output;
+      return appended.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").includes(expected);
+    },
+    { expected: workspace, previous: outputBeforePwd },
+  );
   await page.screenshot({ path: screenshot });
   await page.waitForTimeout(10000);
   await electronApp.close();
