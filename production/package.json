@@ -1,0 +1,13 @@
+{
+  "name": "study-builder-production",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Production Study Builder application, migrated by independent vertical slices.",
+  "engines": {
+    "node": ">=22.23.1 <23"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
