@@ -2,7 +2,7 @@
 
 This is the new production application boundary. It is intentionally separate from `prototype/`.
 
-Phase 0 contains only the package boundary and regression guard. It is not a runnable Electron app yet; the first runnable vertical slice is Phase 1 Workspace + persistence. Product behavior must not be copied from the prototype wholesale: each capability is migrated after its generic boundary is defined and tested.
+Phase 1 now contains the generic Workspace session and persistent restore service. It is not a runnable Electron app yet; the Electron shell and IPC integration follow in later phases. Product behavior must not be copied from the prototype wholesale: each capability is migrated after its generic boundary is defined and tested.
 
 Rules for this directory:
 
