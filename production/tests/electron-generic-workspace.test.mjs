@@ -95,6 +95,7 @@ test("drives a generic workspace through the real Electron UI", { timeout: 60_00
 
     const editor = page.locator("#editor")
     const savedBytes = "print('saved through Electron UI')\n"
+    const externalBytes = "print('external change')\n"
     await step("open edit save app/main.py", async () => {
       await page.getByRole("button", { name: "app/main.py", exact: true }).click()
       await page.waitForFunction((expected) => document.querySelector("#editor")?.value === expected, "print('seed')\n")
@@ -133,9 +134,22 @@ test("drives a generic workspace through the real Electron UI", { timeout: 60_00
       await page.getByRole("button", { name: "app/main.py", exact: true }).click()
       await editor.fill("print('dirty editor')\n")
       await page.locator("#status").getByText("Unsaved changes", { exact: true }).waitFor()
-      await writeFile(mainPath, "print('external change')\n")
+      await writeFile(mainPath, externalBytes)
       await page.locator("#status").getByText("File changed externally; reload before saving", { exact: true }).waitFor()
       assert.equal(await editor.inputValue(), "print('dirty editor')\n")
+    })
+
+    await step("reload external bytes from dirty conflict", async () => {
+      const reload = page.getByRole("button", { name: "Reload", exact: true })
+      await reload.waitFor({ timeout: 2_000 })
+      await reload.click()
+      await page.waitForFunction((expected) => document.querySelector("#editor")?.value === expected, externalBytes)
+      await page.locator("#status").getByText("File reloaded after external change", { exact: true }).waitFor()
+      assert.equal(await editor.inputValue(), externalBytes)
+      assert.deepEqual(await readFile(mainPath), Buffer.from(externalBytes))
+      await editor.fill("print('dirty after reload')\n")
+      await page.locator("#status").getByText("Unsaved changes", { exact: true }).waitFor()
+      assert.deepEqual(await readFile(mainPath), Buffer.from(externalBytes))
     })
 
     await step("cancel and confirm discard with keyboard", async () => {
@@ -144,7 +158,7 @@ test("drives a generic workspace through the real Electron UI", { timeout: 60_00
       await dialog.waitFor()
       await dialog.press("Escape")
       await dialog.waitFor({ state: "hidden" })
-      assert.equal(await editor.inputValue(), "print('dirty editor')\n")
+      assert.equal(await editor.inputValue(), "print('dirty after reload')\n")
       await confirmDialog(page, "Discard unsaved changes?", () =>
         page.getByRole("button", { name: "README.md", exact: true }).click())
       assert.equal(await editor.inputValue(), "# Arbitrary Python project\n")
