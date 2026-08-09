@@ -39,8 +39,7 @@ export async function startWorkspaceWatch(
       void handleEvent(eventType, changedPath, relativePath)
     })
     watcher.on("error", () => {
-      watcher.close()
-      watchers.delete(directory)
+      stop()
     })
     watchers.set(directory, watcher)
   }

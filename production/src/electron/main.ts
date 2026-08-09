@@ -69,6 +69,9 @@ function registerHandlers(): void {
     if (restored.ok && restored.value.lifecycle === "ready") {
       active.terminal.close()
       await watchCurrentWorkspace()
+    } else {
+      active.terminal.close()
+      active.files.stopWatch()
     }
     return restored
   }))

@@ -23,7 +23,7 @@ import {
   type WorkspaceChangeListener,
   type WorkspaceWatchHandle,
 } from "../../shared/filesystem-contracts.js"
-import { workspaceGrant, workspaceDestination, existingWorkspacePath, filesystemError, sensitiveFile } from "./path-policy.js"
+import { workspaceGrant, workspaceDestination, existingWorkspacePath, filesystemError, parseRelativePath, sensitiveFile } from "./path-policy.js"
 import { startWorkspaceWatch } from "./workspace-watcher.js"
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -147,10 +147,12 @@ export class FileSystemService {
   }
 
   async read(relativePath: string): Promise<Result<FileContent, FileSystemError>> {
-    if (sensitiveFile(relativePath)) return failure(filesystemError("SENSITIVE_FILE"))
+    const parsed = parseRelativePath(relativePath)
+    if (!parsed.ok) return parsed
+    if (sensitiveFile(parsed.value)) return failure(filesystemError("SENSITIVE_FILE"))
     const grant = this.grant()
     if (!grant.ok) return grant
-    const file = await existingWorkspacePath(grant.value, relativePath)
+    const file = await existingWorkspacePath(grant.value, parsed.value)
     if (!file.ok) return file
     try {
       const information = await lstat(file.value)
@@ -165,7 +167,7 @@ export class FileSystemService {
         if (error instanceof TypeError) return failure(filesystemError("BINARY_FILE"))
         throw error
       }
-      return success({ relativePath, content, revision: createHash("sha256").update(bytes).digest("hex") })
+      return success({ relativePath: parsed.value, content, revision: createHash("sha256").update(bytes).digest("hex") })
     } catch (error) {
       return failure(fromError(error))
     }
@@ -208,19 +210,21 @@ export class FileSystemService {
   }
 
   async write(input: WriteInput): Promise<Result<FileMutation, FileSystemError>> {
-    if (sensitiveFile(input.relativePath)) return failure(filesystemError("SENSITIVE_FILE"))
+    const parsed = parseRelativePath(input.relativePath)
+    if (!parsed.ok) return parsed
+    if (sensitiveFile(parsed.value)) return failure(filesystemError("SENSITIVE_FILE"))
     const bytes = validContent(input.content)
     if (!bytes.ok) return bytes
     const grant = this.grant()
     if (!grant.ok) return grant
-    const current = await existingWorkspacePath(grant.value, input.relativePath)
+    const current = await existingWorkspacePath(grant.value, parsed.value)
     if (!current.ok) return current
     try {
       const information = await lstat(current.value)
       if (!information.isFile()) return failure(filesystemError("NOT_FOUND"))
       if (await revisionFor(current.value) !== input.expectedRevision) return failure(filesystemError("CONFLICT"))
       await writeAtomic(current.value, bytes.value, information.mode)
-      return success({ relativePath: input.relativePath, revision: await revisionFor(current.value) })
+      return success({ relativePath: parsed.value, revision: await revisionFor(current.value) })
     } catch (error) {
       return failure(fromError(error))
     }
