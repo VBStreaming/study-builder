@@ -22,6 +22,11 @@ export type TerminalSnapshot = {
   readonly exitCode: number | null
 }
 
+export type TerminalSize = {
+  readonly cols: number
+  readonly rows: number
+}
+
 export type TerminalResult<T> = Result<T, TerminalError>
 
 export type TerminalDataListener = (data: string) => void

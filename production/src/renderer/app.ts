@@ -36,17 +36,22 @@ app.innerHTML = `
     .entry { text-align: left; border: 0; background: transparent; padding: 7px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .entry.directory { color: #8fc3ff; }
     .entry.selected { background: #26384d; }
-    section { display: grid; grid-template-rows: 44px 1fr; min-width: 0; }
+    section { display: grid; grid-template-rows: 44px 1fr 220px; min-width: 0; }
     .editor-bar { display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid #28313c; }
     #file-name { color: #c4d0dc; flex: 1; }
     textarea { width: 100%; height: 100%; resize: none; border: 0; outline: 0; padding: 18px; background: #0d1014; color: #e8ecf1; font: 14px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .terminal { display: grid; grid-template-rows: 32px 1fr; border-top: 1px solid #28313c; min-height: 0; }
+    .terminal-bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid #28313c; }
+    .terminal-bar strong { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8794a3; }
+    #terminal-output { margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-wrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; color: #c7d3df; }
+    #terminal-input { flex: 1; min-width: 0; border: 1px solid #3b4655; border-radius: 4px; background: #10161d; color: inherit; padding: 4px 7px; }
     footer { display: flex; align-items: center; padding: 0 16px; border-top: 1px solid #28313c; color: #9aa7b5; font-size: 12px; }
     .error { color: #ff9e9e; }
   </style>
   <div class="shell">
     <header><h1>Study Builder</h1><button id="pick">Open workspace</button><span id="workspace-name">No workspace selected</span></header>
     <div class="body"><aside><h2>Workspace files</h2><div id="tree"></div><button id="new-file">New file</button><button id="new-dir">New folder</button></aside>
-      <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea></section>
+      <section><div class="editor-bar"><span id="file-name">Select a text file</span><button id="save" disabled>Save</button></div><textarea id="editor" disabled spellcheck="false"></textarea><div class="terminal"><div class="terminal-bar"><strong>Terminal</strong><button id="terminal-open">Start</button><button id="terminal-close">Stop</button><input id="terminal-input" aria-label="Terminal input" placeholder="Type a command and press Enter" disabled /></div><pre id="terminal-output"></pre></div></section>
     </div>
     <footer id="status">Starting…</footer>
   </div>`
@@ -57,6 +62,11 @@ const editor = document.querySelector<HTMLTextAreaElement>("#editor")
 const fileName = document.querySelector<HTMLSpanElement>("#file-name")
 const save = document.querySelector<HTMLButtonElement>("#save")
 const status = document.querySelector<HTMLElement>("#status")
+const terminalInput = document.querySelector<HTMLInputElement>("#terminal-input")
+const terminalOutput = document.querySelector<HTMLPreElement>("#terminal-output")
+let terminalRunning = false
+let terminalDataUnsubscribe: (() => void) | null = null
+let terminalExitUnsubscribe: (() => void) | null = null
 
 function setStatus(message: string, error = false): void {
   if (status === null) return
@@ -66,6 +76,43 @@ function setStatus(message: string, error = false): void {
 
 function resultError(result: { readonly ok: false; readonly error: { readonly message: string } }): void {
   setStatus(result.error.message, true)
+}
+
+function appendTerminal(data: string): void {
+  if (terminalOutput === null) return
+  terminalOutput.textContent = `${terminalOutput.textContent ?? ""}${data}`
+  terminalOutput.scrollTop = terminalOutput.scrollHeight
+}
+
+async function startTerminal(): Promise<void> {
+  if (terminalRunning) return
+  terminalDataUnsubscribe = window.studyBuilder.terminal.onData(appendTerminal)
+  terminalExitUnsubscribe = window.studyBuilder.terminal.onExit(() => {
+    terminalRunning = false
+    if (terminalInput !== null) terminalInput.disabled = true
+    setStatus("Terminal exited")
+  })
+  const result = await window.studyBuilder.terminal.open({ cols: 100, rows: 24 })
+  if (!result.ok) {
+    terminalDataUnsubscribe?.()
+    terminalExitUnsubscribe?.()
+    terminalDataUnsubscribe = null
+    terminalExitUnsubscribe = null
+    return resultError(result)
+  }
+  terminalRunning = true
+  if (terminalInput !== null) terminalInput.disabled = false
+  setStatus("Terminal ready")
+}
+
+async function stopTerminal(): Promise<void> {
+  await window.studyBuilder.terminal.close()
+  terminalRunning = false
+  terminalDataUnsubscribe?.()
+  terminalExitUnsubscribe?.()
+  terminalDataUnsubscribe = null
+  terminalExitUnsubscribe = null
+  if (terminalInput !== null) terminalInput.disabled = true
 }
 
 function renderTree(): void {
@@ -115,6 +162,7 @@ document.querySelector<HTMLButtonElement>("#pick")?.addEventListener("click", as
   revision = null
   dirty = false
   if (editor !== null) { editor.value = ""; editor.disabled = true }
+  await stopTerminal()
   await refresh()
 })
 
@@ -150,12 +198,25 @@ save?.addEventListener("click", async () => {
   setStatus("Saved")
 })
 
+document.querySelector<HTMLButtonElement>("#terminal-open")?.addEventListener("click", () => void startTerminal())
+document.querySelector<HTMLButtonElement>("#terminal-close")?.addEventListener("click", () => void stopTerminal())
+terminalInput?.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || !terminalRunning || terminalInput.value.length === 0) return
+  void window.studyBuilder.terminal.write(`${terminalInput.value}\n`)
+  terminalInput.value = ""
+})
+
 unsubscribe = window.studyBuilder.workspace.onChanged((change) => {
   void refresh()
   if (change.relativePath === selectedPath && dirty) setStatus("File changed externally; reload before saving", true)
 })
 
-window.addEventListener("beforeunload", () => unsubscribe?.())
+window.addEventListener("beforeunload", () => {
+  unsubscribe?.()
+  terminalDataUnsubscribe?.()
+  terminalExitUnsubscribe?.()
+  void window.studyBuilder.terminal.close()
+})
 void window.studyBuilder.workspace.restore().then(async (result) => {
   if (!result.ok) return resultError(result)
   if (workspaceName !== null && result.value.name !== null) workspaceName.textContent = result.value.name

@@ -8,6 +8,7 @@ import type {
 } from "./filesystem-contracts.js"
 import type { WorkspaceError, WorkspaceSnapshot } from "./workspace-contracts.js"
 import type { Result } from "./result.js"
+import type { TerminalDataListener, TerminalError, TerminalExitListener, TerminalSize, TerminalSnapshot } from "./terminal-contracts.js"
 
 export type StudyBuilderApi = {
   readonly workspace: {
@@ -35,5 +36,13 @@ export type StudyBuilderApi = {
       readonly expectedRevision: string
       readonly confirmed: boolean
     }) => Promise<Result<{ readonly relativePath: string; readonly trashed: true }, FileSystemError>>
+  }
+  readonly terminal: {
+    readonly open: (size: TerminalSize) => Promise<Result<TerminalSnapshot, TerminalError>>
+    readonly write: (data: string) => Promise<Result<null, TerminalError>>
+    readonly resize: (size: TerminalSize) => Promise<Result<null, TerminalError>>
+    readonly close: () => Promise<Result<null, TerminalError>>
+    readonly onData: (listener: TerminalDataListener) => () => void
+    readonly onExit: (listener: TerminalExitListener) => () => void
   }
 }

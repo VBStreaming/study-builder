@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron"
 import type { StudyBuilderApi } from "../shared/electron-api.js"
 import type { WorkspaceChange } from "../shared/filesystem-contracts.js"
+import type { TerminalDataListener, TerminalExitListener } from "../shared/terminal-contracts.js"
 
 const api: StudyBuilderApi = {
   workspace: {
@@ -20,6 +21,22 @@ const api: StudyBuilderApi = {
     write: (input) => ipcRenderer.invoke("file:write", input),
     rename: (input) => ipcRenderer.invoke("workspace:rename", input),
     trash: (input) => ipcRenderer.invoke("workspace:trash", input),
+  },
+  terminal: {
+    open: (size) => ipcRenderer.invoke("terminal:open", size),
+    write: (data) => ipcRenderer.invoke("terminal:write", data),
+    resize: (size) => ipcRenderer.invoke("terminal:resize", size),
+    close: () => ipcRenderer.invoke("terminal:close"),
+    onData: (listener: TerminalDataListener) => {
+      const callback = (_event: Electron.IpcRendererEvent, data: string): void => listener(data)
+      ipcRenderer.on("terminal:data", callback)
+      return () => ipcRenderer.removeListener("terminal:data", callback)
+    },
+    onExit: (listener: TerminalExitListener) => {
+      const callback = (_event: Electron.IpcRendererEvent, value: { readonly exitCode: number; readonly signal: number }): void => listener(value.exitCode, value.signal)
+      ipcRenderer.on("terminal:exit", callback)
+      return () => ipcRenderer.removeListener("terminal:exit", callback)
+    },
   },
 }
 

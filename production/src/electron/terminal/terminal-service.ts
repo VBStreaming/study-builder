@@ -8,14 +8,10 @@ import {
   type TerminalError,
   type TerminalResult,
   type TerminalSnapshot,
+  type TerminalSize,
 } from "../../shared/terminal-contracts.js"
 
-type TerminalSize = {
-  readonly cols: number
-  readonly rows: number
-}
-
-function terminalError(code: TerminalError["code"]): TerminalError {
+export function terminalError(code: TerminalError["code"]): TerminalError {
   const messages: Record<TerminalError["code"], string> = {
     CLOSED: "터미널이 종료되었습니다.",
     INVALID_INPUT: "터미널 입력 또는 크기가 올바르지 않습니다.",

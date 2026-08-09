@@ -4,6 +4,7 @@ import { dirname, join } from "node:path"
 import { JsonWorkspaceStore } from "./persistence/workspace-store.js"
 import { FileSystemService } from "./workspace/filesystem-service.js"
 import { WorkspaceSession } from "./workspace/workspace-session.js"
+import { TerminalService, terminalError } from "./terminal/terminal-service.js"
 import { failure } from "../shared/result.js"
 import { filesystemError } from "./workspace/path-policy.js"
 import type { StudyBuilderApi } from "../shared/electron-api.js"
@@ -13,6 +14,7 @@ let windowInstance: BrowserWindow | null = null
 let runtime: {
   readonly session: WorkspaceSession
   readonly files: FileSystemService
+  readonly terminal: TerminalService
 } | null = null
 
 function isRecord(input: unknown): input is Record<string, unknown> {
@@ -54,14 +56,20 @@ function registerHandlers(): void {
     const active = runtime
     if (active === null) return failure(filesystemError("CLOSED"))
     const picked = await active.session.pick()
-    if (picked.ok) await watchCurrentWorkspace()
+    if (picked.ok) {
+      active.terminal.close()
+      await watchCurrentWorkspace()
+    }
     return picked
   }))
   ipcMain.handle("workspace:restore", guarded(async () => {
     const active = runtime
     if (active === null) return failure(filesystemError("CLOSED"))
     const restored = await active.session.restore()
-    if (restored.ok && restored.value.lifecycle === "ready") await watchCurrentWorkspace()
+    if (restored.ok && restored.value.lifecycle === "ready") {
+      active.terminal.close()
+      await watchCurrentWorkspace()
+    }
     return restored
   }))
   ipcMain.handle("workspace:list", guarded(async (input: unknown) => {
@@ -121,6 +129,37 @@ function registerHandlers(): void {
       ? failure(filesystemError("INVALID_PATH"))
       : active.files.trash({ relativePath, expectedRevision, confirmed })
   }))
+  ipcMain.handle("terminal:open", guarded(async (input: unknown) => {
+    const active = runtime
+    if (active === null) return failure(terminalError("CLOSED"))
+    const values = record(input)
+    const cols = typeof values?.["cols"] === "number" ? values["cols"] : 0
+    const rows = typeof values?.["rows"] === "number" ? values["rows"] : 0
+    return active.terminal.open(
+      { cols, rows },
+      (data) => windowInstance?.webContents.send("terminal:data", data),
+      (exitCode, signal) => windowInstance?.webContents.send("terminal:exit", { exitCode, signal }),
+    )
+  }))
+  ipcMain.handle("terminal:write", guarded(async (input: unknown) => {
+    const active = runtime
+    if (active === null) return failure(terminalError("CLOSED"))
+    return typeof input === "string"
+      ? active.terminal.write(input)
+      : failure(terminalError("INVALID_INPUT"))
+  }))
+  ipcMain.handle("terminal:resize", guarded(async (input: unknown) => {
+    const active = runtime
+    if (active === null) return failure(terminalError("CLOSED"))
+    const values = record(input)
+    const cols = typeof values?.["cols"] === "number" ? values["cols"] : 0
+    const rows = typeof values?.["rows"] === "number" ? values["rows"] : 0
+    return active.terminal.resize({ cols, rows })
+  }))
+  ipcMain.handle("terminal:close", guarded(async () => {
+    const active = runtime
+    return active === null ? failure(terminalError("CLOSED")) : active.terminal.close()
+  }))
 }
 
 async function createWindow(): Promise<void> {
@@ -152,12 +191,14 @@ app.whenReady().then(async () => {
   runtime = {
     session,
     files: new FileSystemService(session, async (path) => shell.trashItem(path)),
+    terminal: new TerminalService(session),
   }
   registerHandlers()
   await createWindow()
 })
 
 app.on("before-quit", () => {
+  runtime?.terminal.close()
   runtime?.files.close()
   runtime = null
 })
