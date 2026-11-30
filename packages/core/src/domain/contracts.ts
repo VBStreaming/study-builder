@@ -3,10 +3,14 @@ import {
   AssessmentProposalSchema, AssessmentProviderInputSchema, AssessmentsSchema, QuizSchema,
 } from "./assessment.js";
 import { PracticeSpecSchema, PublicExerciseSchema } from "./practice.js";
+import {
+  LocalApiCreateJobSchema, LocalApiErrorSchema, LocalApiHealthSchema, LocalApiPacksSchema,
+  LocalApiQuizAnswersSchema, LocalApiQuizGradeSchema, LocalApiTextbookSchema,
+} from "./local-api.js";
+import { CreateJobRequestSchema, CreatedJobSchema, GenerationJobSchema, TextbookContentSchema } from "./job.js";
 import { CheckpointMetaSchema } from "./checkpoint-meta.js";
 import { CurriculumSchema } from "./curriculum.js";
 import { DraftProposalSchema, DraftProviderInputSchema, DraftsSchema } from "./drafts.js";
-import { CreateJobRequestSchema, CreatedJobSchema, GenerationJobSchema, TextbookContentSchema } from "./job.js";
 import { LearnerProfileSchema } from "./profile.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "./outline-proposal.js";
 import { PublishIntentSchema, PublishReceiptSchema } from "./publish.js";
@@ -55,6 +59,13 @@ export const wireSchemas = {
   "created-job": CreatedJobSchema,
   "generation-job": GenerationJobSchema,
   "textbook-content": TextbookContentSchema,
+  "local-api-health": LocalApiHealthSchema,
+  "local-api-packs": LocalApiPacksSchema,
+  "local-api-create-job": LocalApiCreateJobSchema,
+  "local-api-textbook": LocalApiTextbookSchema,
+  "local-api-quiz-answers": LocalApiQuizAnswersSchema,
+  "local-api-quiz-grade": LocalApiQuizGradeSchema,
+  "local-api-error": LocalApiErrorSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

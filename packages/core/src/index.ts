@@ -32,3 +32,5 @@ export * from "./service/jobs.js";
 export * from "./domain/vault-index.js";
 export { scanVault, VaultScanError } from "./vault/index.js";
 export { UnknownConceptError } from "./domain/concept-references.js";
+export * from "./domain/local-api.js";
+export * from "./vault/fixture-profile.js";

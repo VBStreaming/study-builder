@@ -1,3 +1,4 @@
+import { loadFixtureProfile } from "../vault/fixture-profile.js";
 import { mkdir, mkdtemp, opendir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { TextbookContent } from "../domain/job.js";
@@ -201,8 +202,9 @@ async function prepareTextbookWork(
   }
 
   const selected = provider ?? createMockProvider(request.provider.kind === "mock" ? request.provider.seed : undefined);
+  const profile = options.profile ?? (options.vault === undefined ? undefined : await loadFixtureProfile(options.vault, input.pack));
   const stages = [
-    ...createFoundationStages(input, selected, options),
+    ...createFoundationStages(input, selected, { ...options, profile }),
     createDraftStage(input, selected, options),
     createVerificationStage(input),
     createAssessmentStage(input, selected, options),

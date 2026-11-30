@@ -1,14 +1,14 @@
 import { constants } from "node:fs";
-import { open } from "node:fs/promises";
+import { open, readdir } from "node:fs/promises";
 import { z } from "zod";
 import { GenerateRequestSchema, normalizeTopic } from "../domain/request.js";
 import type { GenerateRequest } from "../domain/request.js";
-import { requireSourcePack, SourcePackError } from "../domain/source-pack.js";
+import { requireSourcePack, SourcePackError, validateSourcePack } from "../domain/source-pack.js";
 import type { SourcePack } from "../domain/source-pack.js";
 import { SCHEMA_VERSION } from "../domain/wire.js";
 import { digestJson } from "./canonical-json.js";
 
-const bundledPack = new URL("../../../../content/packs/msa.v1.json", import.meta.url);
+const bundledDirectory = new URL("../../../../content/packs/", import.meta.url);
 const maxSourceBytes = 1024 * 1024;
 const inputSchema = GenerateRequestSchema.pick({ topic: true, caps: true, provider: true })
   .extend({ sources: z.string().min(1).max(4096).regex(/\S/).optional() });
@@ -59,6 +59,20 @@ async function readLocalPack(path: string | URL): Promise<unknown> {
   }
 }
 
+/** Only repository-owned v1 pack files enter the discoverable local catalog. */
+export async function listBundledPacks(): Promise<SourcePack[]> {
+  const entries = await readdir(bundledDirectory, { withFileTypes: true });
+  const files = entries.filter((e) => /^[a-z0-9]+(?:-[a-z0-9]+)*\.v1\.json$/.test(e.name));
+  if (files.length > 32 || files.some((e) => !e.isFile())) throw new SourcePackError("INVALID_SOURCE_PACK");
+  const packs = await Promise.all(files.map((e) => e.name).sort().map(async (name) =>
+    validateSourcePack(await readLocalPack(new URL(name, bundledDirectory)))));
+  const topics = packs.flatMap((pack) => pack.topicAliases.map(normalizeTopic));
+  if (new Set(topics).size !== topics.length || new Set(packs.map((p) => p.id)).size !== packs.length) {
+    throw new SourcePackError("INVALID_SOURCE_PACK");
+  }
+  return packs;
+}
+
 export async function prepareStudyInput(options: StudyIntakeOptions): Promise<StudyInput> {
   const parsed = inputSchema.safeParse({
     topic: typeof options.topic === "string" ? normalizeTopic(options.topic) : undefined,
@@ -69,7 +83,10 @@ export async function prepareStudyInput(options: StudyIntakeOptions): Promise<St
   if (!parsed.success) throw new IntakeError("INVALID_REQUEST");
 
   const { topic, caps, provider, sources } = parsed.data;
-  const pack = requireSourcePack(topic, await readLocalPack(sources ?? bundledPack));
+  const pack = sources === undefined
+    ? (await listBundledPacks()).find((p) => p.topicAliases.some((alias) => normalizeTopic(alias) === topic))
+    : requireSourcePack(topic, await readLocalPack(sources));
+  if (!pack) throw new SourcePackError("SOURCE_PACK_REQUIRED");
   const request: GenerateRequest = {
     schemaVersion: SCHEMA_VERSION,
     language: "ko",
