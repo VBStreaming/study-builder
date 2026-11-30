@@ -5,7 +5,8 @@ import type { CheckpointMeta } from "../domain/checkpoint-meta.js";
 import { DigestSchema, IdSchema, nonBlank, SCHEMA_VERSION } from "../domain/wire.js";
 import type { JsonValue } from "../providers/port.js";
 import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
-import { CheckpointError, withOutputLease } from "./output-lease.js";
+import { CheckpointError, withOutputLease, withPublicationLease } from "./output-lease.js";
+import type { OutputOptions, OutputPaths } from "./output-lease.js";
 import {
   assertArtifact, entry, invalidateArtifact, MAX_CHECKPOINT_BYTES, parseArtifact, readArtifact, writeArtifact,
 } from "./stage-files.js";
@@ -116,7 +117,7 @@ async function readCheckpoint(
   } catch {
     return undefined;
   }
-  return { payload, payloadDigest };
+  return { payload, meta: result.data };
 }
 
 async function writeCheckpoint(
@@ -141,56 +142,76 @@ async function writeCheckpoint(
   const meta = { ...prepared.identity, upstreamOutputDigest, payloadDigest } satisfies CheckpointMeta;
   await writeArtifact(files.payload, bytes);
   await writeArtifact(files.meta, Buffer.from(canonicalJson(meta) + "\n"));
-  return { payload, payloadDigest };
+  return { payload, meta };
+}
+
+async function runLeasedStages(plan: readonly PreparedStage[], { out, stagesDir }: OutputPaths, published: boolean) {
+  const paths = plan.map(({ stage }, index) => stageFiles(stagesDir, stage.id, index));
+  for (const { payload, meta } of paths) {
+    await assertArtifact(payload);
+    await assertArtifact(meta);
+  }
+
+  const outputs = new Map<string, CheckpointPayload>();
+  const reused: string[] = [];
+  const executed: string[] = [];
+  const identities: CheckpointMeta[] = [];
+  let upstreamOutputDigest: string | null = null;
+  let previous: CheckpointPayload | null = null;
+  let regenerating = false;
+
+  for (const [index, prepared] of plan.entries()) {
+    const context = { out, previous, outputs };
+    let checkpoint: Awaited<ReturnType<typeof readCheckpoint>> = regenerating
+      ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
+    if (checkpoint && prepared.stage.canReuse && !await prepared.stage.canReuse(context, checkpoint.payload)) {
+      checkpoint = undefined;
+    }
+    if (checkpoint) {
+      reused.push(prepared.stage.id);
+    } else {
+      if (published) throw new CheckpointError("PUBLISHED_OUTPUT");
+      if (!regenerating) {
+        // Invalidate commit markers back-to-front so an interrupted repair cannot
+        // accidentally make an old suffix eligible, even if rerun bytes are equal.
+        for (let i = paths.length - 1; i >= index; i--) await invalidateArtifact(paths[i].meta);
+        regenerating = true;
+      }
+      checkpoint = await writeCheckpoint(prepared, paths[index], upstreamOutputDigest, context);
+      executed.push(prepared.stage.id);
+    }
+    upstreamOutputDigest = checkpoint.meta.payloadDigest;
+    identities.push(checkpoint.meta);
+    previous = checkpoint.payload;
+    outputs.set(prepared.stage.id, checkpoint.payload);
+  }
+
+  return { outputs, reused, executed, identities };
 }
 
 export async function runCheckpointStages(
-  options: { readonly out: string; readonly topic: string; readonly vault?: string; readonly resume?: boolean },
+  options: OutputOptions,
   stages: readonly CheckpointStage[],
 ): Promise<{ outputs: ReadonlyMap<string, CheckpointPayload>; reused: readonly string[]; executed: readonly string[] }> {
   const plan = prepare(stages);
-  return withOutputLease(options, async ({ out, stagesDir }) => {
-    // Publication has an independent integrity/intent gate in a later story.
-    // Until that gate exists, never regenerate stages for an existing bundle.
-    if (await entry(join(out, "bundle"))) throw new CheckpointError("PUBLISHED_OUTPUT");
-
-    const paths = plan.map(({ stage }, index) => stageFiles(stagesDir, stage.id, index));
-    for (const { payload, meta } of paths) {
-      await assertArtifact(payload);
-      await assertArtifact(meta);
-    }
-
-    const outputs = new Map<string, CheckpointPayload>();
-    const reused: string[] = [];
-    const executed: string[] = [];
-    let upstreamOutputDigest: string | null = null;
-    let previous: CheckpointPayload | null = null;
-    let regenerating = false;
-
-    for (const [index, prepared] of plan.entries()) {
-      const context = { out, previous, outputs };
-      let checkpoint: Awaited<ReturnType<typeof readCheckpoint>> = regenerating ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
-      if (checkpoint && prepared.stage.canReuse && !await prepared.stage.canReuse(context, checkpoint.payload)) {
-        checkpoint = undefined;
-      }
-      if (checkpoint) {
-        reused.push(prepared.stage.id);
-      } else {
-        if (!regenerating) {
-          // Remove commit markers back-to-front. If interrupted midway, the
-          // first invalid checkpoint cannot be replaced before the whole old
-          // suffix is ineligible, even if recomputation yields identical bytes.
-          for (let i = paths.length - 1; i >= index; i--) await invalidateArtifact(paths[i].meta);
-          regenerating = true;
-        }
-        checkpoint = await writeCheckpoint(prepared, paths[index], upstreamOutputDigest, context);
-        executed.push(prepared.stage.id);
-      }
-      upstreamOutputDigest = checkpoint.payloadDigest;
-      previous = checkpoint.payload;
-      outputs.set(prepared.stage.id, checkpoint.payload);
-    }
-
+  return withOutputLease(options, async (paths) => {
+    if (await entry(join(paths.out, "bundle"))) throw new CheckpointError("PUBLISHED_OUTPUT");
+    const { outputs, reused, executed } = await runLeasedStages(plan, paths, false);
     return { outputs, reused, executed };
+  });
+}
+
+/** Run the prefix and publisher under one lease; the read-only branch never repairs a published prefix. */
+export function runCheckpointStagesForPublication<T>(
+  options: OutputOptions,
+  stages: readonly CheckpointStage[],
+  hasPublished: (paths: OutputPaths) => Promise<boolean>,
+  publish: (paths: OutputPaths, published: boolean, prefix: Awaited<ReturnType<typeof runLeasedStages>>) => Promise<T>,
+): Promise<T> {
+  const plan = prepare(stages);
+  return withPublicationLease(options, async (paths) => {
+    const published = await hasPublished(paths);
+    const prefix = await runLeasedStages(plan, paths, published);
+    return publish(paths, published, prefix);
   });
 }

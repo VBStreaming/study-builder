@@ -41,3 +41,12 @@ and builds rationales from reviewed facts. `practice-spec` is the replaceable
 adapter contract; `public-exercise` excludes hidden cases, which live only in
 `private-practice-set` under `.study/assessment/`. The private checkpoint
 records each set's digest for resume; reader resources omit those digests.
+
+`textbook-manifest` is the local reader DTO. It preserves the ordered
+curriculum and mastery at chapter and section level, records only used note
+references (context-only notes have an empty concept list), and binds each
+Markdown, quiz, public exercise, bibliography, and verification resource by
+path and SHA-256. `bibliography` contains the reviewed source URLs and
+locators actually cited. `publish-intent` and `publish-receipt` are internal
+authoring artifacts: the intent binds the exact upstream inputs and manifest
+before the complete book is made visible by rename.

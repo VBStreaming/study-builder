@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "algorithmVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "upstreamDigest": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]+(?![\\s\\S])"
+    },
+    "manifestDigest": {
+      "type": "string",
+      "minLength": 64,
+      "maxLength": 64,
+      "pattern": "^[a-f0-9]+(?![\\s\\S])"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "algorithmVersion",
+    "upstreamDigest",
+    "manifestDigest"
+  ],
+  "additionalProperties": false
+}

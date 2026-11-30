@@ -12,6 +12,7 @@ export type CheckpointErrorCode =
   | "OUTPUT_BUSY"
   | "OUTPUT_IO"
   | "PUBLISHED_OUTPUT"
+  | "NOT_PUBLISHED"
   | "INVALID_CHECKPOINT_CONFIG"
   | "INVALID_STAGE_OUTPUT";
 
@@ -22,8 +23,8 @@ export class CheckpointError extends Error {
   }
 }
 
-type OutputOptions = { out: string; topic: string; vault?: string; resume?: boolean };
-type OutputPaths = { out: string; stagesDir: string };
+export type OutputOptions = { out: string; topic: string; vault?: string; resume?: boolean };
+export type OutputPaths = { out: string; stagesDir: string };
 
 const statId = z.string().regex(/^(?:0|[1-9]\d{0,19})(?![\s\S])/);
 const ownerSchema = z.strictObject({
@@ -58,6 +59,12 @@ function assertDirectory(entry: BigIntStats | undefined, missing: CheckpointErro
   if (!entry.isDirectory()) throw new CheckpointError("UNSAFE_OUTPUT_PATH");
 }
 
+function assertOwnedDirectory(entry: BigIntStats | undefined, missing: CheckpointErrorCode): asserts entry is BigIntStats {
+  assertDirectory(entry, missing);
+  const uid = process.getuid?.();
+  if (uid !== undefined && entry.uid !== BigInt(uid)) throw new CheckpointError("UNSAFE_OUTPUT_PATH");
+}
+
 function absolutePath(path: string): string {
   if (!path.trim() || path.includes("\0") || path.split(/[/\\]/).includes("..")) {
     throw new CheckpointError("UNSAFE_OUTPUT_PATH");
@@ -88,7 +95,7 @@ function sameFile(a: BigIntStats, b: BigIntStats): boolean {
   return a.dev === b.dev && a.ino === b.ino;
 }
 
-async function validatePaths(options: OutputOptions): Promise<string> {
+export async function validateOutputPaths(options: Pick<OutputOptions, "out" | "vault">): Promise<string> {
   const out = absolutePath(options.out);
   if (out === parse(out).root) throw new CheckpointError("UNSAFE_OUTPUT_PATH");
 
@@ -208,10 +215,10 @@ async function claimGeneration(lock: string, fresh: boolean): Promise<() => Prom
   };
 }
 
-async function prepare(options: OutputOptions): Promise<OutputPaths & { release: () => Promise<void> }> {
+async function prepare(options: OutputOptions, forPublication: boolean): Promise<OutputPaths & { release: () => Promise<void> }> {
   const topic = normalizeTopic(options.topic);
   if (!ownerSchema.shape.topic.safeParse(topic).success) throw new CheckpointError("INVALID_CHECKPOINT_CONFIG");
-  const out = await validatePaths(options);
+  const out = await validateOutputPaths(options);
   const study = join(out, ".study");
   const lock = join(study, "lock");
   const stagesDir = join(study, "stages");
@@ -219,16 +226,16 @@ async function prepare(options: OutputOptions): Promise<OutputPaths & { release:
 
   if (options.resume) {
     const dir = await statEntry(out);
-    assertDirectory(dir, "OUTPUT_NOT_OWNED");
-    assertDirectory(await statEntry(study), "OUTPUT_NOT_OWNED");
+    assertOwnedDirectory(dir, "OUTPUT_NOT_OWNED");
+    assertOwnedDirectory(await statEntry(study), "OUTPUT_NOT_OWNED");
     const previous = await readMetadata(owner, ownerSchema, "OUTPUT_NOT_OWNED");
     if (previous.topic !== topic || previous.dev !== String(dir.dev) || previous.ino !== String(dir.ino)) {
       throw new CheckpointError("OUTPUT_NOT_OWNED");
     }
-    assertDirectory(await statEntry(lock), "OUTPUT_BUSY");
-    assertDirectory(await statEntry(stagesDir), "OUTPUT_NOT_OWNED");
-    // S09 replaces this conservative S04 gate with verified publish recovery.
-    if (await statEntry(join(out, "bundle"))) throw new CheckpointError("PUBLISHED_OUTPUT");
+    assertOwnedDirectory(await statEntry(lock), "OUTPUT_BUSY");
+    assertOwnedDirectory(await statEntry(stagesDir), "OUTPUT_NOT_OWNED");
+    // Ordinary checkpoints cannot authorize an existing public tree.
+    if (!forPublication && await statEntry(join(out, "bundle"))) throw new CheckpointError("PUBLISHED_OUTPUT");
     return { out, stagesDir, release: await claimGeneration(lock, false) };
   }
 
@@ -280,13 +287,14 @@ async function prepare(options: OutputOptions): Promise<OutputPaths & { release:
  * malformed or foreign ownership is never removed; use a fresh OUT if recovery
  * cannot be proven. Dead-writer recovery requires Linux boot/PID-namespace data.
  */
-export async function withOutputLease<T>(
+async function useOutputLease<T>(
   options: OutputOptions,
   work: (paths: OutputPaths) => Promise<T>,
+  forPublication: boolean,
 ): Promise<T> {
   let paths: Awaited<ReturnType<typeof prepare>>;
   try {
-    paths = await prepare(options);
+    paths = await prepare(options, forPublication);
   } catch (error) {
     if (error instanceof CheckpointError) throw error;
     throw new CheckpointError("OUTPUT_IO");
@@ -300,4 +308,13 @@ export async function withOutputLease<T>(
       throw new CheckpointError("OUTPUT_IO");
     }
   }
+}
+
+export function withOutputLease<T>(options: OutputOptions, work: (paths: OutputPaths) => Promise<T>): Promise<T> {
+  return useOutputLease(options, work, false);
+}
+
+/** Use only when the caller validates an existing bundle before any stage regeneration. */
+export function withPublicationLease<T>(options: OutputOptions, work: (paths: OutputPaths) => Promise<T>): Promise<T> {
+  return useOutputLease(options, work, true);
 }

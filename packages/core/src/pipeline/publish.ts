@@ -1,0 +1,240 @@
+import { mkdir, mkdtemp, opendir, rename, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { QuizSchema } from "../domain/assessment.js";
+import { PublicExerciseSchema } from "../domain/practice.js";
+import { PUBLISH_ALGORITHM_VERSION, PublishIntentSchema, PublishReceiptSchema } from "../domain/publish.js";
+import type { PublishIntent, PublishReceipt } from "../domain/publish.js";
+import { BibliographySchema, TextbookManifestSchema, textbookResources, validateTextbookManifest } from "../domain/textbook.js";
+import type { TextbookManifest } from "../domain/textbook.js";
+import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
+import { SCHEMA_VERSION } from "../domain/wire.js";
+import { createMockProvider } from "../providers/mock.js";
+import type { JsonValue, Provider } from "../providers/port.js";
+import { createAssessmentStage } from "./assessment.js";
+import type { AssessmentStageOptions } from "./assessment.js";
+import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
+import { runCheckpointStagesForPublication } from "./checkpoints.js";
+import type { CheckpointPayload } from "./checkpoints.js";
+import { createFoundationStages } from "./curriculum.js";
+import type { CurriculumPipelineOptions } from "./curriculum.js";
+import { createDraftStage } from "./drafts.js";
+import { IntakeError, prepareStudyInput } from "./intake.js";
+import { CheckpointError, validateOutputPaths } from "./output-lease.js";
+import type { OutputPaths } from "./output-lease.js";
+import { renderBundle } from "./render.js";
+import { assertArtifact, entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "./stage-files.js";
+import { createVerificationStage } from "./verification.js";
+
+const manifestName = "manifest.json";
+const receiptName = "06-publish.json";
+const assetDirectories = ["chapters", "exercises", "quizzes"] as const;
+
+function refused(): never {
+  throw new CheckpointError("PUBLISHED_OUTPUT");
+}
+
+function jsonBytes(value: JsonValue): Buffer {
+  return Buffer.from(canonicalJson(value) + "\n");
+}
+
+async function requiredArtifact(path: string): Promise<Buffer> {
+  await assertArtifact(path);
+  return await readArtifact(path) ?? refused();
+}
+
+/** Compare exact contents without traversing arbitrary filenames or symlink directories. */
+async function requireEntries(path: string, names: readonly string[]) {
+  if (!await hasPrivateDirectory(path)) refused();
+  const dir = await opendir(path).catch(() => { throw new CheckpointError("OUTPUT_IO"); });
+  const expected = new Set(names);
+  for await (const { name } of dir) {
+    if (!expected.delete(name)) refused();
+  }
+  if (expected.size !== 0) refused();
+}
+
+async function inspectBundle(dir: string) {
+  if (!await hasPrivateDirectory(dir)) throw new CheckpointError("NOT_PUBLISHED");
+  const bytes = await requiredArtifact(join(dir, manifestName));
+  const result = TextbookManifestSchema.safeParse(parseArtifact(bytes));
+  if (!result.success || !validateTextbookManifest(result.data) || !bytes.equals(jsonBytes(result.data))) refused();
+  const manifest = result.data;
+  await requireEntries(dir, [manifestName, "sources.json", "verification.json", ...assetDirectories]);
+  for (const folder of assetDirectories) {
+    const ext = folder === "chapters" ? "md" : "json";
+    await requireEntries(join(dir, folder), manifest.chapters.map(({ id }) => `${id}.${ext}`));
+  }
+
+  const resources = new Map<string, Buffer>();
+  for (const ref of textbookResources(manifest)) {
+    const data = await requiredArtifact(join(dir, ref.path));
+    if (sha256(data) !== ref.sha256) refused();
+    resources.set(ref.path, data);
+  }
+
+  const sourceList = BibliographySchema.safeParse(parseArtifact(resources.get(manifest.sources.path)!));
+  const verification = VerificationReportSchema.safeParse(parseArtifact(resources.get(manifest.verification.path)!));
+  if (!sourceList.success || !verification.success || verification.data.status !== "passed") refused();
+  const sources = new Map(sourceList.data.sources.map((source) => [source.id, source]));
+  const sections = new Map(manifest.chapters.flatMap(({ id, sections }) =>
+    sections.map((section) => [section.id, { chapterId: id, objectiveId: section.objectiveId }] as const)));
+  const claims = new Map(verification.data.claims.map((claim) => [claim.id, claim]));
+  if (sources.size !== sourceList.data.sources.length || claims.size !== verification.data.claims.length) refused();
+  const coveredSections = new Set<string>();
+  for (const claim of claims.values()) {
+    if (sections.get(claim.sectionId)?.chapterId !== claim.chapterId
+        || sources.get(claim.sourceId)?.locator !== claim.locator) refused();
+    coveredSections.add(claim.sectionId);
+  }
+  if (coveredSections.size !== sections.size) refused();
+
+  for (const chapter of manifest.chapters) {
+    const quiz = QuizSchema.safeParse(parseArtifact(resources.get(chapter.quiz.path)!));
+    const exercise = PublicExerciseSchema.safeParse(parseArtifact(resources.get(chapter.exercise.path)!));
+    if (!quiz.success || !exercise.success || quiz.data.chapterId !== chapter.id || exercise.data.chapterId !== chapter.id
+        || !exercise.data.conceptIds.every((id) => chapter.conceptIds.includes(id))
+        || !exercise.data.objectiveIds.every((id) => chapter.objectiveIds.includes(id))) refused();
+    const itemIds = new Set<string>();
+    for (const { id, objectiveId, correctIndex, options, claimIds } of quiz.data.items) {
+      if (itemIds.has(id) || !chapter.objectiveIds.includes(objectiveId) || options[correctIndex] === undefined
+          || new Set(options.map((option) => normalizeReviewedText(option).toLowerCase())).size !== options.length
+          || new Set(claimIds).size !== claimIds.length || !claimIds.every((id) => {
+            const claim = claims.get(id);
+            return claim?.chapterId === chapter.id && sections.get(claim.sectionId)?.objectiveId === objectiveId;
+          })) refused();
+      itemIds.add(id);
+    }
+  }
+  return { manifest, manifestDigest: sha256(bytes) };
+}
+
+/** Open an atomic bundle without acquiring a writer lease or changing OUT. */
+export async function readTextbook(out: string): Promise<TextbookManifest> {
+  const safeOut = await validateOutputPaths({ out });
+  return (await inspectBundle(join(safeOut, "bundle"))).manifest;
+}
+
+export type PublishPhase = "before-rename" | "after-rename";
+export interface TextbookPipelineOptions extends CurriculumPipelineOptions, AssessmentStageOptions {
+  /** Test/embedding seam, runs under the output lease on either side of the atomic rename. */
+  readonly onPublishPhase?: (phase: PublishPhase) => void | Promise<void>;
+}
+
+async function writeBundle(
+  study: string,
+  destination: string,
+  manifest: TextbookManifest,
+  files: ReadonlyMap<string, Buffer>,
+  intent: PublishIntent,
+  onPublishPhase: TextbookPipelineOptions["onPublishPhase"],
+) {
+  const staging = await mkdtemp(join(study, "publish-")).catch(() => { throw new CheckpointError("OUTPUT_IO"); });
+  let renamed = false;
+  try {
+    for (const directory of assetDirectories) {
+      await mkdir(join(staging, directory), { mode: 0o700 }).catch(() => { throw new CheckpointError("OUTPUT_IO"); });
+    }
+
+    // Only files listed in the internally generated manifest reach staging.
+    // Write manifest last, then independently verify staged bytes before exposure.
+    const refs = textbookResources(manifest);
+    if (!validateTextbookManifest(manifest) || files.size !== refs.length + 1) refused();
+    for (const { path } of refs) {
+      const bytes = files.get(path);
+      if (!bytes) refused();
+      await writeArtifact(join(staging, path), bytes);
+    }
+    const manifestBytes = files.get(manifestName);
+    if (!manifestBytes) refused();
+    await writeArtifact(join(staging, manifestName), manifestBytes);
+    if ((await inspectBundle(staging)).manifestDigest !== intent.manifestDigest) refused();
+
+    await writeArtifact(join(study, "publish-intent.json"), jsonBytes(intent));
+    if (onPublishPhase) {
+      await onPublishPhase("before-rename");
+      if ((await inspectBundle(staging)).manifestDigest !== intent.manifestDigest) refused();
+    }
+    if (await entry(destination)) refused();
+    await rename(staging, destination).catch(() => { throw new CheckpointError("OUTPUT_IO"); });
+    renamed = true;
+    await onPublishPhase?.("after-rename");
+  } finally {
+    // Only remove the private temp directory created by this invocation.
+    // SIGKILL may leave an inert hidden staging directory; it is never reused.
+    if (!renamed) await rm(staging, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+async function hasPublished({ out, stagesDir }: OutputPaths): Promise<boolean> {
+  const receiptPath = join(stagesDir, receiptName);
+  await assertArtifact(receiptPath);
+  const published = await hasPrivateDirectory(join(out, "bundle"));
+  // A missing tree with a receipt is damaged, not an unfinished publish.
+  if (!published && await entry(receiptPath)) refused();
+  return published;
+}
+
+/** Stage and publish an offline textbook without starting a job service or a CLI process. */
+export async function runTextbookPipeline(options: TextbookPipelineOptions, provider?: Provider) {
+  const input = await prepareStudyInput(options);
+  const { request } = input;
+  if (request.provider.kind !== "mock" && (options.vault !== undefined || options.profile !== undefined)) {
+    throw new IntakeError("PROFILE_CONSENT_REQUIRED");
+  }
+  if ((!provider && request.provider.kind !== "mock") || (options.profile && options.vault === undefined)) {
+    throw new IntakeError("INVALID_REQUEST");
+  }
+
+  const selected = provider ?? createMockProvider(request.provider.kind === "mock" ? request.provider.seed : undefined);
+  const stages = [
+    ...createFoundationStages(input, selected, options),
+    createDraftStage(input, selected, options),
+    createVerificationStage(input),
+    createAssessmentStage(input, selected, options),
+  ];
+  return runCheckpointStagesForPublication({ ...options, topic: request.topic }, stages, hasPublished, async (
+    { out, stagesDir }, published, { outputs, reused, executed, identities },
+  ) => {
+    const study = dirname(stagesDir);
+    const destination = join(out, "bundle");
+    const receiptPath = join(stagesDir, receiptName);
+    const intentPath = join(study, "publish-intent.json");
+    const { manifest, files } = renderBundle(input, outputs);
+    const manifestBytes = files.get(manifestName);
+    if (!manifestBytes) refused();
+    const intent: PublishIntent = {
+      schemaVersion: SCHEMA_VERSION,
+      algorithmVersion: PUBLISH_ALGORITHM_VERSION,
+      upstreamDigest: digestJson(identities),
+      manifestDigest: sha256(manifestBytes),
+    };
+    const receipt: PublishReceipt = { ...intent, status: "published" };
+    const expectedReceipt = jsonBytes(receipt);
+    await assertArtifact(receiptPath);
+    if (published) {
+      const provedIntent = await requiredArtifact(intentPath);
+      if (!PublishIntentSchema.safeParse(parseArtifact(provedIntent)).success || !provedIntent.equals(jsonBytes(intent))) refused();
+      if ((await inspectBundle(destination)).manifestDigest !== intent.manifestDigest) refused();
+
+      // Post-rename kill leaves no receipt; any existing receipt must match the intent.
+      if (await entry(receiptPath)) {
+        const recorded = await requiredArtifact(receiptPath);
+        if (!PublishReceiptSchema.safeParse(parseArtifact(recorded)).success || !recorded.equals(expectedReceipt)) refused();
+      } else {
+        await writeArtifact(receiptPath, expectedReceipt);
+      }
+      reused.push("publish");
+    } else {
+      if (await entry(receiptPath)) refused();
+      await writeBundle(study, destination, manifest, files, intent, options.onPublishPhase);
+      await writeArtifact(receiptPath, expectedReceipt);
+      executed.push("publish");
+    }
+    outputs.set("publish", receipt);
+    return {
+      manifest, manifestPath: join(destination, manifestName), receipt,
+      outputs: outputs as ReadonlyMap<string, CheckpointPayload>,
+      reused: reused as readonly string[], executed: executed as readonly string[],
+    };
+  });
+}

@@ -1,0 +1,459 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  BibliographySchema, canonicalJson, createMockProvider, defaultPracticeAdapter, DraftProposalSchema, OutlineProposalSchema, PublicExerciseSchema, QuizSchema, readTextbook,
+  runTextbookPipeline, TextbookManifestSchema, VerificationReportSchema,
+} from "@study-builder/core";
+import type { LearnerProfile, PracticeAdapter, PracticeSpec, Provider } from "@study-builder/core";
+
+const prefix = ["request", "profile", "curriculum", "drafts", "verification", "assessments"];
+const unknown = { level: "unknown", confidence: 0, evidence: [] };
+const hidden = "synthetic-publish-case-canary";
+const fetchTrap = vi.fn(() => { throw new Error("unexpected network"); });
+let root: string;
+let out: string;
+
+function bundlePath(...parts: string[]) {
+  return join(out, "bundle", ...parts);
+}
+
+function studyPath(...parts: string[]) {
+  return join(out, ".study", ...parts);
+}
+
+function receiptPath() {
+  return studyPath("stages", "06-publish.json");
+}
+
+function intentPath() {
+  return studyPath("publish-intent.json");
+}
+
+async function json(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8"));
+}
+
+async function snapshot(path: string) {
+  const entries = await readdir(path, { recursive: true, withFileTypes: true });
+  const children = entries.map((entry) => ({
+    entry,
+    key: relative(path, join(entry.parentPath, entry.name)).replaceAll("\\", "/"),
+  }));
+  children.sort((left, right) => left.key < right.key ? -1 : left.key === right.key ? 0 : 1);
+  return new Map(await Promise.all(children.map(async ({ entry, key }) => {
+    if (!entry.isFile() && !entry.isDirectory()) throw new Error("unexpected snapshot entry type");
+    return [key, entry.isDirectory() ? null : await readFile(join(entry.parentPath, entry.name))] as const;
+  })));
+}
+
+function noReplay() {
+  return { generate: vi.fn<Provider["generate"]>(() => { throw new Error("unexpected generation"); }) };
+}
+
+function counted() {
+  return { generate: vi.fn<Provider["generate"]>(createMockProvider().generate) };
+}
+
+function hiddenCaseAdapter(): PracticeAdapter {
+  const adapter = { id: "publish-test-adapter", version: 1 };
+  return {
+    ...adapter,
+    build(chapter) {
+      const spec = defaultPracticeAdapter.build(chapter) as PracticeSpec;
+      return { ...spec, adapter, hiddenCases: [{ id: "private-case", input: hidden, expected: hidden }] };
+    },
+    validate: () => true,
+  };
+}
+
+function run(options: Partial<Parameters<typeof runTextbookPipeline>[0]> = {}, provider?: Provider) {
+  return runTextbookPipeline({ topic: "MSA", out, ...options }, provider);
+}
+
+beforeEach(async () => {
+  root = await mkdtemp(join(await realpath(tmpdir()), "study-builder-publish-"));
+  out = join(root, "out");
+  vi.stubGlobal("fetch", fetchTrap);
+});
+
+afterEach(async () => {
+  try {
+    expect(fetchTrap).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+    fetchTrap.mockClear();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+describe("textbook publication", () => {
+  it("publishes a valid no-vault MSA book with one assessed, cited resource set per ordered chapter", async () => {
+    const provider = counted();
+    const result = await run({ practiceAdapter: hiddenCaseAdapter() }, provider);
+    expect(result.executed).toEqual([...prefix, "publish"]);
+    expect(result.reused).toEqual([]);
+    expect(provider.generate.mock.calls.map(([request]) => request.stage)).toEqual(["outline", "draft", "draft", "assess", "assess"]);
+
+    const manifest = TextbookManifestSchema.parse(await json(bundlePath("manifest.json")));
+    expect(result.manifestPath).toBe(bundlePath("manifest.json"));
+    expect(await readTextbook(out)).toEqual(manifest);
+    expect(result.manifest).toEqual(manifest);
+    expect(manifest).toMatchObject({ schemaVersion: 1, topic: "msa", language: "ko", referencedNotes: [] });
+    expect(manifest.chapters.map(({ id }) => id)).toEqual(["chapter-1", "chapter-2"]);
+    expect(manifest.modules.flatMap(({ chapterIds }) => chapterIds)).toEqual(["chapter-1", "chapter-2"]);
+
+    expect(manifest.sources.path).toBe("sources.json");
+    expect(manifest.verification.path).toBe("verification.json");
+    const usedResources = new Set(["manifest.json"]);
+    async function verifiedBytes(ref: { path: string; sha256: string }) {
+      expect(usedResources.has(ref.path)).toBe(false);
+      usedResources.add(ref.path);
+      const bytes = await readFile(bundlePath(ref.path));
+      expect(createHash("sha256").update(bytes).digest("hex"), ref.path).toBe(ref.sha256);
+      return bytes.toString("utf8");
+    }
+    const bibliography = BibliographySchema.parse(JSON.parse(await verifiedBytes(manifest.sources)));
+    const verification = VerificationReportSchema.parse(JSON.parse(await verifiedBytes(manifest.verification)));
+    expect(verification.status).toBe("passed");
+    const sources = new Map(bibliography.sources.map((source) => [source.id, source]));
+
+    for (const chapter of manifest.chapters) {
+      expect(chapter.mastery).toEqual(unknown);
+      expect(chapter.markdown.path).toBe(`chapters/${chapter.id}.md`);
+      expect(chapter.quiz.path).toBe(`quizzes/${chapter.id}.json`);
+      expect(chapter.exercise.path).toBe(`exercises/${chapter.id}.json`);
+      const markdown = await verifiedBytes(chapter.markdown);
+      for (const id of chapter.prerequisiteIds) {
+        expect(markdown).toContain(`[${id}](./${id}.md)`);
+        expect(manifest.chapters.find(({ id: candidate }) => candidate === id)?.markdown.path)
+          .toBe(`chapters/${id}.md`);
+      }
+      const quiz = QuizSchema.parse(JSON.parse(await verifiedBytes(chapter.quiz)));
+      const exercise = PublicExerciseSchema.parse(JSON.parse(await verifiedBytes(chapter.exercise)));
+      expect(quiz.chapterId).toBe(chapter.id);
+      expect(exercise.chapterId).toBe(chapter.id);
+
+      const markerCount = [...markdown.matchAll(/\[출처 \d+\]\(#source-([a-z0-9-]+)\)/g)].length;
+      const claims = verification.claims.filter(({ chapterId }) => chapterId === chapter.id);
+      expect(markerCount).toBe(claims.length);
+      for (const section of chapter.sections) {
+        expect(section.mastery).toEqual(unknown);
+        expect(markdown.split("\n")).toContain(`<a id="${section.id}"></a>`);
+        const sectionClaims = claims.filter(({ sectionId }) => sectionId === section.id);
+        expect(sectionClaims.length).toBeGreaterThan(0);
+        for (const claim of sectionClaims) {
+          if (claim.status !== "supported") throw new Error("published claim must be supported");
+          const source = sources.get(claim.sourceId);
+          expect(source?.locator).toBe(claim.locator);
+          if (!source) throw new Error("published claim must resolve to the bibliography");
+          expect(markdown).toContain(`(<${new URL(source.url).href}>)`);
+          expect(markdown).toContain(`](#source-${claim.sourceId})`);
+          expect(markdown.split("\n")).toContain(`<a id="source-${claim.sourceId}"></a>`);
+        }
+      }
+      for (const item of quiz.items) {
+        expect(chapter.objectiveIds).toContain(item.objectiveId);
+        expect(item.options[item.correctIndex]).toBeDefined();
+        expect(item.claimIds.every((id) => claims.some((claim) => claim.id === id))).toBe(true);
+      }
+      expect(exercise.objectiveIds.every((id) => chapter.objectiveIds.includes(id))).toBe(true);
+    }
+    const published = await snapshot(bundlePath());
+    expect(new Set([...published].filter(([, bytes]) => bytes !== null).map(([name]) => name))).toEqual(usedResources);
+    for (const [path, bytes] of published) {
+      if (bytes === null) continue;
+      expect(bytes.toString("utf8"), path).not.toMatch(new RegExp(`${hidden}|hiddenCases|privateSetDigest`));
+    }
+    for (const { id } of manifest.chapters) {
+      expect(await readFile(studyPath("assessment", `${id}.json`), "utf8")).toContain(hidden);
+    }
+  });
+
+  it("renders titles and illustrations as literal text, not as new headings, HTML, or links", async () => {
+    const mock = createMockProvider();
+    const literal = "synthetic heading\n## extra <script> [label](https://example.invalid)";
+    const provider: Provider = { async generate(request, signal) {
+      const text = await mock.generate(request, signal);
+      if (request.stage === "outline") {
+        const proposed = OutlineProposalSchema.parse(JSON.parse(text));
+        proposed.chapters[0].title = literal;
+        proposed.chapters[0].sections[0].title = literal;
+        return JSON.stringify(proposed);
+      }
+      if (request.stage !== "draft") return text;
+      const proposed = DraftProposalSchema.parse(JSON.parse(text));
+      const illustration = proposed.sections[0].blocks.find((block) => block.kind === "illustration");
+      if (!illustration) throw new Error("synthetic draft unexpectedly lacks an illustration");
+      illustration.prompt = literal;
+      return JSON.stringify(proposed);
+    } };
+    await run({}, provider);
+    const markdown = await readFile(bundlePath("chapters", "chapter-1.md"), "utf8");
+    const expected = String.raw`synthetic heading \#\# extra &lt;script&gt; \[label\]\(https\:\/\/example\.invalid\)`;
+    expect(markdown.split("\n")).toContain(`# ${expected}`);
+    expect(markdown.split("\n")).toContain(`## ${expected}`);
+    expect(markdown).toContain(`**가상 예시·질문:** ${expected}`);
+    expect(markdown).not.toMatch(/^## extra|<script>|\[label\]\(/m);
+  });
+
+  it("does not publish a manifest or an intent when factual verification fails", async () => {
+    const mock = createMockProvider();
+    const provider = { generate: vi.fn<Provider["generate"]>(async (request, signal) => {
+      const text = await mock.generate(request, signal);
+      if (request.stage !== "draft") return text;
+      const proposed = DraftProposalSchema.parse(JSON.parse(text));
+      const claim = proposed.sections[0].blocks[0];
+      if (claim.kind !== "claim") throw new Error("synthetic draft unexpectedly lacks a claim");
+      claim.statement = "고의로 검증되지 않은 주장.";
+      return JSON.stringify(proposed);
+    }) };
+    await expect(run({}, provider)).rejects.toMatchObject({ code: "VERIFICATION_FAILED" });
+    await expect(readTextbook(out)).rejects.toMatchObject({ code: "NOT_PUBLISHED" });
+    await expect(lstat(intentPath())).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(lstat(receiptPath())).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await json(studyPath("reports", "verification.failed.json"))).toMatchObject({ status: "failed" });
+    expect(provider.generate.mock.calls.map(([request]) => request.stage)).not.toContain("assess");
+  });
+
+  it("gives byte-identical fresh bundles and performs no generation on identical resume", async () => {
+    const second = join(root, "second");
+    await run();
+    await run({ out: second });
+    const bytes = await snapshot(bundlePath());
+    expect(await snapshot(join(second, "bundle"))).toEqual(bytes);
+    const provider = noReplay();
+    const result = await run({ resume: true }, provider);
+    expect(result.reused).toEqual([...prefix, "publish"]);
+    expect(result.executed).toEqual([]);
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(await snapshot(bundlePath())).toEqual(bytes);
+  });
+
+  it("keeps evidence and exactly the used note references in the local manifest only", async () => {
+    const vault = join(root, "synthetic-vault");
+    await mkdir(vault);
+    const used = "30-Knowledge/s09-used-note.md";
+    const unused = "30-Knowledge/s09-unused-note.md";
+    const context = "10-Projects/s09-application-context.md";
+    const evidence = { notePath: used, concept: "rest", reason: "synthetic-explanatory" };
+    for (const path of [used, unused, context]) {
+      const [folder] = path.split("/");
+      await mkdir(join(vault, folder), { recursive: true });
+      await writeFile(join(vault, path), "# Synthetic lesson fixture\n");
+    }
+    const vaultBytes = await snapshot(vault);
+    const known = { level: "known", confidence: 0.85, evidence: [evidence] } as const;
+    const profile: LearnerProfile = {
+      schemaVersion: 1,
+      knowledge: [
+        { conceptId: "rest", mastery: { ...known, evidence: [evidence] } },
+        { conceptId: "db-access-control", mastery: {
+          level: "partial", confidence: 0.55,
+          evidence: [{ notePath: unused, concept: "db-access-control", reason: "synthetic-unused" }],
+        } },
+      ],
+      context: {
+        projectKind: "loan-service", stack: ["spring"], infra: ["homelab"], supportingNotes: [context],
+      },
+    };
+    // A one-chapter book excludes the fourth catalog concept's evidence.
+    const result = await run({ profile, vault, caps: { chapters: 1, sectionsPerChapter: 2 } });
+    const manifest = await readTextbook(out);
+    expect(result.manifest).toEqual(manifest);
+    expect(manifest.chapters[0].sections[0]).toMatchObject({ conceptId: "rest", mastery: known });
+    expect(manifest.chapters[0].sections[1]).toMatchObject({ mastery: unknown });
+    expect(manifest.chapters[0].mastery).toEqual(unknown);
+    expect(manifest.referencedNotes.map(({ notePath }) => notePath).sort()).toEqual([context, used].sort());
+    expect(manifest.referencedNotes.find(({ notePath }) => notePath === used)?.concepts).toContain("rest");
+    expect(JSON.stringify(manifest)).not.toContain(unused);
+    for (const [path, bytes] of await snapshot(bundlePath())) {
+      if (bytes === null || path === "manifest.json") continue;
+      for (const note of [used, unused, context]) expect(bytes.toString("utf8"), path).not.toContain(note);
+    }
+    expect(await snapshot(vault)).toEqual(vaultBytes);
+  });
+
+  it.each(["chapters/chapter-1.md", "quizzes/chapter-2.json"] as const)(
+    "does not serve or regenerate a published bundle with changed %s bytes",
+    async (file) => {
+      await run();
+      await writeFile(bundlePath(file), "synthetic damage\n");
+      const bytes = await snapshot(bundlePath());
+      const stages = await snapshot(studyPath("stages"));
+      const provider = noReplay();
+      await expect(readTextbook(out)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+      await expect(run({ resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+      expect(provider.generate).not.toHaveBeenCalled();
+      expect(await snapshot(bundlePath())).toEqual(bytes);
+      expect(await snapshot(studyPath("stages"))).toEqual(stages);
+    },
+  );
+
+  it("will not follow a symlinked bundle resource directory even to a byte-identical copy", async () => {
+    await run();
+    const saved = join(root, "synthetic-copy");
+    await rename(bundlePath("chapters"), saved);
+    await symlink(saved, bundlePath("chapters"), "dir");
+    const bytes = await snapshot(saved);
+    const provider = noReplay();
+    await expect(readTextbook(out)).rejects.toMatchObject({ code: "UNSAFE_OUTPUT_PATH" });
+    await expect(run({ resume: true }, provider)).rejects.toMatchObject({ code: "UNSAFE_OUTPUT_PATH" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect((await lstat(bundlePath("chapters"))).isSymbolicLink()).toBe(true);
+    expect(await snapshot(saved)).toEqual(bytes);
+  });
+
+  it("refuses input drift even when its mock seed would produce an identical book", async () => {
+    const second = join(root, "second");
+    await run();
+    const changed = { kind: "mock", seed: 2 } as const;
+    await run({ out: second, provider: changed });
+    const bytes = await snapshot(bundlePath());
+    expect(await snapshot(join(second, "bundle"))).toEqual(bytes);
+    const stages = await snapshot(studyPath("stages"));
+    const provider = noReplay();
+    await expect(run({ resume: true, provider: changed }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(await snapshot(bundlePath())).toEqual(bytes);
+    expect(await snapshot(studyPath("stages"))).toEqual(stages);
+  });
+
+  it("does not serve or consume unreferenced files in an otherwise intact bundle", async () => {
+    await run();
+    await writeFile(bundlePath("exercises", "unreferenced.json"), "{}");
+    const bytes = await snapshot(bundlePath());
+    const provider = noReplay();
+    await expect(readTextbook(out)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+    await expect(run({ resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    expect(await snapshot(bundlePath())).toEqual(bytes);
+  });
+
+  it("does not republish an OUT whose receipt survives the missing bundle, even with changed inputs", async () => {
+    await run();
+    await rename(bundlePath(), join(root, "missing-book"));
+    const stages = await snapshot(studyPath("stages"));
+    const provider = noReplay();
+    await expect(readTextbook(out)).rejects.toMatchObject({ code: "NOT_PUBLISHED" });
+    await expect(run({ resume: true, provider: { kind: "mock", seed: 2 } }, provider))
+      .rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    await expect(lstat(bundlePath())).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await snapshot(studyPath("stages"))).toEqual(stages);
+  });
+
+  it("does not regenerate a missing private case set once a bundle has been published", async () => {
+    await run();
+    const privateSet = studyPath("assessment", "chapter-1.json");
+    await unlink(privateSet);
+    const bytes = await snapshot(bundlePath());
+    const stages = await snapshot(studyPath("stages"));
+    const provider = noReplay();
+    await expect(run({ resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    await expect(lstat(privateSet)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await snapshot(bundlePath())).toEqual(bytes);
+    expect(await snapshot(studyPath("stages"))).toEqual(stages);
+  });
+});
+
+type Phase = "before-rename" | "after-rename";
+
+async function killAt(phase: Phase, prove: () => Promise<void> = async () => {}) {
+  const helper = fileURLToPath(new URL("./helpers/publish-crash.mjs", import.meta.url));
+  const child = spawn(process.execPath, [helper, out, phase], {
+    cwd: root, env: {}, stdio: ["ignore", "ignore", "inherit", "ipc"],
+  });
+  // Register both listeners before awaiting either. A child exit before the
+  // marker should fail immediately instead of hanging until Vitest times out.
+  const exit = once(child, "exit");
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const marker = await Promise.race([
+      once(child, "message"),
+      exit.then(([code, signal]) => { throw new Error(`Publish helper exited before ${phase}: ${code ?? signal}`); }),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Publish helper did not reach ${phase}`)), 5_000);
+      }),
+    ]);
+    expect(marker[0]).toBe(phase);
+    await prove();
+  } finally {
+    clearTimeout(timeout);
+    if (child.pid !== undefined) {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      await exit;
+    }
+  }
+  expect(await exit).toEqual([null, "SIGKILL"]);
+}
+
+describe.skipIf(process.platform !== "linux")("publication crash recovery under the output lease", () => {
+  it.each(["before-rename", "after-rename"] as const)(
+    "recovers with zero provider calls when the writer is killed %s",
+    { timeout: 10_000 },
+    async (phase) => {
+      let interrupted: Awaited<ReturnType<typeof snapshot>> | undefined;
+      await killAt(phase, async () => {
+        await expect(lstat(receiptPath())).rejects.toMatchObject({ code: "ENOENT" });
+        expect(await json(intentPath())).toMatchObject({ schemaVersion: 1 });
+        if (phase === "before-rename") {
+          await expect(lstat(bundlePath())).rejects.toMatchObject({ code: "ENOENT" });
+          await expect(readTextbook(out)).rejects.toMatchObject({ code: "NOT_PUBLISHED" });
+        } else {
+          interrupted = await snapshot(bundlePath());
+          expect(interrupted.size).toBeGreaterThan(1);
+        }
+      });
+      const provider = noReplay();
+      const recovered = await run({ resume: true }, provider);
+      expect(recovered.reused).toEqual(expect.arrayContaining(prefix));
+      expect(provider.generate).not.toHaveBeenCalled();
+      expect(await readTextbook(out)).toEqual(recovered.manifest);
+      expect(await json(receiptPath())).toEqual(recovered.receipt);
+      const clean = join(root, "clean");
+      await run({ out: clean });
+      expect(await snapshot(bundlePath())).toEqual(await snapshot(join(clean, "bundle")));
+      if (interrupted !== undefined) expect(await snapshot(bundlePath())).toEqual(interrupted);
+    },
+  );
+
+  it.each(["missing", "wrong-upstream"] as const)("refuses a post-rename orphan with %s intent proof", { timeout: 10_000 }, async (damage) => {
+    await killAt("after-rename");
+    const bytes = await snapshot(bundlePath());
+    if (damage === "missing") await unlink(intentPath());
+    else {
+      const intent = await json(intentPath()) as { upstreamDigest: string };
+      await writeFile(intentPath(), canonicalJson({ ...intent, upstreamDigest: "0".repeat(64) }) + "\n");
+    }
+    const provider = noReplay();
+    await expect(run({ resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    await expect(lstat(receiptPath())).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await snapshot(bundlePath())).toEqual(bytes);
+  });
+
+  it("refuses a different, self-consistent book swapped in after rename", { timeout: 10_000 }, async () => {
+    await killAt("after-rename");
+    const authentic = await snapshot(bundlePath());
+    const other = join(root, "different-book");
+    await run({ out: other, provider: { kind: "mock", seed: 1 } });
+    expect(await readTextbook(other)).toEqual(await json(join(other, "bundle", "manifest.json")));
+    const foreignBytes = await snapshot(join(other, "bundle"));
+    expect(foreignBytes).not.toEqual(authentic);
+    await rename(bundlePath(), join(root, "authentic-book"));
+    await cp(join(other, "bundle"), bundlePath(), { recursive: true });
+
+    const provider = noReplay();
+    await expect(run({ resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+    expect(provider.generate).not.toHaveBeenCalled();
+    await expect(lstat(receiptPath())).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await snapshot(bundlePath())).toEqual(foreignBytes);
+  });
+});

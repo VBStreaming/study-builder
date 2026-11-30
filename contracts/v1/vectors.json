@@ -2255,5 +2255,208 @@
         ]
       }
     ]
+  },
+  "bibliography": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "sources": [
+          {
+            "id": "azure-api-design",
+            "title": "Microsoft Learn — Web API Design Best Practices",
+            "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design#restful-web-api-design-concepts",
+            "locator": "RESTful web API design concepts: Uniform Resource Identifier (URI) and Uniform interface"
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "sources": []
+      }
+    ]
+  },
+  "textbook-manifest": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "title": "서비스 경계 살펴보기",
+        "language": "ko",
+        "modules": [
+          {
+            "id": "module-1",
+            "title": "서비스 경계 살펴보기",
+            "chapterIds": [
+              "chapter-1"
+            ]
+          }
+        ],
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              }
+            ],
+            "markdown": {
+              "path": "chapters/chapter-1.md",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "quiz": {
+              "path": "quizzes/chapter-1.json",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "exercise": {
+              "path": "exercises/chapter-1.json",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "id": "book-synthetic",
+        "referencedNotes": [],
+        "sources": {
+          "path": "sources.json",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "verification": {
+          "path": "verification.json",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "title": "서비스 경계 살펴보기",
+        "language": "ko",
+        "modules": [
+          {
+            "id": "module-1",
+            "title": "서비스 경계 살펴보기",
+            "chapterIds": [
+              "chapter-1"
+            ]
+          }
+        ],
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              }
+            ],
+            "markdown": {
+              "path": "chapters/chapter-1.md",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "quiz": {
+              "path": "quizzes/chapter-1.json",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "exercise": {
+              "path": "exercises/chapter-1.json",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          }
+        ],
+        "id": "book-synthetic",
+        "referencedNotes": [],
+        "sources": {
+          "path": "sources.json",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "verification": {
+          "path": "../verification.json",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    ]
+  },
+  "publish-intent": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 1,
+        "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 1,
+        "upstreamDigest": "short",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "publish-receipt": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 1,
+        "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "published"
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 1,
+        "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "staged"
+      }
+    ]
   }
 }

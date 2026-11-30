@@ -8,6 +8,8 @@ import { CurriculumSchema } from "./curriculum.js";
 import { DraftProposalSchema, DraftProviderInputSchema, DraftsSchema } from "./drafts.js";
 import { LearnerProfileSchema } from "./profile.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "./outline-proposal.js";
+import { PublishIntentSchema, PublishReceiptSchema } from "./publish.js";
+import { BibliographySchema, TextbookManifestSchema } from "./textbook.js";
 import { GenerateRequestSchema } from "./request.js";
 import { SourcePackSchema } from "./source-pack.js";
 import { VerificationReportSchema } from "./verification.js";
@@ -43,6 +45,10 @@ export const wireSchemas = {
   "private-practice-set": PrivatePracticeSetSchema,
   "public-exercise": PublicExerciseSchema,
   assessments: AssessmentsSchema,
+  bibliography: BibliographySchema,
+  "textbook-manifest": TextbookManifestSchema,
+  "publish-intent": PublishIntentSchema,
+  "publish-receipt": PublishReceiptSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

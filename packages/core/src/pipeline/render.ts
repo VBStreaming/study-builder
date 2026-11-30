@@ -1,0 +1,173 @@
+import { AssessmentsSchema } from "../domain/assessment.js";
+import { CurriculumSchema } from "../domain/curriculum.js";
+import { DraftsSchema } from "../domain/drafts.js";
+import type { DraftChapter } from "../domain/drafts.js";
+import { checkProfile, LearnerProfileSchema, projectContext } from "../domain/profile.js";
+import type { ApplicationContextProjection, LearnerProfile } from "../domain/profile.js";
+import { GenerateRequestSchema } from "../domain/request.js";
+import {
+  BibliographySchema, chapterResourcePaths, textbookEvidence, TextbookManifestSchema, validateTextbookManifest,
+} from "../domain/textbook.js";
+import type { ResourceRef, TextbookManifest } from "../domain/textbook.js";
+import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
+import type { SupportedClaim } from "../domain/verification.js";
+import { SCHEMA_VERSION } from "../domain/wire.js";
+import type { JsonValue } from "../providers/port.js";
+import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
+import type { CheckpointPayload } from "./checkpoints.js";
+import type { StudyInput } from "./intake.js";
+import { CheckpointError } from "./output-lease.js";
+import { MAX_CHECKPOINT_BYTES } from "./stage-files.js";
+import { verifyDrafts } from "./verification.js";
+
+const masteryHint = { known: "핵심 복습", partial: "아는 내용에서 이어가기", unknown: "기초부터 학습" } as const;
+const contextExample = {
+  "loan-service": "가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다.",
+  "service-api": "가상의 서비스 API에서 다른 서비스에 어떤 요청을 보낼지 생각해 봅시다.",
+  "batch-job": "가상의 배치 작업에서 읽기와 쓰기의 경계를 어디에 둘지 생각해 봅시다.",
+} as const;
+
+function invalid(): never {
+  throw new CheckpointError("INVALID_STAGE_OUTPUT");
+}
+
+function markdownText(text: string): string {
+  return normalizeReviewedText(text)
+    .replace(/[\\`*_{}\[\]()#+\-.!|~:/@]/g, "\\$&")
+    .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function chapterContext(context: ApplicationContextProjection | undefined): string[] {
+  if (!context) return [];
+  const tags = [...new Set([...context.stack, ...context.infra])].sort();
+  const settings = tags.length ? ` (학습 환경: ${tags.join(", ")})` : "";
+  return [`**적용 맥락:** ${contextExample[context.projectKind]}${settings}`, ""];
+}
+
+function referencedNotes(curriculum: TextbookManifest["chapters"], profile: LearnerProfile): TextbookManifest["referencedNotes"] {
+  const notes = textbookEvidence(curriculum);
+  for (const notePath of profile.context?.supportingNotes ?? []) {
+    if (!notes.has(notePath)) notes.set(notePath, new Set());
+  }
+  return [...notes].map(([notePath, concepts]) => ({ notePath, concepts: [...concepts].sort() }))
+    .sort((left, right) => left.notePath < right.notePath ? -1 : left.notePath === right.notePath ? 0 : 1);
+}
+
+function renderChapter(
+  chapter: DraftChapter,
+  input: StudyInput,
+  claims: ReadonlyMap<string, SupportedClaim>,
+  context: ApplicationContextProjection | undefined,
+): Buffer {
+  const sources = new Map(input.pack.sources.map((source) => [source.id, source]));
+  const objectives = new Map(input.pack.objectives.map(({ id, outcome }) => [id, outcome]));
+  const lines = [`# ${markdownText(chapter.title)}`, ""];
+  if (chapter.prerequisiteIds.length) {
+    lines.push(`**먼저 읽을 장:** ${chapter.prerequisiteIds.map((id) => `[${id}](./${id}.md)`).join(", ")}`, "");
+  }
+  lines.push(...chapterContext(context));
+
+  const useOrder = new Map<string, number>();
+  for (const { id, title, mastery, objectiveId, activity, blocks } of chapter.sections) {
+    const objective = objectives.get(objectiveId);
+    if (!objective) return invalid();
+    lines.push(`<a id="${id}"></a>`, "", `## ${markdownText(title)}`, "",
+      `**학습 모드:** ${masteryHint[mastery.level]}`,
+      `**목표:** ${markdownText(objective)}`, "");
+    for (const block of blocks) {
+      if (block.kind === "illustration") {
+        lines.push(`**가상 예시·질문:** ${markdownText(block.prompt)}`, "");
+      } else {
+        const checked = claims.get(block.id);
+        if (!checked || checked.chapterId !== chapter.id || checked.sectionId !== id) return invalid();
+        const n = useOrder.get(checked.sourceId) ?? useOrder.size + 1;
+        useOrder.set(checked.sourceId, n);
+        lines.push(`${markdownText(block.statement)} [출처 ${n}](#source-${checked.sourceId})`, "");
+      }
+    }
+    lines.push(`**활동:** ${markdownText(activity)}`, "");
+  }
+
+  lines.push("## 참고 자료", "");
+  for (const [sourceId, number] of useOrder) {
+    const source = sources.get(sourceId);
+    if (!source) return invalid();
+    // The source pack already restricts protocols; keep delimiters out of the Markdown destination.
+    const url = new URL(source.url).href.replace(/[<>"()']/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+    lines.push(`<a id="source-${source.id}"></a>`, "",
+      `${number}. [${markdownText(source.title)}](<${url}>) — ${markdownText(source.locator)}`, "");
+  }
+  return Buffer.from(lines.join("\n"));
+}
+
+function jsonBytes(value: JsonValue): Buffer {
+  return Buffer.from(canonicalJson(value) + "\n");
+}
+
+/** Render a complete book from the trusted local checkpoint boundary, with no filesystem effects. */
+export function renderBundle(input: StudyInput, outputs: ReadonlyMap<string, CheckpointPayload>): {
+  manifest: TextbookManifest;
+  files: ReadonlyMap<string, Buffer>;
+} {
+  const request = GenerateRequestSchema.safeParse(outputs.get("request"));
+  const profile = LearnerProfileSchema.safeParse(outputs.get("profile"));
+  const curriculum = CurriculumSchema.safeParse(outputs.get("curriculum"));
+  const drafts = DraftsSchema.safeParse(outputs.get("drafts"));
+  const verification = VerificationReportSchema.safeParse(outputs.get("verification"));
+  const assessments = AssessmentsSchema.safeParse(outputs.get("assessments"));
+  if (!request.success || canonicalJson(request.data) !== canonicalJson(input.request)
+      || !profile.success || !checkProfile(profile.data, input.pack)
+      || !curriculum.success || curriculum.data.topic !== request.data.topic || !drafts.success
+      || !verification.success || verification.data.status !== "passed" || !assessments.success
+      || canonicalJson(verification.data) !== canonicalJson(verifyDrafts(curriculum.data, drafts.data, input.pack))
+      || assessments.data.chapters.length !== curriculum.data.chapters.length) return invalid();
+
+  const claims = new Map(verification.data.claims.map((claim) => [claim.id, claim]));
+  const context = projectContext(profile.data);
+  const files = new Map<string, Buffer>();
+  const add = (path: string, bytes: Buffer): ResourceRef => {
+    if (files.has(path) || bytes.length > MAX_CHECKPOINT_BYTES) return invalid();
+    files.set(path, bytes);
+    return { path, sha256: sha256(bytes) };
+  };
+
+  const chapters = curriculum.data.chapters.map((chapter, index) => {
+    const { id, conceptIds, objectiveIds } = chapter;
+    const { chapterId, quiz, exercise } = assessments.data.chapters[index];
+    if (chapterId !== id || quiz.chapterId !== id || exercise.chapterId !== id
+        || exercise.conceptIds.some((concept) => !conceptIds.includes(concept))
+        || exercise.objectiveIds.some((objective) => !objectiveIds.includes(objective))
+        || quiz.items.some((item) => !objectiveIds.includes(item.objectiveId) || item.correctIndex >= item.options.length
+          || item.claimIds.some((id) => {
+            const claim = claims.get(id);
+            return claim?.chapterId !== chapterId
+              || !chapter.sections.some((section) => section.id === claim.sectionId && section.objectiveId === item.objectiveId);
+          }))) return invalid();
+    const paths = chapterResourcePaths(id);
+    return { ...chapter,
+      markdown: add(paths.markdown, renderChapter(drafts.data.chapters[index], input, claims, context)),
+      quiz: add(paths.quiz, jsonBytes(quiz)),
+      exercise: add(paths.exercise, jsonBytes(exercise)),
+    };
+  });
+
+  const usedSources = new Set(verification.data.claims.map(({ sourceId }) => sourceId));
+  const bibliography = BibliographySchema.safeParse({
+    schemaVersion: SCHEMA_VERSION, sources: input.pack.sources.filter(({ id }) => usedSources.has(id)),
+  });
+  if (!bibliography.success) return invalid();
+
+  const candidate = {
+    ...curriculum.data, chapters,
+    referencedNotes: referencedNotes(chapters, profile.data),
+    sources: add("sources.json", jsonBytes(bibliography.data)),
+    verification: add("verification.json", jsonBytes(verification.data)),
+  };
+  const manifest = TextbookManifestSchema.safeParse({
+    ...candidate,
+    id: `book-${digestJson(candidate).slice(0, 24)}`,
+  });
+  if (!manifest.success || !validateTextbookManifest(manifest.data)) return invalid();
+  add("manifest.json", jsonBytes(manifest.data));
+  return { manifest: manifest.data, files };
+}
