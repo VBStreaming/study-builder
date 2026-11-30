@@ -50,3 +50,17 @@ path and SHA-256. `bibliography` contains the reviewed source URLs and
 locators actually cited. `publish-intent` and `publish-receipt` are internal
 authoring artifacts: the intent binds the exact upstream inputs and manifest
 before the complete book is made visible by rename.
+
+`vault-index` is a **local-only**, read-only Obsidian index. It includes
+NFC vault-relative note paths, tags, aliases, bounded recognized metadata and
+matched pack concept signals. Resolved links may carry a checked heading;
+unresolved/ambiguous edges expose only their source and status. Markdown
+bodies, labels, rejected paths, and excerpts are not returned. Use this
+graph only as a local input to future profile inference, never as a provider
+payload. Only a small frontmatter subset (single-line scalars, inline and
+indented lists) is supported. Processing is bounded (200 Markdown candidates,
+64 KiB per note, 4096 entries, depth 16), with skip counts and a truncation
+flag. The scanner requires Linux `/proc/self/fd` and no-follow support and
+fails closed elsewhere. It is not a privileged mount sandbox or a general
+secret detector. The test/demo input is `fixtures/vault-backend-student`;
+no CLI scan or personalization inference is wired yet.

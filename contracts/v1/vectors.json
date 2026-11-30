@@ -2458,5 +2458,173 @@
         "status": "staged"
       }
     ]
+  },
+  "vault-index": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "notes": [
+          {
+            "notePath": "00-Inbox/Synthetic.md",
+            "tags": [],
+            "aliases": [],
+            "concepts": [
+              {
+                "conceptId": "rest",
+                "signals": [
+                  "link"
+                ]
+              }
+            ]
+          },
+          {
+            "notePath": "30-Knowledge/HTTP Review.md",
+            "tags": [
+              "rest"
+            ],
+            "aliases": [
+              "HTTP Review"
+            ],
+            "concepts": [
+              {
+                "conceptId": "rest",
+                "signals": [
+                  "explanation",
+                  "tag"
+                ]
+              }
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "00-Inbox/Synthetic.md",
+            "status": "resolved",
+            "to": "30-Knowledge/HTTP Review.md",
+            "heading": "Explanation"
+          },
+          {
+            "from": "00-Inbox/Synthetic.md",
+            "status": "ambiguous"
+          },
+          {
+            "from": "00-Inbox/Synthetic.md",
+            "status": "unresolved"
+          }
+        ],
+        "skipped": {
+          "excluded": 0,
+          "unsafe": 0,
+          "unavailable": 0,
+          "oversized": 0,
+          "invalidEncoding": 0,
+          "collision": 0,
+          "malformed": 0,
+          "private": 0
+        },
+        "truncated": false
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "notes": [
+          {
+            "notePath": "00-Inbox/Synthetic.md",
+            "tags": [],
+            "aliases": [],
+            "concepts": [
+              {
+                "conceptId": "rest",
+                "signals": [
+                  "link"
+                ]
+              }
+            ]
+          },
+          {
+            "notePath": "30-Knowledge/HTTP Review.md",
+            "tags": [
+              "rest"
+            ],
+            "aliases": [
+              "HTTP Review"
+            ],
+            "concepts": [
+              {
+                "conceptId": "rest",
+                "signals": [
+                  "explanation",
+                  "tag"
+                ]
+              }
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "00-Inbox/Synthetic.md",
+            "status": "unresolved",
+            "target": "unexposed-fixture-target"
+          }
+        ],
+        "skipped": {
+          "excluded": 0,
+          "unsafe": 0,
+          "unavailable": 0,
+          "oversized": 0,
+          "invalidEncoding": 0,
+          "collision": 0,
+          "malformed": 0,
+          "private": 0
+        },
+        "truncated": false
+      },
+      {
+        "schemaVersion": 1,
+        "notes": [
+          {
+            "notePath": "../unsafe.md",
+            "tags": [],
+            "aliases": [],
+            "concepts": [
+              {
+                "conceptId": "rest",
+                "signals": [
+                  "link"
+                ]
+              }
+            ]
+          }
+        ],
+        "links": [
+          {
+            "from": "00-Inbox/Synthetic.md",
+            "status": "resolved",
+            "to": "30-Knowledge/HTTP Review.md",
+            "heading": "Explanation"
+          },
+          {
+            "from": "00-Inbox/Synthetic.md",
+            "status": "ambiguous"
+          },
+          {
+            "from": "00-Inbox/Synthetic.md",
+            "status": "unresolved"
+          }
+        ],
+        "skipped": {
+          "excluded": 0,
+          "unsafe": 0,
+          "unavailable": 0,
+          "oversized": 0,
+          "invalidEncoding": 0,
+          "collision": 0,
+          "malformed": 0,
+          "private": 0
+        },
+        "truncated": false
+      }
+    ]
   }
 }

@@ -12,6 +12,7 @@ import { PublishIntentSchema, PublishReceiptSchema } from "./publish.js";
 import { BibliographySchema, TextbookManifestSchema } from "./textbook.js";
 import { GenerateRequestSchema } from "./request.js";
 import { SourcePackSchema } from "./source-pack.js";
+import { VaultIndexSchema } from "./vault-index.js";
 import { VerificationReportSchema } from "./verification.js";
 import {
   ConceptSchema,
@@ -49,6 +50,7 @@ export const wireSchemas = {
   "textbook-manifest": TextbookManifestSchema,
   "publish-intent": PublishIntentSchema,
   "publish-receipt": PublishReceiptSchema,
+  "vault-index": VaultIndexSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

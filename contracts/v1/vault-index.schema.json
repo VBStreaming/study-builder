@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "notes": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "notePath": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+          },
+          "tags": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[\\p{L}\\p{N}\\p{M}_-]+(?:\\/[\\p{L}\\p{N}\\p{M}_-]+)*(?![\\s\\S])"
+            }
+          },
+          "aliases": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S"
+            }
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "project",
+              "area",
+              "knowledge",
+              "reference",
+              "note",
+              "resource",
+              "inbox",
+              "concept",
+              "permanent-note"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive",
+              "paused",
+              "completed",
+              "done",
+              "draft",
+              "archived",
+              "ongoing",
+              "planned"
+            ]
+          },
+          "concepts": {
+            "maxItems": 32,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "conceptId": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                },
+                "signals": {
+                  "minItems": 1,
+                  "maxItems": 5,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "tag",
+                      "link",
+                      "mention",
+                      "implementation",
+                      "explanation"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "conceptId",
+                "signals"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "notePath",
+          "tags",
+          "aliases",
+          "concepts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "links": {
+      "maxItems": 6400,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+              },
+              "status": {
+                "type": "string",
+                "const": "resolved"
+              },
+              "to": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+              },
+              "heading": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "\\S"
+              }
+            },
+            "required": [
+              "from",
+              "status",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+              },
+              "status": {
+                "type": "string",
+                "const": "unresolved"
+              }
+            },
+            "required": [
+              "from",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+              },
+              "status": {
+                "type": "string",
+                "const": "ambiguous"
+              }
+            },
+            "required": [
+              "from",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "skipped": {
+      "type": "object",
+      "properties": {
+        "excluded": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4300
+        },
+        "unsafe": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4100
+        },
+        "unavailable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4100
+        },
+        "oversized": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4100
+        },
+        "invalidEncoding": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4100
+        },
+        "collision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4100
+        },
+        "malformed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        },
+        "private": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "excluded",
+        "unsafe",
+        "unavailable",
+        "oversized",
+        "invalidEncoding",
+        "collision",
+        "malformed",
+        "private"
+      ],
+      "additionalProperties": false
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "notes",
+    "links",
+    "skipped",
+    "truncated"
+  ],
+  "additionalProperties": false
+}
