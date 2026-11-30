@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, opendir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { QuizSchema } from "../domain/assessment.js";
-import { PublicExerciseSchema } from "../domain/practice.js";
+import { PublicExerciseSchema, validatePublicPractice } from "../domain/practice.js";
 import { PUBLISH_ALGORITHM_VERSION, PublishIntentSchema, PublishReceiptSchema } from "../domain/publish.js";
 import type { PublishIntent, PublishReceipt } from "../domain/publish.js";
 import { BibliographySchema, TextbookManifestSchema, textbookResources, validateTextbookManifest } from "../domain/textbook.js";
@@ -77,7 +77,7 @@ async function inspectBundle(dir: string) {
   if (!sourceList.success || !verification.success || verification.data.status !== "passed") refused();
   const sources = new Map(sourceList.data.sources.map((source) => [source.id, source]));
   const sections = new Map(manifest.chapters.flatMap(({ id, sections }) =>
-    sections.map((section) => [section.id, { chapterId: id, objectiveId: section.objectiveId }] as const)));
+    sections.map((section) => [section.id, { chapterId: id, objectiveId: section.objectiveId, conceptId: section.conceptId }] as const)));
   const claims = new Map(verification.data.claims.map((claim) => [claim.id, claim]));
   if (sources.size !== sourceList.data.sources.length || claims.size !== verification.data.claims.length) refused();
   const coveredSections = new Set<string>();
@@ -91,12 +91,12 @@ async function inspectBundle(dir: string) {
   for (const chapter of manifest.chapters) {
     const quiz = QuizSchema.safeParse(parseArtifact(resources.get(chapter.quiz.path)!));
     const exercise = PublicExerciseSchema.safeParse(parseArtifact(resources.get(chapter.exercise.path)!));
-    if (!quiz.success || !exercise.success || quiz.data.chapterId !== chapter.id || exercise.data.chapterId !== chapter.id
-        || !exercise.data.conceptIds.every((id) => chapter.conceptIds.includes(id))
-        || !exercise.data.objectiveIds.every((id) => chapter.objectiveIds.includes(id))) refused();
+    if (!quiz.success || !exercise.success || quiz.data.chapterId !== chapter.id
+        || !validatePublicPractice(exercise.data, chapter)) refused();
     const itemIds = new Set<string>();
-    for (const { id, objectiveId, correctIndex, options, claimIds } of quiz.data.items) {
-      if (itemIds.has(id) || !chapter.objectiveIds.includes(objectiveId) || options[correctIndex] === undefined
+    for (const { id, objectiveId, correctIndex, options, claimIds, conceptIds } of quiz.data.items) {
+      if (canonicalJson(conceptIds) !== canonicalJson([...new Set(claimIds.map((key) => sections.get(claims.get(key)?.sectionId ?? "")?.conceptId ?? ""))])
+          || itemIds.has(id) || !chapter.objectiveIds.includes(objectiveId) || options[correctIndex] === undefined
           || new Set(options.map((option) => normalizeReviewedText(option).toLowerCase())).size !== options.length
           || new Set(claimIds).size !== claimIds.length || !claimIds.every((id) => {
             const claim = claims.get(id);

@@ -1,3 +1,5 @@
+import { UnknownConceptError } from "../domain/concept-references.js";
+
 export const providerStages = ["outline", "draft", "assess"] as const;
 export type ProviderStage = typeof providerStages[number];
 
@@ -35,7 +37,7 @@ const faultCodes = [
 ] as const;
 
 type ProviderFaultCode = typeof faultCodes[number];
-type ProviderStageErrorCode = ProviderFaultCode | "INVALID_STAGE_OUTPUT";
+type ProviderStageErrorCode = ProviderFaultCode | "UNKNOWN_CONCEPT_ID" | "INVALID_STAGE_OUTPUT";
 
 /** Expected adapter/domain failure; never attach raw output or a transport cause. */
 export class ProviderFault extends Error {
@@ -57,5 +59,6 @@ export class ProviderStageError extends Error {
 }
 
 export function safeProviderFault(error: unknown, fallback: ProviderStageErrorCode): ProviderStageErrorCode {
+  if (error instanceof UnknownConceptError) return error.code;
   return error instanceof ProviderFault && faultCodes.includes(error.code) ? error.code : fallback;
 }

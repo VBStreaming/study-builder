@@ -5,3 +5,9 @@
 - Require two human approvals: the outline, then the chapter drafts before publication.
 - UI term “학습서” and the product name await 승민’s final call.
 - Run S07 → S08 → S09 → S14. Leave S10–S13 pending; pull the synthetic PARA scanner forward to support the personalization demo.
+
+## 12/1 08:20 — offline CLI and GUI backend
+
+- Count the required S08b prerequisite toward the four-story cap: S08b → S10 → S10b → S11. S15 remains next; S12/S13 (live providers) are not part of this run. The designer owns the GUI separately.
+- S08b adopts the team's practice-spec/1, retaining the adapter and non-executing runner. New public exercises omit hidden cases; use a fresh OUT rather than migrating a published provisional bundle in place.
+- Verify concept IDs against the selected pack, including curriculum and draft mastery evidence. Quiz concept IDs come from the facts supporting each answer, not a provider guess. An unknown ID blocks verification/publication with UNKNOWN_CONCEPT_ID.

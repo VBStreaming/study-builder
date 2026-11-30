@@ -1,194 +1,415 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://study-builder.local/contracts/v1/practice-spec.schema.json",
+  "title": "PracticeSpec v1 (private, full)",
+  "description": "챕터당 실습 1개. hidden 케이스 포함 private 아티팩트. 공개 뷰는 PublicPracticeSpec($defs) 사용. 케이스는 데이터일 뿐 명령이 아님.",
   "type": "object",
-  "properties": {
-    "schemaVersion": {
-      "type": "number",
-      "const": 1
-    },
-    "id": {
-      "type": "string",
-      "maxLength": 64,
-      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-    },
-    "chapterId": {
-      "type": "string",
-      "maxLength": 64,
-      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-    },
-    "adapter": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "maxLength": 64,
-          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-        },
-        "version": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 10000
-        }
-      },
-      "required": [
-        "id",
-        "version"
-      ],
-      "additionalProperties": false
-    },
-    "conceptIds": {
-      "minItems": 1,
-      "maxItems": 2,
-      "type": "array",
-      "items": {
-        "type": "string",
-        "maxLength": 64,
-        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-      }
-    },
-    "objectiveIds": {
-      "minItems": 1,
-      "maxItems": 2,
-      "type": "array",
-      "items": {
-        "type": "string",
-        "maxLength": 64,
-        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-      }
-    },
-    "problem": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 2000,
-      "pattern": "\\S"
-    },
-    "deliverable": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 500,
-      "pattern": "\\S"
-    },
-    "language": {
-      "type": "string",
-      "maxLength": 64,
-      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-    },
-    "starterFiles": {
-      "minItems": 1,
-      "maxItems": 8,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "maxLength": 160,
-            "allOf": [
-              {
-                "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
-              },
-              {
-                "pattern": "^(?!\\.|\\s)(?:(?!\\/\\.|\\/\\s)[^:*?\"<>|])+(?![\\s\\S])"
-              }
-            ]
-          },
-          "text": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 8192
-          }
-        },
-        "required": [
-          "path",
-          "text"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "examples": {
-      "minItems": 1,
-      "maxItems": 8,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "maxLength": 64,
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-          },
-          "input": {
-            "type": "string",
-            "maxLength": 2048
-          },
-          "expected": {
-            "type": "string",
-            "maxLength": 2048
-          }
-        },
-        "required": [
-          "id",
-          "input",
-          "expected"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "criteria": {
-      "minItems": 1,
-      "maxItems": 8,
-      "type": "array",
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 300,
-        "pattern": "\\S"
-      }
-    },
-    "hiddenCases": {
-      "minItems": 1,
-      "maxItems": 16,
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "maxLength": 64,
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
-          },
-          "input": {
-            "type": "string",
-            "maxLength": 2048
-          },
-          "expected": {
-            "type": "string",
-            "maxLength": 2048
-          }
-        },
-        "required": [
-          "id",
-          "input",
-          "expected"
-        ],
-        "additionalProperties": false
-      }
-    }
-  },
+  "additionalProperties": false,
   "required": [
     "schemaVersion",
     "id",
     "chapterId",
-    "adapter",
     "conceptIds",
     "objectiveIds",
+    "title",
     "problem",
     "deliverable",
     "language",
+    "runtime",
+    "limits",
     "starterFiles",
-    "examples",
-    "criteria",
-    "hiddenCases"
+    "publicExamples",
+    "hiddenSet",
+    "criteria"
   ],
-  "additionalProperties": false
+  "properties": {
+    "schemaVersion": {
+      "const": "practice-spec/1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "chapterId": {
+      "$ref": "#/$defs/id"
+    },
+    "conceptIds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "objectiveIds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "problem": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000,
+      "description": "Markdown 문제 설명"
+    },
+    "deliverable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "entry"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "stdio",
+            "function",
+            "file"
+          ],
+          "description": "stdio: 표준입출력 비교 / function: 지정 함수 호출 / file: 산출 파일 비교"
+        },
+        "entry": {
+          "$ref": "#/$defs/relPath",
+          "description": "제출 진입 파일"
+        },
+        "functionName": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "function"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "functionName"
+        ]
+      }
+    },
+    "language": {
+      "enum": [
+        "java",
+        "kotlin",
+        "python",
+        "typescript",
+        "javascript",
+        "go",
+        "c",
+        "cpp"
+      ]
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "image"
+      ],
+      "properties": {
+        "image": {
+          "type": "string",
+          "description": "러너 이미지 식별자(예: java-21). 실제 이미지 매핑은 러너가 소유"
+        },
+        "buildCommandId": {
+          "type": "string",
+          "description": "러너에 등록된 빌드 프리셋 ID. 임의 셸 명령 금지"
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeMs",
+        "memoryMb"
+      ],
+      "properties": {
+        "timeMs": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 10000
+        },
+        "memoryMb": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 1024
+        },
+        "outputKb": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024,
+          "default": 64
+        },
+        "network": {
+          "const": false,
+          "default": false
+        }
+      }
+    },
+    "starterFiles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "content"
+        ],
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/relPath"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 65536
+          },
+          "editable": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    "publicExamples": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/case"
+      }
+    },
+    "hiddenSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "cases"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "공개 뷰엔 이 ID만 노출"
+        },
+        "cases": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/case"
+          }
+        }
+      }
+    },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "description",
+          "measure"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/id"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "measure": {
+            "enum": [
+              "all_hidden_pass",
+              "public_pass",
+              "case_ratio",
+              "manual_review"
+            ]
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "objectiveId": {
+            "$ref": "#/$defs/id"
+          }
+        }
+      }
+    },
+    "masteryFeedback": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "채점 결과 → UserKnowledge 반영 규칙. 케이스 tag의 conceptId 실패 시 해당 개념을 review로",
+      "properties": {
+        "onFailConceptState": {
+          "enum": [
+            "review",
+            "new"
+          ],
+          "default": "review"
+        },
+        "onPassConceptState": {
+          "enum": [
+            "known",
+            "review"
+          ],
+          "default": "known"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "$ref": "id.schema.json",
+      "description": "contracts/v1/id.schema.json (kebab-case, ≤64). 개념 사전 존재 여부는 validator가 토픽 팩 기준으로 검사"
+    },
+    "relPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(^|/)\\.\\.(/|$))(?!.*\\\\)[A-Za-z0-9._/-]+$",
+      "description": "상대경로만. 절대경로·..·백슬래시 금지. 중복 금지는 시맨틱 검증에서"
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "input",
+        "expected"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "input": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "stdin 또는 function 인자 JSON 문자열"
+        },
+        "expected": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "compare": {
+          "enum": [
+            "exact",
+            "trim",
+            "tokens",
+            "json"
+          ],
+          "default": "trim"
+        },
+        "conceptIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "explanation": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "PublicPracticeSpec": {
+      "description": "bundle/exercises/<chapter-id>.json 용 공개 projection: hiddenSet.cases 제거, hiddenSet.id와 caseCount만",
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "id",
+        "chapterId",
+        "hiddenSetId",
+        "hiddenCaseCount"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "practice-spec-public/1"
+        },
+        "hiddenSetId": {
+          "$ref": "#/$defs/id"
+        },
+        "hiddenCaseCount": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "RunResult": {
+      "description": "러너 결과. S08 단계에선 status=not_implemented만 반환",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "not_implemented",
+            "queued",
+            "running",
+            "accepted",
+            "wrong_answer",
+            "compile_error",
+            "runtime_error",
+            "time_limit",
+            "memory_limit",
+            "output_limit",
+            "internal_error"
+          ]
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "caseId",
+              "passed"
+            ],
+            "properties": {
+              "caseId": {
+                "$ref": "#/$defs/id"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "timeMs": {
+                "type": "integer"
+              },
+              "memoryKb": {
+                "type": "integer"
+              },
+              "stdoutPreview": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "공개 예제만. hidden은 비노출"
+              }
+            }
+          }
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      }
+    }
+  }
 }

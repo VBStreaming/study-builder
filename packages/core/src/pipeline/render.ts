@@ -1,3 +1,4 @@
+import { conceptDictionary } from "../domain/concept-references.js";
 import { AssessmentsSchema } from "../domain/assessment.js";
 import { CurriculumSchema } from "../domain/curriculum.js";
 import { DraftsSchema } from "../domain/drafts.js";
@@ -115,6 +116,15 @@ export function renderBundle(input: StudyInput, outputs: ReadonlyMap<string, Che
   const drafts = DraftsSchema.safeParse(outputs.get("drafts"));
   const verification = VerificationReportSchema.safeParse(outputs.get("verification"));
   const assessments = AssessmentsSchema.safeParse(outputs.get("assessments"));
+  const dictionary = conceptDictionary(input.pack);
+  if (curriculum.success) dictionary.requireChapters(curriculum.data.chapters);
+  if (drafts.success) dictionary.requireChapters(drafts.data.chapters);
+  if (assessments.success) {
+    for (const { quiz, exercise } of assessments.data.chapters) {
+      dictionary.requireIds(exercise.conceptIds);
+      for (const item of quiz.items) dictionary.requireIds(item.conceptIds);
+    }
+  }
   if (!request.success || canonicalJson(request.data) !== canonicalJson(input.request)
       || !profile.success || !checkProfile(profile.data, input.pack)
       || !curriculum.success || curriculum.data.topic !== request.data.topic || !drafts.success
@@ -137,7 +147,9 @@ export function renderBundle(input: StudyInput, outputs: ReadonlyMap<string, Che
     if (chapterId !== id || quiz.chapterId !== id || exercise.chapterId !== id
         || exercise.conceptIds.some((concept) => !conceptIds.includes(concept))
         || exercise.objectiveIds.some((objective) => !objectiveIds.includes(objective))
-        || quiz.items.some((item) => !objectiveIds.includes(item.objectiveId) || item.correctIndex >= item.options.length
+        || quiz.items.some((item) => canonicalJson(item.conceptIds) !== canonicalJson([...new Set(item.claimIds.map((id) =>
+          chapter.sections.find((section) => section.id === claims.get(id)?.sectionId)?.conceptId ?? ""))])
+          || !objectiveIds.includes(item.objectiveId) || item.correctIndex >= item.options.length
           || item.claimIds.some((id) => {
             const claim = claims.get(id);
             return claim?.chapterId !== chapterId

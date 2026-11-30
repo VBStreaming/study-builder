@@ -29,6 +29,7 @@ export const QuizSchema = z.strictObject({
   chapterId: IdSchema,
   items: z.array(QuizProposalItemSchema.extend({
     id: IdSchema,
+    conceptIds: z.array(IdSchema).min(1).max(2),
     rationale: nonBlank(8007),
   })).min(1).max(4),
 });

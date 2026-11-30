@@ -66,7 +66,7 @@ function hiddenCaseAdapter(): PracticeAdapter {
     ...adapter,
     build(chapter) {
       const spec = defaultPracticeAdapter.build(chapter) as PracticeSpec;
-      return { ...spec, adapter, hiddenCases: [{ id: "private-case", input: hidden, expected: hidden }] };
+      return { ...spec, hiddenSet: { ...spec.hiddenSet, cases: [{ id: "private-case", input: hidden, expected: hidden }] } };
     },
     validate: () => true,
   };
@@ -168,7 +168,7 @@ describe("textbook publication", () => {
     expect(new Set([...published].filter(([, bytes]) => bytes !== null).map(([name]) => name))).toEqual(usedResources);
     for (const [path, bytes] of published) {
       if (bytes === null) continue;
-      expect(bytes.toString("utf8"), path).not.toMatch(new RegExp(`${hidden}|hiddenCases|privateSetDigest`));
+      expect(bytes.toString("utf8"), path).not.toMatch(new RegExp(`${hidden}|hiddenSet"|privateSetDigest`));
     }
     for (const { id } of manifest.chapters) {
       expect(await readFile(studyPath("assessment", `${id}.json`), "utf8")).toContain(hidden);

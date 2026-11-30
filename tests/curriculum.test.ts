@@ -143,12 +143,12 @@ describe("intake and curriculum checkpoints", () => {
       proposal.chapters[0].sections[0].objectiveId = "identify-data-owner";
     }],
     ["unknown concept", (proposal: OutlineProposal) => { proposal.chapters[0].sections[0].conceptId = "fake"; }],
-  ] as const)("rejects a wire-valid %s as a domain error without repair or curriculum commit", async (_name, change) => {
+  ] as const)("rejects a wire-valid %s as a domain error without repair or curriculum commit", async (name, change) => {
     const proposal: OutlineProposal = structuredClone(outline);
     change(proposal);
     const provider = fakeOutline(proposal);
     await expect(runCurriculumPipeline({ topic: "msa", out }, provider)).rejects.toMatchObject({
-      code: "INVALID_STAGE_OUTPUT", stage: "outline", attempts: 1,
+      code: name === "unknown concept" ? "UNKNOWN_CONCEPT_ID" : "INVALID_STAGE_OUTPUT", stage: "outline", attempts: 1,
     });
     expect(provider.generate).toHaveBeenCalledTimes(1);
     await expect(payload(out, "02-curriculum")).rejects.toMatchObject({ code: "ENOENT" });

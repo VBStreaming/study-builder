@@ -1,3 +1,4 @@
+import { conceptDictionary, UnknownConceptError } from "../domain/concept-references.js";
 import { join } from "node:path";
 import { z } from "zod";
 import { CurriculumSchema } from "../domain/curriculum.js";
@@ -91,6 +92,15 @@ export function verifyDrafts(curriculum: Curriculum, drafts: unknown, pack: Sour
     return { ...basis, status: "failed", claims: [], issues: localizeMalformedDraft(curriculum, parsed.error) };
   }
 
+  const dictionary = conceptDictionary(pack);
+  try {
+    dictionary.requireChapters(curriculum.chapters);
+    dictionary.requireChapters(parsed.data.chapters);
+  } catch (error) {
+    if (!(error instanceof UnknownConceptError)) throw error;
+    return { ...basis, status: "failed", claims: [], issues: [{ reason: error.code }] };
+  }
+
   const sources = new Map(pack.sources.map((source) => [source.id, source]));
   const facts = new Map(pack.facts.map((fact) => [fact.id, fact]));
   const claims: CheckedClaim[] = [];
@@ -178,7 +188,7 @@ export function createVerificationStage(input: StudyInput): CheckpointStage {
   return {
     id: "verification",
     schemaVersion: 1,
-    algorithmVersion: 1,
+    algorithmVersion: 2,
     input: packIdentity,
     schema: VerificationReportSchema.refine((report) =>
       report.status === "passed" && canonicalJson(report.pack) === canonicalJson(packIdentity)),
@@ -190,6 +200,7 @@ export function createVerificationStage(input: StudyInput): CheckpointStage {
         const reports = join(out, ".study", "reports");
         await ensurePrivateDirectory(reports);
         await writeArtifact(join(reports, "verification.failed.json"), Buffer.from(canonicalJson(report) + "\n"));
+        if (report.issues.some(({ reason }) => reason === "UNKNOWN_CONCEPT_ID")) throw new UnknownConceptError();
         throw new VerificationError();
       }
       return report;

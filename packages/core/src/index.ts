@@ -28,3 +28,4 @@ export * from "./domain/publish.js";
 export * from "./pipeline/publish.js";
 export * from "./domain/vault-index.js";
 export { scanVault, VaultScanError } from "./vault/index.js";
+export { UnknownConceptError } from "./domain/concept-references.js";

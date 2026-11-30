@@ -1807,7 +1807,10 @@
               "chapter-1-section-1-block-1"
             ],
             "id": "chapter-1-quiz-1",
-            "rationale": "A reviewed technical statement."
+            "rationale": "A reviewed technical statement.",
+            "conceptIds": [
+              "rest"
+            ]
           }
         ]
       }
@@ -1829,7 +1832,10 @@
               "chapter-1-section-1-block-1"
             ],
             "id": "chapter-1-quiz-1",
-            "rationale": "A reviewed technical statement."
+            "rationale": "A reviewed technical statement.",
+            "conceptIds": [
+              "rest"
+            ]
           }
         ]
       }
@@ -1838,287 +1844,304 @@
   "practice-spec": {
     "good": [
       {
-        "schemaVersion": 1,
-        "id": "practice-1",
-        "chapterId": "chapter-1",
-        "adapter": {
-          "id": "provisional-practice",
-          "version": 1
-        },
+        "schemaVersion": "practice-spec/1",
+        "id": "msa-ch1-practice",
+        "chapterId": "msa-ch1",
         "conceptIds": [
-          "rest"
+          "service-boundary"
         ],
         "objectiveIds": [
-          "design-resource-uri"
+          "obj-split-by-domain"
         ],
-        "problem": "요청을 분류하세요.",
-        "deliverable": "starter.mjs의 함수를 완성하세요.",
-        "language": "javascript",
+        "title": "주문 이벤트 라우팅",
+        "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+        "deliverable": {
+          "kind": "stdio",
+          "entry": "src/Main.java"
+        },
+        "language": "java",
+        "runtime": {
+          "image": "java-21"
+        },
+        "limits": {
+          "timeMs": 2000,
+          "memoryMb": 256,
+          "network": false
+        },
         "starterFiles": [
           {
-            "path": "src/starter.mjs",
-            "text": "export const choose = () => ''"
+            "path": "src/Main.java",
+            "content": "public class Main { public static void main(String[] a) {} }"
           }
         ],
-        "examples": [
+        "publicExamples": [
           {
-            "id": "example",
-            "input": "read",
-            "expected": "GET"
+            "id": "ex1",
+            "input": "order.created\n",
+            "expected": "order-service\n"
           }
         ],
+        "hiddenSet": {
+          "id": "msa-ch1-hidden",
+          "cases": [
+            {
+              "id": "h1",
+              "input": "payment.failed\n",
+              "expected": "payment-service\n",
+              "conceptIds": [
+                "service-boundary"
+              ]
+            }
+          ]
+        },
         "criteria": [
-          "read는 GET을 반환한다."
-        ],
-        "hiddenCases": [
           {
-            "id": "hidden",
-            "input": "list",
-            "expected": "GET"
+            "id": "c1",
+            "description": "숨김 테스트 전부 통과",
+            "measure": "all_hidden_pass",
+            "objectiveId": "obj-split-by-domain"
           }
         ]
       }
     ],
     "bad": [
       {
-        "schemaVersion": 1,
-        "id": "practice-1",
-        "chapterId": "chapter-1",
-        "adapter": {
-          "id": "provisional-practice",
-          "version": 1
-        },
+        "schemaVersion": "practice-spec/1",
+        "id": "msa-ch1-practice",
+        "chapterId": "msa-ch1",
         "conceptIds": [
-          "rest"
+          "service-boundary"
         ],
         "objectiveIds": [
-          "design-resource-uri"
+          "obj-split-by-domain"
         ],
-        "problem": "요청을 분류하세요.",
-        "deliverable": "starter.mjs의 함수를 완성하세요.",
-        "language": "javascript",
+        "title": "주문 이벤트 라우팅",
+        "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+        "deliverable": {
+          "kind": "stdio",
+          "entry": "src/Main.java"
+        },
+        "language": "java",
+        "runtime": {
+          "image": "java-21"
+        },
+        "limits": {
+          "timeMs": 2000,
+          "memoryMb": 256,
+          "network": true
+        },
         "starterFiles": [
           {
-            "path": "../bad.mjs",
-            "text": "x"
+            "path": "../etc/passwd",
+            "content": "public class Main { public static void main(String[] a) {} }"
           }
         ],
-        "examples": [
+        "publicExamples": [
           {
-            "id": "example",
-            "input": "read",
-            "expected": "GET"
+            "id": "ex1",
+            "input": "order.created\n",
+            "expected": "order-service\n"
           }
         ],
+        "hiddenSet": {
+          "id": "msa-ch1-hidden",
+          "cases": [
+            {
+              "id": "h1",
+              "input": "payment.failed\n",
+              "expected": "payment-service\n",
+              "conceptIds": [
+                "service-boundary"
+              ]
+            }
+          ]
+        },
         "criteria": [
-          "read는 GET을 반환한다."
-        ],
-        "hiddenCases": [
           {
-            "id": "hidden",
-            "input": "list",
-            "expected": "GET"
+            "id": "c1",
+            "description": "숨김 테스트 전부 통과",
+            "measure": "all_hidden_pass",
+            "objectiveId": "obj-split-by-domain"
           }
         ]
-      },
-      {
-        "schemaVersion": 1,
-        "id": "practice-1",
-        "chapterId": "chapter-1",
-        "adapter": {
-          "id": "provisional-practice",
-          "version": 1
-        },
-        "conceptIds": [
-          "rest"
-        ],
-        "objectiveIds": [
-          "design-resource-uri"
-        ],
-        "problem": "요청을 분류하세요.",
-        "deliverable": "starter.mjs의 함수를 완성하세요.",
-        "language": "javascript",
-        "starterFiles": [
-          {
-            "path": "src/starter.mjs",
-            "text": "export const choose = () => ''"
-          }
-        ],
-        "examples": [
-          {
-            "id": "example",
-            "input": "read",
-            "expected": "GET"
-          }
-        ],
-        "criteria": [
-          "read는 GET을 반환한다."
-        ],
-        "hiddenCases": []
       }
     ]
   },
   "public-exercise": {
     "good": [
       {
-        "schemaVersion": 1,
-        "id": "practice-1",
-        "chapterId": "chapter-1",
-        "adapter": {
-          "id": "provisional-practice",
-          "version": 1
-        },
+        "schemaVersion": "practice-spec-public/1",
+        "id": "msa-ch1-practice",
+        "chapterId": "msa-ch1",
         "conceptIds": [
-          "rest"
+          "service-boundary"
         ],
         "objectiveIds": [
-          "design-resource-uri"
+          "obj-split-by-domain"
         ],
-        "problem": "요청을 분류하세요.",
-        "deliverable": "starter.mjs의 함수를 완성하세요.",
-        "language": "javascript",
+        "title": "주문 이벤트 라우팅",
+        "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+        "deliverable": {
+          "kind": "stdio",
+          "entry": "src/Main.java"
+        },
+        "language": "java",
+        "runtime": {
+          "image": "java-21"
+        },
+        "limits": {
+          "timeMs": 2000,
+          "memoryMb": 256,
+          "network": false
+        },
         "starterFiles": [
           {
-            "path": "src/starter.mjs",
-            "text": "export const choose = () => ''"
+            "path": "src/Main.java",
+            "content": "public class Main { public static void main(String[] a) {} }"
           }
         ],
-        "examples": [
+        "publicExamples": [
           {
-            "id": "example",
-            "input": "read",
-            "expected": "GET"
+            "id": "ex1",
+            "input": "order.created\n",
+            "expected": "order-service\n"
           }
         ],
         "criteria": [
-          "read는 GET을 반환한다."
+          {
+            "id": "c1",
+            "description": "숨김 테스트 전부 통과",
+            "measure": "all_hidden_pass",
+            "objectiveId": "obj-split-by-domain"
+          }
         ],
-        "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        "adapter": {
+          "id": "mock-practice-v1",
+          "version": 1
+        },
+        "hiddenSetId": "msa-ch1-hidden",
+        "hiddenCaseCount": 1
       }
     ],
     "bad": [
       {
-        "schemaVersion": 1,
-        "id": "practice-1",
-        "chapterId": "chapter-1",
-        "adapter": {
-          "id": "provisional-practice",
-          "version": 1
-        },
+        "schemaVersion": "practice-spec-public/1",
+        "id": "msa-ch1-practice",
+        "chapterId": "msa-ch1",
         "conceptIds": [
-          "rest"
+          "service-boundary"
         ],
         "objectiveIds": [
-          "design-resource-uri"
+          "obj-split-by-domain"
         ],
-        "problem": "요청을 분류하세요.",
-        "deliverable": "starter.mjs의 함수를 완성하세요.",
-        "language": "javascript",
+        "title": "주문 이벤트 라우팅",
+        "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+        "deliverable": {
+          "kind": "stdio",
+          "entry": "src/Main.java"
+        },
+        "language": "java",
+        "runtime": {
+          "image": "java-21"
+        },
+        "limits": {
+          "timeMs": 2000,
+          "memoryMb": 256,
+          "network": false
+        },
         "starterFiles": [
           {
-            "path": "src/starter.mjs",
-            "text": "export const choose = () => ''"
+            "path": "src/Main.java",
+            "content": "public class Main { public static void main(String[] a) {} }"
           }
         ],
-        "examples": [
+        "publicExamples": [
           {
-            "id": "example",
-            "input": "read",
-            "expected": "GET"
+            "id": "ex1",
+            "input": "order.created\n",
+            "expected": "order-service\n"
           }
         ],
         "criteria": [
-          "read는 GET을 반환한다."
-        ],
-        "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "hiddenCases": [
           {
-            "id": "hidden",
-            "input": "list",
-            "expected": "GET"
+            "id": "c1",
+            "description": "숨김 테스트 전부 통과",
+            "measure": "all_hidden_pass",
+            "objectiveId": "obj-split-by-domain"
           }
-        ]
-      },
-      {
-        "schemaVersion": 1,
-        "id": "practice-1",
-        "chapterId": "chapter-1",
+        ],
         "adapter": {
-          "id": "provisional-practice",
+          "id": "mock-practice-v1",
           "version": 1
         },
+        "hiddenSetId": "msa-ch1-hidden",
+        "hiddenCaseCount": 1,
+        "hiddenSet": {
+          "id": "msa-ch1-hidden",
+          "cases": [
+            {
+              "id": "h1",
+              "input": "payment.failed\n",
+              "expected": "payment-service\n",
+              "conceptIds": [
+                "service-boundary"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "schemaVersion": "practice-spec-public/1",
+        "id": "msa-ch1-practice",
+        "chapterId": "msa-ch1",
         "conceptIds": [
-          "rest"
+          "service-boundary"
         ],
         "objectiveIds": [
-          "design-resource-uri"
+          "obj-split-by-domain"
         ],
-        "problem": "요청을 분류하세요.",
-        "deliverable": "starter.mjs의 함수를 완성하세요.",
-        "language": "javascript",
+        "title": "주문 이벤트 라우팅",
+        "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+        "deliverable": {
+          "kind": "stdio",
+          "entry": "src/Main.java"
+        },
+        "language": "java",
+        "runtime": {
+          "image": "java-21"
+        },
+        "limits": {
+          "timeMs": 2000,
+          "memoryMb": 256,
+          "network": false
+        },
         "starterFiles": [
           {
-            "path": "src/starter.mjs",
-            "text": "export const choose = () => ''"
+            "path": "src/Main.java",
+            "content": "public class Main { public static void main(String[] a) {} }"
           }
         ],
-        "examples": [
+        "publicExamples": [
           {
-            "id": "example",
-            "input": "read",
-            "expected": "GET"
+            "id": "ex1",
+            "input": "order.created\n",
+            "expected": "order-service\n"
           }
         ],
         "criteria": [
-          "read는 GET을 반환한다."
+          {
+            "id": "c1",
+            "description": "숨김 테스트 전부 통과",
+            "measure": "all_hidden_pass",
+            "objectiveId": "obj-split-by-domain"
+          }
         ],
-        "hiddenSetId": "raw-answers"
-      }
-    ]
-  },
-  "private-practice-set": {
-    "good": [
-      {
-        "schemaVersion": 1,
-        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "chapterId": "chapter-1",
-        "practiceId": "practice-1",
-        "hiddenCases": [
-          {
-            "id": "hidden",
-            "input": "list",
-            "expected": "GET"
-          }
-        ]
-      }
-    ],
-    "bad": [
-      {
-        "schemaVersion": 2,
-        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "chapterId": "chapter-1",
-        "practiceId": "practice-1",
-        "hiddenCases": [
-          {
-            "id": "hidden",
-            "input": "list",
-            "expected": "GET"
-          }
-        ]
-      },
-      {
-        "schemaVersion": 1,
-        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "chapterId": "chapter-1",
-        "practiceId": "practice-1",
-        "hiddenCases": [
-          {
-            "id": "hidden",
-            "input": "list",
-            "expected": "GET",
-            "command": "run"
-          }
-        ]
+        "adapter": {
+          "id": "mock-practice-v1",
+          "version": 1
+        },
+        "hiddenSetId": "msa-ch1-hidden",
+        "hiddenCaseCount": 0
       }
     ]
   },
@@ -2145,44 +2168,65 @@
                     "chapter-1-section-1-block-1"
                   ],
                   "id": "chapter-1-quiz-1",
-                  "rationale": "A reviewed technical statement."
+                  "rationale": "A reviewed technical statement.",
+                  "conceptIds": [
+                    "rest"
+                  ]
                 }
               ]
             },
             "exercise": {
-              "schemaVersion": 1,
-              "id": "practice-1",
+              "schemaVersion": "practice-spec-public/1",
+              "id": "msa-ch1-practice",
               "chapterId": "chapter-1",
-              "adapter": {
-                "id": "provisional-practice",
-                "version": 1
-              },
               "conceptIds": [
-                "rest"
+                "service-boundary"
               ],
               "objectiveIds": [
-                "design-resource-uri"
+                "obj-split-by-domain"
               ],
-              "problem": "요청을 분류하세요.",
-              "deliverable": "starter.mjs의 함수를 완성하세요.",
-              "language": "javascript",
+              "title": "주문 이벤트 라우팅",
+              "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+              "deliverable": {
+                "kind": "stdio",
+                "entry": "src/Main.java"
+              },
+              "language": "java",
+              "runtime": {
+                "image": "java-21"
+              },
+              "limits": {
+                "timeMs": 2000,
+                "memoryMb": 256,
+                "network": false
+              },
               "starterFiles": [
                 {
-                  "path": "src/starter.mjs",
-                  "text": "export const choose = () => ''"
+                  "path": "src/Main.java",
+                  "content": "public class Main { public static void main(String[] a) {} }"
                 }
               ],
-              "examples": [
+              "publicExamples": [
                 {
-                  "id": "example",
-                  "input": "read",
-                  "expected": "GET"
+                  "id": "ex1",
+                  "input": "order.created\n",
+                  "expected": "order-service\n"
                 }
               ],
               "criteria": [
-                "read는 GET을 반환한다."
+                {
+                  "id": "c1",
+                  "description": "숨김 테스트 전부 통과",
+                  "measure": "all_hidden_pass",
+                  "objectiveId": "obj-split-by-domain"
+                }
               ],
-              "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              "adapter": {
+                "id": "mock-practice-v1",
+                "version": 1
+              },
+              "hiddenSetId": "msa-ch1-hidden",
+              "hiddenCaseCount": 1
             },
             "privateSetDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
@@ -2211,44 +2255,65 @@
                     "chapter-1-section-1-block-1"
                   ],
                   "id": "chapter-1-quiz-1",
-                  "rationale": "A reviewed technical statement."
+                  "rationale": "A reviewed technical statement.",
+                  "conceptIds": [
+                    "rest"
+                  ]
                 }
               ]
             },
             "exercise": {
-              "schemaVersion": 1,
-              "id": "practice-1",
+              "schemaVersion": "practice-spec-public/1",
+              "id": "msa-ch1-practice",
               "chapterId": "chapter-1",
-              "adapter": {
-                "id": "provisional-practice",
-                "version": 1
-              },
               "conceptIds": [
-                "rest"
+                "service-boundary"
               ],
               "objectiveIds": [
-                "design-resource-uri"
+                "obj-split-by-domain"
               ],
-              "problem": "요청을 분류하세요.",
-              "deliverable": "starter.mjs의 함수를 완성하세요.",
-              "language": "javascript",
+              "title": "주문 이벤트 라우팅",
+              "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+              "deliverable": {
+                "kind": "stdio",
+                "entry": "src/Main.java"
+              },
+              "language": "java",
+              "runtime": {
+                "image": "java-21"
+              },
+              "limits": {
+                "timeMs": 2000,
+                "memoryMb": 256,
+                "network": false
+              },
               "starterFiles": [
                 {
-                  "path": "src/starter.mjs",
-                  "text": "export const choose = () => ''"
+                  "path": "src/Main.java",
+                  "content": "public class Main { public static void main(String[] a) {} }"
                 }
               ],
-              "examples": [
+              "publicExamples": [
                 {
-                  "id": "example",
-                  "input": "read",
-                  "expected": "GET"
+                  "id": "ex1",
+                  "input": "order.created\n",
+                  "expected": "order-service\n"
                 }
               ],
               "criteria": [
-                "read는 GET을 반환한다."
+                {
+                  "id": "c1",
+                  "description": "숨김 테스트 전부 통과",
+                  "measure": "all_hidden_pass",
+                  "objectiveId": "obj-split-by-domain"
+                }
               ],
-              "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              "adapter": {
+                "id": "mock-practice-v1",
+                "version": 1
+              },
+              "hiddenSetId": "msa-ch1-hidden",
+              "hiddenCaseCount": 1
             },
             "privateSetDigest": "not-a-digest"
           }

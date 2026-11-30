@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -24,10 +25,16 @@ describe("v1 wire contracts", () => {
     expect(Object.keys(vectors).sort()).toEqual(schemas.map(([name]) => name).sort());
   });
 
-  it.each(schemas)("%s schema matches the checked-in Draft 2020-12 export", (name, schema) => {
+  it.each(schemas.filter(([name]) => name !== "practice-spec"))("%s schema matches the checked-in Draft 2020-12 export", (name, schema) => {
     const exported = exportWireSchema(schema);
     expect(exported.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
     expect(exported).toEqual(readJson(`../contracts/v1/${name}.schema.json`));
+  });
+
+  it("pins the exact team-owned practice schema instead of regenerating it", () => {
+    const bytes = readFileSync(new URL("../contracts/v1/practice-spec.schema.json", import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex"))
+      .toBe("2f50711a7a005965a063c91acd13166c8e622d1fed23a016aba46d9294c26284");
   });
 
   it.each(schemas)("%s accepts only the good golden vectors", (name, schema) => {

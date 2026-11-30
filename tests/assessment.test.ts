@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AssessmentProposalSchema, AssessmentProviderInputSchema, AssessmentsSchema, createAssessmentStage,
   createDraftStage, createFoundationStages, createMockProvider, createVerificationStage, defaultPracticeAdapter,
-  prepareStudyInput, PrivatePracticeSetSchema, runCheckpointStages, runPractice,
+  prepareStudyInput, PracticeSpecSchema, runCheckpointStages, runPractice,
 } from "@study-builder/core";
 import type { AssessmentProposal, LearnerProfile, PracticeAdapter, PracticeSpec, Provider } from "@study-builder/core";
 
@@ -67,8 +67,8 @@ function testAdapter(): PracticeAdapter {
     build: vi.fn((chapter) => {
       const spec = defaultPracticeAdapter.build(chapter) as PracticeSpec;
       return {
-        ...spec, adapter: { id: "s08-test-adapter", version: 3 },
-        problem: "테스트용 연습", hiddenCases: [{ id: "alternate-case", input: hidden, expected: hidden }],
+        ...spec, problem: "테스트용 연습",
+        hiddenSet: { ...spec.hiddenSet, cases: [{ id: "alternate-case", input: hidden, expected: hidden }] },
       };
     }),
     validate: vi.fn(() => true),
@@ -84,7 +84,7 @@ describe("assessment stage", () => {
     expect(chapters.map(({ chapterId }) => chapterId)).toEqual(["chapter-1", "chapter-2"]);
     const calls = provider.generate.mock.calls.filter(([request]) => request.stage === "assess");
     expect(calls).toHaveLength(2);
-    expect(JSON.stringify(calls)).not.toMatch(/S08-hidden-test-canary|S08-private-(?:note|reason)-canary|evidence|hiddenCases/);
+    expect(JSON.stringify(calls)).not.toMatch(/S08-hidden-test-canary|S08-private-(?:note|reason)-canary|evidence|hiddenSet/);
     expect(adapter.build).toHaveBeenCalledTimes(2);
     expect(adapter.validate).toHaveBeenCalledTimes(2);
     expect((await readdir(privateDir)).sort()).toEqual(["chapter-1.json", "chapter-2.json"]);
@@ -111,9 +111,9 @@ describe("assessment stage", () => {
       const bytes = await readFile(path);
       expect(entry.privateSetDigest).toBe(createHash("sha256").update(bytes).digest("hex"));
       expect((await lstat(path)).mode & 0o077).toBe(0);
-      expect(PrivatePracticeSetSchema.parse(JSON.parse(bytes.toString("utf8")))).toMatchObject({
-        id: entry.exercise.hiddenSetId, practiceId: entry.exercise.id, chapterId: entry.chapterId,
-        hiddenCases: [{ id: "alternate-case", input: hidden, expected: hidden }],
+      expect(PracticeSpecSchema.parse(JSON.parse(bytes.toString("utf8")))).toMatchObject({
+        schemaVersion: "practice-spec/1", id: entry.exercise.id, chapterId: entry.chapterId,
+        hiddenSet: { id: entry.exercise.hiddenSetId, cases: [{ id: "alternate-case", input: hidden, expected: hidden }] },
       });
     }
     const stage = await readFile(join(out, ".study", "stages", "05-assessments.json"), "utf8");
@@ -147,7 +147,7 @@ describe("assessment stage", () => {
       ...good,
       build(chapter) {
         const spec = good.build(chapter) as PracticeSpec;
-        return { ...spec, starterFiles: [{ path: "../escape.mjs", text: "placeholder" }] };
+        return { ...spec, starterFiles: [{ path: "../escape.mjs", content: "placeholder" }] };
       },
     } });
     await expect(run()).rejects.toMatchObject({ code: "INVALID_PRACTICE_SPEC" });

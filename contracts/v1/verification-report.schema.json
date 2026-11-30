@@ -126,6 +126,7 @@
               "reason": {
                 "type": "string",
                 "enum": [
+                  "UNKNOWN_CONCEPT_ID",
                   "INVALID_DRAFTS",
                   "MISSING_CHAPTER",
                   "UNEXPECTED_CHAPTER",
@@ -341,6 +342,7 @@
               "reason": {
                 "type": "string",
                 "enum": [
+                  "UNKNOWN_CONCEPT_ID",
                   "INVALID_DRAFTS",
                   "MISSING_CHAPTER",
                   "UNEXPECTED_CHAPTER",

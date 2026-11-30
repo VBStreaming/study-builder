@@ -1,17 +1,16 @@
 # Portable v1 wire contracts
 
-The `*.schema.json` files are Draft 2020-12 schemas exported from the strict
-Zod wire definitions in `packages/core/src/domain/`. Regenerate them with
-`npm run contracts:generate`; `npm test -- tests/contracts.test.ts` checks for
-drift. `vectors.json` keys match the filenames (before `.schema.json`) and
+The `*.schema.json` files are Draft 2020-12 schemas. Except for the vendored
+team-owned `practice-spec.schema.json`, they are exported from strict Zod wire
+definitions in `packages/core/src/domain/` with `npm run contracts:generate`.
+`npm test -- tests/contracts.test.ts` checks exports and the vendored digest. `vectors.json` keys match the filenames (before `.schema.json`) and
 contain `good` and `bad` JSON instances for independent consumers.
 
 Wire validation checks shape, not cross-references. Intake additionally
 uses `validateSourcePack` / `requireSourcePack` to enforce uniqueness,
 catalog references and the requested topic; neither validates URL uptime.
 `request.schema.json` describes the persisted intake payload: paths and
-credentials are not part of it. Mastery excerpts are optional on the wire
-but the local inference workflow does not emit them.
+credentials are not part of it.
 
 `profile.schema.json` is local learner evidence; provider projections must
 omit supporting note paths and mastery evidence. `curriculum.schema.json`
@@ -38,9 +37,20 @@ IDs, curated outcomes and verified statements), proposes `assessment-proposal`,
 and produces `assessments` and chapter `quiz` resources. The local stage
 enforces answer indices, distinct options and verified objective/claim joins
 and builds rationales from reviewed facts. `practice-spec` is the replaceable
-adapter contract; `public-exercise` excludes hidden cases, which live only in
-`private-practice-set` under `.study/assessment/`. The private checkpoint
-records each set's digest for resume; reader resources omit those digests.
+adapter contract: the full `practice-spec/1` instance lives only in
+`.study/assessment/<chapter-id>.json`. `public-exercise` implements its public
+projection as `practice-spec-public/1`: it replaces the hidden set with
+`hiddenSetId` and `hiddenCaseCount`, adds adapter provenance, and excludes
+hidden inputs and expected answers. The assessment checkpoint records the
+private spec's digest and rechecks the public projection on resume.
+
+Study Builder applies additional local constraints: portable noncolliding
+starter paths, an existing starter matching the deliverable entry, bounded
+UTF-8 bytes (8 KiB/file and 32 KiB total; 2 KiB/case input or output and
+32 KiB across cases), ID-only runtime presets, and valid chapter/concept/
+objective joins. The runner remains a stub: no images, commands, or learner
+code are executed. Provisional assessment checkpoints are stale, and an
+already published provisional bundle is not migrated in place; use fresh OUT.
 
 `textbook-manifest` is the local reader DTO. It preserves the ordered
 curriculum and mastery at chapter and section level, records only used note

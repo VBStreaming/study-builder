@@ -5,9 +5,9 @@ import {
 import type { AssessmentProposal, AssessmentProviderInput, Assessments, Quiz } from "../domain/assessment.js";
 import { CurriculumSchema } from "../domain/curriculum.js";
 import {
-  buildChapterPractice, defaultPracticeAdapter, PrivatePracticeSetSchema, PublicExerciseSchema,
+  buildChapterPractice, defaultPracticeAdapter, PracticeSpecSchema, PublicExerciseSchema, publicPractice, validateChapterPractice,
 } from "../domain/practice.js";
-import type { PracticeAdapter, PrivatePracticeSet } from "../domain/practice.js";
+import type { PracticeAdapter, PracticeSpec } from "../domain/practice.js";
 import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
 import { SCHEMA_VERSION } from "../domain/wire.js";
 import { generateProposal } from "../providers/policy.js";
@@ -48,7 +48,9 @@ function assessmentChapters(input: StudyInput, { outputs }: StageContext) {
     });
     const projected = AssessmentProviderInputSchema.safeParse({ chapterId: chapter.id, objectives });
     if (!projected.success) return invalid();
-    return { chapter, projected: projected.data };
+    const conceptByClaim = new Map(claims.filter((claim) => claim.chapterId === chapter.id)
+      .map((claim) => [claim.id, factById.get(claim.factId)!.conceptId]));
+    return { chapter, projected: projected.data, conceptByClaim };
   });
 }
 
@@ -71,7 +73,7 @@ function rationale(item: AssessmentProposal["items"][number], input: AssessmentP
   return statements.join(" ");
 }
 
-function joinQuiz(proposal: AssessmentProposal, input: AssessmentProviderInput): Quiz {
+function joinQuiz(proposal: AssessmentProposal, input: AssessmentProviderInput, conceptByClaim: ReadonlyMap<string, string>): Quiz {
   if (proposal.chapterId !== input.chapterId) return invalid();
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -79,7 +81,8 @@ function joinQuiz(proposal: AssessmentProposal, input: AssessmentProviderInput):
     items: proposal.items.map((item, index) => {
       const explanation = rationale(item, input);
       if (!explanation) return invalid();
-      return { ...item, id: `${input.chapterId}-quiz-${index + 1}`, rationale: explanation };
+      const conceptIds = [...new Set(item.claimIds.map((id) => conceptByClaim.get(id) ?? invalid()))];
+      return { ...item, id: `${input.chapterId}-quiz-${index + 1}`, conceptIds, rationale: explanation };
     }),
   };
 }
@@ -88,7 +91,7 @@ function sidecarDirectory({ out }: StageContext): string {
   return join(out, ".study", "assessment");
 }
 
-function sidecarBytes(set: PrivatePracticeSet): Buffer {
+function sidecarBytes(set: PracticeSpec): Buffer {
   return Buffer.from(canonicalJson(set) + "\n");
 }
 
@@ -97,7 +100,7 @@ export interface AssessmentStageOptions {
   readonly signal?: AbortSignal;
 }
 
-/** Generate quizzes from verified claims and isolate provisional hidden cases in private sidecars. */
+/** Generate quizzes from verified claims and store full practice specs in private sidecars. */
 export function createAssessmentStage(
   input: StudyInput,
   provider: Provider,
@@ -113,7 +116,7 @@ export function createAssessmentStage(
   return {
     id: "assessments",
     schemaVersion: 1,
-    algorithmVersion: 1,
+    algorithmVersion: 2,
     promptVersion,
     provider: request.provider.kind === "mock" ? { kind: "mock" } : request.provider,
     input: { pack: request.pack, adapter },
@@ -124,32 +127,34 @@ export function createAssessmentStage(
       const dir = sidecarDirectory(context);
       if (!await hasPrivateDirectory(dir) || chapters.length !== expected.length) return false;
       for (const [index, entry] of chapters.entries()) {
-        const { chapter, projected } = expected[index];
+        const { chapter, projected, conceptByClaim } = expected[index];
         const { quiz, exercise } = entry;
         if (entry.chapterId !== chapter.id || quiz.chapterId !== chapter.id || exercise.chapterId !== chapter.id
             || canonicalJson(adapter) !== canonicalJson(exercise.adapter)
             || quiz.items.some((item, i) => item.id !== `${chapter.id}-quiz-${i + 1}`
+              || canonicalJson(item.conceptIds) !== canonicalJson([...new Set(item.claimIds.map((id) => conceptByClaim.get(id) ?? ""))])
               || item.rationale !== rationale(item, projected))) return false;
         const bytes = await readArtifact(join(dir, `${chapter.id}.json`));
         if (!bytes || sha256(bytes) !== entry.privateSetDigest) return false;
-        const privateSet = PrivatePracticeSetSchema.safeParse(parseArtifact(bytes));
-        if (!privateSet.success || !bytes.equals(sidecarBytes(privateSet.data)) || privateSet.data.chapterId !== chapter.id
-            || privateSet.data.id !== exercise.hiddenSetId || privateSet.data.practiceId !== exercise.id) return false;
+        const privateSet = PracticeSpecSchema.safeParse(parseArtifact(bytes));
+        if (!privateSet.success || !bytes.equals(sidecarBytes(privateSet.data))
+            || !validateChapterPractice(privateSet.data, chapter)
+            || canonicalJson(publicPractice(privateSet.data, adapter)) !== canonicalJson(exercise)) return false;
       }
       return true;
     },
     async run(context) {
       const chapters: Assessments["chapters"] = [];
       const sidecars: { chapterId: string; bytes: Buffer }[] = [];
-      for (const { chapter, projected } of assessmentChapters(input, context)) {
+      for (const { chapter, projected, conceptByClaim } of assessmentChapters(input, context)) {
         const { value } = await generateProposal(provider, {
           stage: "assess", promptVersion, input: projected,
         }, {
           schema: AssessmentProposalSchema,
           repairFields: ["chapterId", "items", "objectiveId", "question", "options", "correctIndex", "claimIds"],
-          check(proposal) { joinQuiz(proposal, projected); },
+          check(proposal) { joinQuiz(proposal, projected, conceptByClaim); },
         }, signal);
-        const quiz = joinQuiz(value, projected);
+        const quiz = joinQuiz(value, projected, conceptByClaim);
         const { exercise, privateSet } = buildChapterPractice(chapter, practiceAdapter);
         const bytes = sidecarBytes(privateSet);
         sidecars.push({ chapterId: chapter.id, bytes });

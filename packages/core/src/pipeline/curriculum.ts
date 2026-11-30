@@ -1,3 +1,4 @@
+import { conceptDictionary } from "../domain/concept-references.js";
 import { chapterMastery, CurriculumSchema } from "../domain/curriculum.js";
 import type { Curriculum } from "../domain/curriculum.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "../domain/outline-proposal.js";
@@ -112,9 +113,14 @@ export function createFoundationStages(
 ): CheckpointStage[] {
   const { pack, request } = input;
   const profileSchema = LearnerProfileSchema.refine((profile) => checkProfile(profile, pack));
-  const parsed = profileSchema.safeParse(options.profile ?? createEmptyProfile(pack));
-  if (!parsed.success) throw new IntakeError("INVALID_REQUEST");
-  const profile = parsed.data;
+  const dictionary = conceptDictionary(pack);
+  const wire = LearnerProfileSchema.safeParse(options.profile ?? createEmptyProfile(pack));
+  if (!wire.success) throw new IntakeError("INVALID_REQUEST");
+  for (const { conceptId, mastery } of wire.data.knowledge) {
+    dictionary.requireIds([conceptId, ...mastery.evidence.map((e) => e.concept)]);
+  }
+  const profile = wire.data;
+  if (!checkProfile(profile, pack)) throw new IntakeError("INVALID_REQUEST");
   const curriculumSchema = CurriculumSchema.refine((curriculum) => validateCurriculum(curriculum, input, profile));
 
   return [
@@ -149,7 +155,9 @@ export function createFoundationStages(
           schema: OutlineProposalSchema,
           repairFields: ["title", "chapters", "prerequisiteChapters", "sections", "conceptId", "objectiveId", "activity"],
           check(proposal) {
-            curriculum = curriculumSchema.parse(joinCurriculum(proposal, input, currentProfile));
+            const joined = joinCurriculum(proposal, input, currentProfile);
+            dictionary.requireChapters(joined.chapters);
+            curriculum = curriculumSchema.parse(joined);
           },
         }, options.signal);
         return curriculum!;
