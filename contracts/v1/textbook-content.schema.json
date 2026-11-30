@@ -1,0 +1,1178 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "manifest": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 1
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "language": {
+          "type": "string",
+          "const": "ko"
+        },
+        "modules": {
+          "minItems": 1,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "\\S"
+              },
+              "chapterIds": {
+                "minItems": 1,
+                "maxItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "chapterIds"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "chapters": {
+          "minItems": 1,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160,
+                "pattern": "\\S"
+              },
+              "conceptIds": {
+                "minItems": 1,
+                "maxItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                }
+              },
+              "objectiveIds": {
+                "minItems": 1,
+                "maxItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                }
+              },
+              "prerequisiteIds": {
+                "maxItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                }
+              },
+              "mastery": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "const": "unknown"
+                          },
+                          "confidence": {
+                            "type": "number",
+                            "const": 0
+                          },
+                          "evidence": {
+                            "maxItems": 0,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "notePath": {
+                                  "type": "string",
+                                  "maxLength": 512,
+                                  "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                                },
+                                "concept": {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "\\S"
+                                }
+                              },
+                              "required": [
+                                "notePath",
+                                "concept",
+                                "reason"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "confidence",
+                          "evidence"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "known",
+                              "partial",
+                              "unknown"
+                            ]
+                          },
+                          "confidence": {
+                            "type": "number",
+                            "exclusiveMinimum": 0,
+                            "maximum": 1
+                          },
+                          "evidence": {
+                            "minItems": 1,
+                            "maxItems": 64,
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "notePath": {
+                                  "type": "string",
+                                  "maxLength": 512,
+                                  "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                                },
+                                "concept": {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 240,
+                                  "pattern": "\\S"
+                                }
+                              },
+                              "required": [
+                                "notePath",
+                                "concept",
+                                "reason"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "level",
+                          "confidence",
+                          "evidence"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "const": "unknown"
+                      },
+                      "confidence": {
+                        "type": "number",
+                        "const": 0
+                      },
+                      "evidence": {
+                        "minItems": 1,
+                        "maxItems": 128,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "notePath": {
+                              "type": "string",
+                              "maxLength": 512,
+                              "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                            },
+                            "concept": {
+                              "type": "string",
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "\\S"
+                            }
+                          },
+                          "required": [
+                            "notePath",
+                            "concept",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "confidence",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "level": {
+                        "type": "string",
+                        "enum": [
+                          "known",
+                          "partial",
+                          "unknown"
+                        ]
+                      },
+                      "confidence": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      },
+                      "evidence": {
+                        "minItems": 65,
+                        "maxItems": 128,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "notePath": {
+                              "type": "string",
+                              "maxLength": 512,
+                              "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                            },
+                            "concept": {
+                              "type": "string",
+                              "maxLength": 64,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 240,
+                              "pattern": "\\S"
+                            }
+                          },
+                          "required": [
+                            "notePath",
+                            "concept",
+                            "reason"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "level",
+                      "confidence",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "sections": {
+                "minItems": 1,
+                "maxItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160,
+                      "pattern": "\\S"
+                    },
+                    "conceptId": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                    },
+                    "objectiveId": {
+                      "type": "string",
+                      "maxLength": 64,
+                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                    },
+                    "activity": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 480,
+                      "pattern": "\\S"
+                    },
+                    "mastery": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "const": "unknown"
+                            },
+                            "confidence": {
+                              "type": "number",
+                              "const": 0
+                            },
+                            "evidence": {
+                              "maxItems": 0,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "notePath": {
+                                    "type": "string",
+                                    "maxLength": 512,
+                                    "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                                  },
+                                  "concept": {
+                                    "type": "string",
+                                    "maxLength": 64,
+                                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240,
+                                    "pattern": "\\S"
+                                  }
+                                },
+                                "required": [
+                                  "notePath",
+                                  "concept",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "confidence",
+                            "evidence"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "level": {
+                              "type": "string",
+                              "enum": [
+                                "known",
+                                "partial",
+                                "unknown"
+                              ]
+                            },
+                            "confidence": {
+                              "type": "number",
+                              "exclusiveMinimum": 0,
+                              "maximum": 1
+                            },
+                            "evidence": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "notePath": {
+                                    "type": "string",
+                                    "maxLength": 512,
+                                    "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                                  },
+                                  "concept": {
+                                    "type": "string",
+                                    "maxLength": 64,
+                                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 240,
+                                    "pattern": "\\S"
+                                  }
+                                },
+                                "required": [
+                                  "notePath",
+                                  "concept",
+                                  "reason"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "level",
+                            "confidence",
+                            "evidence"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "conceptId",
+                    "objectiveId",
+                    "activity",
+                    "mastery"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "markdown": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64,
+                    "pattern": "^[a-f0-9]+(?![\\s\\S])"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "quiz": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64,
+                    "pattern": "^[a-f0-9]+(?![\\s\\S])"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              },
+              "exercise": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64,
+                    "pattern": "^[a-f0-9]+(?![\\s\\S])"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "conceptIds",
+              "objectiveIds",
+              "prerequisiteIds",
+              "mastery",
+              "sections",
+              "markdown",
+              "quiz",
+              "exercise"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+        },
+        "referencedNotes": {
+          "maxItems": 288,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "notePath": {
+                "type": "string",
+                "maxLength": 512,
+                "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+              },
+              "concepts": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                }
+              }
+            },
+            "required": [
+              "notePath",
+              "concepts"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "sources": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[a-f0-9]+(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "additionalProperties": false
+        },
+        "verification": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 512,
+              "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+            },
+            "sha256": {
+              "type": "string",
+              "minLength": 64,
+              "maxLength": 64,
+              "pattern": "^[a-f0-9]+(?![\\s\\S])"
+            }
+          },
+          "required": [
+            "path",
+            "sha256"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "topic",
+        "title",
+        "language",
+        "modules",
+        "chapters",
+        "id",
+        "referencedNotes",
+        "sources",
+        "verification"
+      ],
+      "additionalProperties": false
+    },
+    "chapters": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "markdown": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1048576,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "id",
+          "markdown"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "quizzes": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "number",
+            "const": 1
+          },
+          "chapterId": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "objectiveId": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                },
+                "question": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 700,
+                  "pattern": "\\S"
+                },
+                "options": {
+                  "minItems": 2,
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "pattern": "\\S"
+                  }
+                },
+                "correctIndex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "claimIds": {
+                  "minItems": 1,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                  }
+                },
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                },
+                "conceptIds": {
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                  }
+                },
+                "rationale": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8007,
+                  "pattern": "\\S"
+                }
+              },
+              "required": [
+                "objectiveId",
+                "question",
+                "options",
+                "correctIndex",
+                "claimIds",
+                "id",
+                "conceptIds",
+                "rationale"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "chapterId",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "exercises": {
+      "minItems": 1,
+      "maxItems": 2,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "chapterId": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "conceptIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+            },
+            "uniqueItems": true
+          },
+          "objectiveIds": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+            },
+            "uniqueItems": true
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000
+          },
+          "deliverable": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "function"
+                  },
+                  "entry": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^(?!\\/)(?![A-Za-z]:)(?!.*(^|\\/)\\.\\.(\\/|$))(?!.*\\\\)[A-Za-z0-9._/-]+(?![\\s\\S])"
+                  },
+                  "functionName": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entry",
+                  "functionName"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stdio"
+                  },
+                  "entry": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^(?!\\/)(?![A-Za-z]:)(?!.*(^|\\/)\\.\\.(\\/|$))(?!.*\\\\)[A-Za-z0-9._/-]+(?![\\s\\S])"
+                  },
+                  "functionName": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entry"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "file"
+                  },
+                  "entry": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "^(?!\\/)(?![A-Za-z]:)(?!.*(^|\\/)\\.\\.(\\/|$))(?!.*\\\\)[A-Za-z0-9._/-]+(?![\\s\\S])"
+                  },
+                  "functionName": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*(?![\\s\\S])"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entry"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "java",
+              "kotlin",
+              "python",
+              "typescript",
+              "javascript",
+              "go",
+              "c",
+              "cpp"
+            ]
+          },
+          "runtime": {
+            "type": "object",
+            "properties": {
+              "image": {
+                "type": "string"
+              },
+              "buildCommandId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "image"
+            ],
+            "additionalProperties": false
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "timeMs": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 10000
+              },
+              "memoryMb": {
+                "type": "integer",
+                "minimum": 32,
+                "maximum": 1024
+              },
+              "outputKb": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1024
+              },
+              "network": {
+                "type": "boolean",
+                "const": false
+              }
+            },
+            "required": [
+              "timeMs",
+              "memoryMb"
+            ],
+            "additionalProperties": false
+          },
+          "starterFiles": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^(?!\\/)(?![A-Za-z]:)(?!.*(^|\\/)\\.\\.(\\/|$))(?!.*\\\\)[A-Za-z0-9._/-]+(?![\\s\\S])"
+                },
+                "content": {
+                  "type": "string",
+                  "maxLength": 65536
+                },
+                "editable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "content"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "publicExamples": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                },
+                "input": {
+                  "type": "string",
+                  "maxLength": 65536
+                },
+                "expected": {
+                  "type": "string",
+                  "maxLength": 65536
+                },
+                "compare": {
+                  "type": "string",
+                  "enum": [
+                    "exact",
+                    "trim",
+                    "tokens",
+                    "json"
+                  ]
+                },
+                "conceptIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                  },
+                  "uniqueItems": true
+                },
+                "explanation": {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              },
+              "required": [
+                "id",
+                "input",
+                "expected"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "criteria": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "measure": {
+                  "type": "string",
+                  "enum": [
+                    "all_hidden_pass",
+                    "public_pass",
+                    "case_ratio",
+                    "manual_review"
+                  ]
+                },
+                "threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "objectiveId": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "id",
+                "description",
+                "measure"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "masteryFeedback": {
+            "type": "object",
+            "properties": {
+              "onFailConceptState": {
+                "type": "string",
+                "enum": [
+                  "review",
+                  "new"
+                ]
+              },
+              "onPassConceptState": {
+                "type": "string",
+                "enum": [
+                  "known",
+                  "review"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "schemaVersion": {
+            "type": "string",
+            "const": "practice-spec-public/1"
+          },
+          "hiddenSetId": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "hiddenCaseCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "adapter": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              }
+            },
+            "required": [
+              "id",
+              "version"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "chapterId",
+          "conceptIds",
+          "objectiveIds",
+          "title",
+          "problem",
+          "deliverable",
+          "language",
+          "runtime",
+          "limits",
+          "starterFiles",
+          "publicExamples",
+          "criteria",
+          "schemaVersion",
+          "hiddenSetId",
+          "hiddenCaseCount",
+          "adapter"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "manifest",
+    "chapters",
+    "quizzes",
+    "exercises"
+  ],
+  "additionalProperties": false
+}

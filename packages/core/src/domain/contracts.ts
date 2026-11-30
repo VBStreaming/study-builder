@@ -6,6 +6,7 @@ import { PracticeSpecSchema, PublicExerciseSchema } from "./practice.js";
 import { CheckpointMetaSchema } from "./checkpoint-meta.js";
 import { CurriculumSchema } from "./curriculum.js";
 import { DraftProposalSchema, DraftProviderInputSchema, DraftsSchema } from "./drafts.js";
+import { CreateJobRequestSchema, CreatedJobSchema, GenerationJobSchema, TextbookContentSchema } from "./job.js";
 import { LearnerProfileSchema } from "./profile.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "./outline-proposal.js";
 import { PublishIntentSchema, PublishReceiptSchema } from "./publish.js";
@@ -50,6 +51,10 @@ export const wireSchemas = {
   "publish-intent": PublishIntentSchema,
   "publish-receipt": PublishReceiptSchema,
   "vault-index": VaultIndexSchema,
+  "create-job-request": CreateJobRequestSchema,
+  "created-job": CreatedJobSchema,
+  "generation-job": GenerationJobSchema,
+  "textbook-content": TextbookContentSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

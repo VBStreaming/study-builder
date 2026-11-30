@@ -5,7 +5,7 @@ import type { CheckpointMeta } from "../domain/checkpoint-meta.js";
 import { DigestSchema, IdSchema, nonBlank, SCHEMA_VERSION } from "../domain/wire.js";
 import type { JsonValue } from "../providers/port.js";
 import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
-import { CheckpointError, withOutputLease, withPublicationLease } from "./output-lease.js";
+import { CheckpointError, withOutputLease } from "./output-lease.js";
 import type { OutputOptions, OutputPaths } from "./output-lease.js";
 import {
   assertArtifact, entry, invalidateArtifact, MAX_CHECKPOINT_BYTES, parseArtifact, readArtifact, writeArtifact,
@@ -145,7 +145,12 @@ async function writeCheckpoint(
   return { payload, meta };
 }
 
-async function runLeasedStages(plan: readonly PreparedStage[], { out, stagesDir }: OutputPaths, published: boolean) {
+async function runLeasedStages(
+  plan: readonly PreparedStage[],
+  { out, stagesDir }: OutputPaths,
+  published: boolean,
+  onStage?: (id: string, completed: number) => Promise<void>,
+) {
   const paths = plan.map(({ stage }, index) => stageFiles(stagesDir, stage.id, index));
   for (const { payload, meta } of paths) {
     await assertArtifact(payload);
@@ -161,6 +166,7 @@ async function runLeasedStages(plan: readonly PreparedStage[], { out, stagesDir 
   let regenerating = false;
 
   for (const [index, prepared] of plan.entries()) {
+    await onStage?.(prepared.stage.id, index);
     const context = { out, previous, outputs };
     let checkpoint: Awaited<ReturnType<typeof readCheckpoint>> = regenerating
       ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
@@ -201,17 +207,12 @@ export async function runCheckpointStages(
   });
 }
 
-/** Run the prefix and publisher under one lease; the read-only branch never repairs a published prefix. */
-export function runCheckpointStagesForPublication<T>(
-  options: OutputOptions,
+/** Caller holds the publication lease; never repair the prefix of a published book. */
+export function runLeasedPublicationStages(
+  paths: OutputPaths,
   stages: readonly CheckpointStage[],
-  hasPublished: (paths: OutputPaths) => Promise<boolean>,
-  publish: (paths: OutputPaths, published: boolean, prefix: Awaited<ReturnType<typeof runLeasedStages>>) => Promise<T>,
-): Promise<T> {
-  const plan = prepare(stages);
-  return withPublicationLease(options, async (paths) => {
-    const published = await hasPublished(paths);
-    const prefix = await runLeasedStages(plan, paths, published);
-    return publish(paths, published, prefix);
-  });
+  published: boolean,
+  onStage?: (id: string, completed: number) => Promise<void>,
+) {
+  return runLeasedStages(prepare(stages), paths, published, onStage);
 }

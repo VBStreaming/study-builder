@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "status": {
+          "type": "string",
+          "const": "queued"
+        },
+        "stage": {
+          "type": "null"
+        },
+        "progress": {
+          "type": "number",
+          "const": 0
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "stage",
+        "progress"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "request",
+            "profile",
+            "curriculum",
+            "drafts",
+            "verification",
+            "assessments",
+            "publish"
+          ]
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "status": {
+          "type": "string",
+          "const": "running"
+        }
+      },
+      "required": [
+        "id",
+        "stage",
+        "progress",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "stage": {
+          "type": "string",
+          "enum": [
+            "request",
+            "profile",
+            "curriculum",
+            "drafts",
+            "verification",
+            "assessments",
+            "publish"
+          ]
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "status": {
+          "type": "string",
+          "const": "failed"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "INVALID_REQUEST",
+                "PROFILE_CONSENT_REQUIRED",
+                "INVALID_SOURCE_PACK",
+                "SOURCE_PACK_REQUIRED",
+                "UNSAFE_OUTPUT_PATH",
+                "VAULT_OUTPUT_OVERLAP",
+                "OUTPUT_NOT_OWNED",
+                "OUTPUT_BUSY",
+                "OUTPUT_IO",
+                "PUBLISHED_OUTPUT",
+                "INVALID_CHECKPOINT_CONFIG",
+                "INVALID_STAGE_OUTPUT",
+                "PROVIDER_AUTH",
+                "PROVIDER_ABORTED",
+                "PROVIDER_TIMEOUT",
+                "PROVIDER_TRANSPORT",
+                "INVALID_PROVIDER_INPUT",
+                "UNSUPPORTED_CLAIM",
+                "VERIFICATION_FAILED",
+                "UNKNOWN_CONCEPT_ID",
+                "INVALID_PRACTICE_SPEC",
+                "INVALID_VAULT_ROOT",
+                "VAULT_SCAN_UNAVAILABLE",
+                "VAULT_NOT_ALLOWED",
+                "JOB_FAILED"
+              ]
+            },
+            "retryable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "code",
+            "retryable"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "stage",
+        "progress",
+        "status",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "status": {
+          "type": "string",
+          "const": "done"
+        },
+        "stage": {
+          "type": "string",
+          "const": "publish"
+        },
+        "progress": {
+          "type": "number",
+          "const": 1
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "stage",
+        "progress"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

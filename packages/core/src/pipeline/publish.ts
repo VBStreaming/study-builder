@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, opendir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { TextbookContent } from "../domain/job.js";
 import { QuizSchema } from "../domain/assessment.js";
 import { PublicExerciseSchema, validatePublicPractice } from "../domain/practice.js";
 import { PUBLISH_ALGORITHM_VERSION, PublishIntentSchema, PublishReceiptSchema } from "../domain/publish.js";
@@ -13,13 +14,13 @@ import type { JsonValue, Provider } from "../providers/port.js";
 import { createAssessmentStage } from "./assessment.js";
 import type { AssessmentStageOptions } from "./assessment.js";
 import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
-import { runCheckpointStagesForPublication } from "./checkpoints.js";
+import { runLeasedPublicationStages } from "./checkpoints.js";
 import type { CheckpointPayload } from "./checkpoints.js";
 import { createFoundationStages } from "./curriculum.js";
 import type { CurriculumPipelineOptions } from "./curriculum.js";
 import { createDraftStage } from "./drafts.js";
 import { IntakeError, prepareStudyInput } from "./intake.js";
-import { CheckpointError, validateOutputPaths } from "./output-lease.js";
+import { CheckpointError, validateOutputPaths, withPublicationLease } from "./output-lease.js";
 import type { OutputPaths } from "./output-lease.js";
 import { renderBundle } from "./render.js";
 import { assertArtifact, entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "./stage-files.js";
@@ -88,6 +89,7 @@ async function inspectBundle(dir: string) {
   }
   if (coveredSections.size !== sections.size) refused();
 
+  const content: TextbookContent = { manifest, chapters: [], quizzes: [], exercises: [] };
   for (const chapter of manifest.chapters) {
     const quiz = QuizSchema.safeParse(parseArtifact(resources.get(chapter.quiz.path)!));
     const exercise = PublicExerciseSchema.safeParse(parseArtifact(resources.get(chapter.exercise.path)!));
@@ -104,14 +106,23 @@ async function inspectBundle(dir: string) {
           })) refused();
       itemIds.add(id);
     }
+    content.chapters.push({ id: chapter.id, markdown: resources.get(chapter.markdown.path)!.toString("utf8") });
+    content.quizzes.push(quiz.data);
+    content.exercises.push(exercise.data);
   }
-  return { manifest, manifestDigest: sha256(bytes) };
+  return { content, manifestDigest: sha256(bytes) };
 }
 
 /** Open an atomic bundle without acquiring a writer lease or changing OUT. */
-export async function readTextbook(out: string): Promise<TextbookManifest> {
+export async function readTextbookContent(out: string, expectedDigest?: string): Promise<TextbookContent> {
   const safeOut = await validateOutputPaths({ out });
-  return (await inspectBundle(join(safeOut, "bundle"))).manifest;
+  const { content, manifestDigest } = await inspectBundle(join(safeOut, "bundle"));
+  if (expectedDigest !== undefined && manifestDigest !== expectedDigest) refused();
+  return content;
+}
+
+export async function readTextbook(out: string): Promise<TextbookManifest> {
+  return (await readTextbookContent(out)).manifest;
 }
 
 export type PublishPhase = "before-rename" | "after-rename";
@@ -174,8 +185,12 @@ async function hasPublished({ out, stagesDir }: OutputPaths): Promise<boolean> {
   return published;
 }
 
-/** Stage and publish an offline textbook without starting a job service or a CLI process. */
-export async function runTextbookPipeline(options: TextbookPipelineOptions, provider?: Provider) {
+/** Prepare one complete generation, without claiming or mutating OUT. */
+async function prepareTextbookWork(
+  options: TextbookPipelineOptions,
+  provider?: Provider,
+  onStage?: (id: string, completed: number, total: number) => Promise<void>,
+) {
   const input = await prepareStudyInput(options);
   const { request } = input;
   if (request.provider.kind !== "mock" && (options.vault !== undefined || options.profile !== undefined)) {
@@ -192,9 +207,14 @@ export async function runTextbookPipeline(options: TextbookPipelineOptions, prov
     createVerificationStage(input),
     createAssessmentStage(input, selected, options),
   ];
-  return runCheckpointStagesForPublication({ ...options, topic: request.topic }, stages, hasPublished, async (
-    { out, stagesDir }, published, { outputs, reused, executed, identities },
-  ) => {
+  return async (paths: OutputPaths) => {
+    const total = stages.length + 1;
+    const published = await hasPublished(paths);
+    const { outputs, reused, executed, identities } = await runLeasedPublicationStages(
+      paths, stages, published, onStage && ((id, completed) => onStage(id, completed, total)),
+    );
+    await onStage?.("publish", stages.length, total);
+    const { out, stagesDir } = paths;
     const study = dirname(stagesDir);
     const destination = join(out, "bundle");
     const receiptPath = join(stagesDir, receiptName);
@@ -236,5 +256,22 @@ export async function runTextbookPipeline(options: TextbookPipelineOptions, prov
       outputs: outputs as ReadonlyMap<string, CheckpointPayload>,
       reused: reused as readonly string[], executed: executed as readonly string[],
     };
-  });
+  };
+}
+
+/** Stage and publish an offline textbook without starting a job service or a CLI process. */
+export async function runTextbookPipeline(options: TextbookPipelineOptions, provider?: Provider) {
+  const run = await prepareTextbookWork(options, provider);
+  return withPublicationLease(options, run);
+}
+
+/** Internal job worker entry point. The service owns the lifetime of the OUT lease. */
+export async function runLeasedTextbookPipeline(
+  paths: OutputPaths,
+  options: TextbookPipelineOptions,
+  provider?: Provider,
+  onStage?: (id: string, completed: number, total: number) => Promise<void>,
+) {
+  const run = await prepareTextbookWork(options, provider, onStage);
+  return run(paths);
 }
