@@ -5,7 +5,7 @@ import type { Curriculum } from "../domain/curriculum.js";
 import { DraftBlockSchema, DraftChapterSchema, DraftSectionSchema, DraftsSchema } from "../domain/drafts.js";
 import type { DraftBlock } from "../domain/drafts.js";
 import type { SourcePack } from "../domain/source-pack.js";
-import { VerificationReportSchema } from "../domain/verification.js";
+import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
 import type { CheckedClaim, UnsupportedClaim, VerificationIssue, VerificationReport } from "../domain/verification.js";
 import { SCHEMA_VERSION } from "../domain/wire.js";
 import { canonicalJson, digestJson } from "./canonical-json.js";
@@ -44,10 +44,6 @@ function localizeMalformedDraft(curriculum: Curriculum, error: z.ZodError): Veri
     });
   }
   return [...issues.values()];
-}
-
-export function normalizeReviewedText(value: string): string {
-  return value.normalize("NFC").replace(/\p{White_Space}+/gu, " ").trim();
 }
 
 function checkClaim(

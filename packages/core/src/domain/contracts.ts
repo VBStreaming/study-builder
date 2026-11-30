@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  AssessmentProposalSchema, AssessmentProviderInputSchema, AssessmentsSchema, QuizSchema,
+} from "./assessment.js";
+import { PracticeSpecSchema, PrivatePracticeSetSchema, PublicExerciseSchema } from "./practice.js";
 import { CheckpointMetaSchema } from "./checkpoint-meta.js";
 import { CurriculumSchema } from "./curriculum.js";
 import { DraftProposalSchema, DraftProviderInputSchema, DraftsSchema } from "./drafts.js";
@@ -32,6 +36,13 @@ export const wireSchemas = {
   "draft-proposal": DraftProposalSchema,
   drafts: DraftsSchema,
   "verification-report": VerificationReportSchema,
+  "assessment-provider-input": AssessmentProviderInputSchema,
+  "assessment-proposal": AssessmentProposalSchema,
+  quiz: QuizSchema,
+  "practice-spec": PracticeSpecSchema,
+  "private-practice-set": PrivatePracticeSetSchema,
+  "public-exercise": PublicExerciseSchema,
+  assessments: AssessmentsSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

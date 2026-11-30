@@ -19,3 +19,6 @@ export * from "./domain/drafts.js";
 export * from "./pipeline/drafts.js";
 export * from "./domain/verification.js";
 export * from "./pipeline/verification.js";
+export * from "./domain/assessment.js";
+export * from "./domain/practice.js";
+export * from "./pipeline/assessment.js";

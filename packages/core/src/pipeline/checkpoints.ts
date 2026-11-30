@@ -12,7 +12,7 @@ import {
 
 export type CheckpointPayload = { readonly schemaVersion: 1; readonly [key: string]: JsonValue };
 
-interface StageContext {
+export interface StageContext {
   readonly out: string;
   readonly previous: CheckpointPayload | null;
   readonly outputs: ReadonlyMap<string, CheckpointPayload>;
@@ -35,6 +35,8 @@ export interface CheckpointStage {
   /** Effective stage-local inputs such as reviewed pack / profile identities. Stored only as a digest. */
   readonly input?: JsonValue;
   readonly schema: z.ZodType<CheckpointPayload>;
+  /** Read-only proof for additional artifacts, checked under the output lease. */
+  canReuse?(context: StageContext, payload: CheckpointPayload): boolean | Promise<boolean>;
   run(context: StageContext): CheckpointPayload | Promise<CheckpointPayload>;
 }
 
@@ -166,7 +168,11 @@ export async function runCheckpointStages(
     let regenerating = false;
 
     for (const [index, prepared] of plan.entries()) {
-      let checkpoint: { payload: CheckpointPayload; payloadDigest: string } | undefined = regenerating ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
+      const context = { out, previous, outputs };
+      let checkpoint: Awaited<ReturnType<typeof readCheckpoint>> = regenerating ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
+      if (checkpoint && prepared.stage.canReuse && !await prepared.stage.canReuse(context, checkpoint.payload)) {
+        checkpoint = undefined;
+      }
       if (checkpoint) {
         reused.push(prepared.stage.id);
       } else {
@@ -177,7 +183,7 @@ export async function runCheckpointStages(
           for (let i = paths.length - 1; i >= index; i--) await invalidateArtifact(paths[i].meta);
           regenerating = true;
         }
-        checkpoint = await writeCheckpoint(prepared, paths[index], upstreamOutputDigest, { out, previous, outputs });
+        checkpoint = await writeCheckpoint(prepared, paths[index], upstreamOutputDigest, context);
         executed.push(prepared.stage.id);
       }
       upstreamOutputDigest = checkpoint.payloadDigest;

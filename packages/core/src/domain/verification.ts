@@ -63,3 +63,7 @@ export type VerificationIssue = z.infer<typeof verificationIssue>;
 export type SupportedClaim = z.infer<typeof supportedClaim>;
 export type UnsupportedClaim = z.infer<typeof unsupportedClaim>;
 export type CheckedClaim = SupportedClaim | UnsupportedClaim;
+
+export function normalizeReviewedText(value: string): string {
+  return value.normalize("NFC").replace(/\p{White_Space}+/gu, " ").trim();
+}

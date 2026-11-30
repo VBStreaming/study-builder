@@ -32,3 +32,12 @@ report is retained as a private diagnostic, not as a reusable checkpoint.
 
 V1 mastery evidence contains only `notePath`, `concept`, and `reason`.
 Note excerpts are rejected on input and never serialized.
+
+Assessment generation consumes `assessment-provider-input` (chapter/objective
+IDs, curated outcomes and verified statements), proposes `assessment-proposal`,
+and produces `assessments` and chapter `quiz` resources. The local stage
+enforces answer indices, distinct options and verified objective/claim joins
+and builds rationales from reviewed facts. `practice-spec` is the replaceable
+adapter contract; `public-exercise` excludes hidden cases, which live only in
+`private-practice-set` under `.study/assessment/`. The private checkpoint
+records each set's digest for resume; reader resources omit those digests.

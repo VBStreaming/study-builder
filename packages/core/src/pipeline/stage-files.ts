@@ -26,11 +26,18 @@ export async function ensurePrivateDirectory(path: string) {
   } catch (error) {
     if (errorCode(error) !== "EEXIST") throw new CheckpointError("OUTPUT_IO");
   }
+  if (!await hasPrivateDirectory(path)) throw new CheckpointError("UNSAFE_OUTPUT_PATH");
+}
+
+/** Return false for a missing sidecar directory; refuse unsafe existing entries. */
+export async function hasPrivateDirectory(path: string): Promise<boolean> {
   const info = await entry(path);
+  if (!info) return false;
   const uid = process.getuid?.();
-  if (!info?.isDirectory() || (uid !== undefined && info.uid !== uid)) {
+  if (!info.isDirectory() || (uid !== undefined && info.uid !== uid)) {
     throw new CheckpointError("UNSAFE_OUTPUT_PATH");
   }
+  return true;
 }
 
 function isPrivateFile(info: Stats): boolean {

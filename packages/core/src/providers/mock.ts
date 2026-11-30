@@ -1,7 +1,10 @@
+import { AssessmentProviderInputSchema } from "../domain/assessment.js";
+import type { AssessmentProposal, AssessmentProviderInput } from "../domain/assessment.js";
 import { DraftProviderInputSchema } from "../domain/drafts.js";
 import type { DraftProposal, DraftProviderInput } from "../domain/drafts.js";
 import { OutlineProviderInputSchema } from "../domain/outline-proposal.js";
 import type { OutlineProposal, OutlineProviderInput } from "../domain/outline-proposal.js";
+import { normalizeReviewedText } from "../domain/verification.js";
 import type { MasteryLevel } from "../domain/wire.js";
 import { ProviderFault } from "./port.js";
 import type { Provider } from "./port.js";
@@ -70,7 +73,25 @@ function draft(input: DraftProviderInput, variant: 0 | 1): DraftProposal {
   };
 }
 
-/** Offline, deterministic provider. Unimplemented stages fail instead of fabricating content. */
+function assess({ chapterId, objectives }: AssessmentProviderInput, variant: 0 | 1): AssessmentProposal {
+  return {
+    chapterId,
+    items: objectives.map(({ id, outcome, claims: [fact, ...otherFacts] }) => {
+      const reviewed = new Set([fact, ...otherFacts].map(({ statement }) => normalizeReviewedText(statement).toLowerCase()));
+      let distractor = "배운 개념과 무관하므로 판단할 수 없다.";
+      while (reviewed.has(distractor)) distractor += " 확인이 필요하다.";
+      return {
+        objectiveId: id,
+        question: `다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요? 목표: ${outcome}`,
+        options: variant === 0 ? [fact.statement, distractor] : [distractor, fact.statement],
+        correctIndex: variant,
+        claimIds: [fact.id],
+      };
+    }),
+  };
+}
+
+/** Offline, deterministic mock; only validated stage projections are consumed. */
 export function createMockProvider(seed = 0): Provider {
   if (!Number.isSafeInteger(seed)) throw new ProviderFault("INVALID_PROVIDER_INPUT");
 
@@ -92,6 +113,11 @@ export function createMockProvider(seed = 0): Provider {
           const parsed = DraftProviderInputSchema.safeParse(request.input);
           if (!parsed.success) throw new ProviderFault("INVALID_PROVIDER_INPUT");
           return JSON.stringify(draft(parsed.data, variant));
+        }
+        case "assess": {
+          const parsed = AssessmentProviderInputSchema.safeParse(request.input);
+          if (!parsed.success) throw new ProviderFault("INVALID_PROVIDER_INPUT");
+          return JSON.stringify(assess(parsed.data, variant));
         }
         default: throw new ProviderFault("INVALID_PROVIDER_INPUT");
       }

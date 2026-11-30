@@ -1717,5 +1717,543 @@
         ]
       }
     ]
+  },
+  "assessment-provider-input": {
+    "good": [
+      {
+        "chapterId": "chapter-1",
+        "objectives": [
+          {
+            "id": "describe-rest",
+            "outcome": "Explain REST.",
+            "claims": [
+              {
+                "id": "chapter-1-section-1-block-1",
+                "statement": "A reviewed technical statement."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "chapterId": "chapter-1",
+        "objectives": [
+          {
+            "id": "describe-rest",
+            "outcome": "Explain REST.",
+            "claims": []
+          }
+        ]
+      }
+    ]
+  },
+  "assessment-proposal": {
+    "good": [
+      {
+        "chapterId": "chapter-1",
+        "items": [
+          {
+            "objectiveId": "describe-rest",
+            "question": "Which statement is supported?",
+            "options": [
+              "A reviewed technical statement.",
+              "Not enough information."
+            ],
+            "correctIndex": 0,
+            "claimIds": [
+              "chapter-1-section-1-block-1"
+            ]
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "chapterId": "chapter-1",
+        "items": [
+          {
+            "objectiveId": "describe-rest",
+            "question": "Which statement is supported?",
+            "options": [
+              "A reviewed technical statement.",
+              "Not enough information."
+            ],
+            "correctIndex": 4,
+            "claimIds": [
+              "chapter-1-section-1-block-1"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "quiz": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "chapterId": "chapter-1",
+        "items": [
+          {
+            "objectiveId": "describe-rest",
+            "question": "Which statement is supported?",
+            "options": [
+              "A reviewed technical statement.",
+              "Not enough information."
+            ],
+            "correctIndex": 0,
+            "claimIds": [
+              "chapter-1-section-1-block-1"
+            ],
+            "id": "chapter-1-quiz-1",
+            "rationale": "A reviewed technical statement."
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 2,
+        "chapterId": "chapter-1",
+        "items": [
+          {
+            "objectiveId": "describe-rest",
+            "question": "Which statement is supported?",
+            "options": [
+              "A reviewed technical statement.",
+              "Not enough information."
+            ],
+            "correctIndex": 0,
+            "claimIds": [
+              "chapter-1-section-1-block-1"
+            ],
+            "id": "chapter-1-quiz-1",
+            "rationale": "A reviewed technical statement."
+          }
+        ]
+      }
+    ]
+  },
+  "practice-spec": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "id": "practice-1",
+        "chapterId": "chapter-1",
+        "adapter": {
+          "id": "provisional-practice",
+          "version": 1
+        },
+        "conceptIds": [
+          "rest"
+        ],
+        "objectiveIds": [
+          "design-resource-uri"
+        ],
+        "problem": "요청을 분류하세요.",
+        "deliverable": "starter.mjs의 함수를 완성하세요.",
+        "language": "javascript",
+        "starterFiles": [
+          {
+            "path": "src/starter.mjs",
+            "text": "export const choose = () => ''"
+          }
+        ],
+        "examples": [
+          {
+            "id": "example",
+            "input": "read",
+            "expected": "GET"
+          }
+        ],
+        "criteria": [
+          "read는 GET을 반환한다."
+        ],
+        "hiddenCases": [
+          {
+            "id": "hidden",
+            "input": "list",
+            "expected": "GET"
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "id": "practice-1",
+        "chapterId": "chapter-1",
+        "adapter": {
+          "id": "provisional-practice",
+          "version": 1
+        },
+        "conceptIds": [
+          "rest"
+        ],
+        "objectiveIds": [
+          "design-resource-uri"
+        ],
+        "problem": "요청을 분류하세요.",
+        "deliverable": "starter.mjs의 함수를 완성하세요.",
+        "language": "javascript",
+        "starterFiles": [
+          {
+            "path": "../bad.mjs",
+            "text": "x"
+          }
+        ],
+        "examples": [
+          {
+            "id": "example",
+            "input": "read",
+            "expected": "GET"
+          }
+        ],
+        "criteria": [
+          "read는 GET을 반환한다."
+        ],
+        "hiddenCases": [
+          {
+            "id": "hidden",
+            "input": "list",
+            "expected": "GET"
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "id": "practice-1",
+        "chapterId": "chapter-1",
+        "adapter": {
+          "id": "provisional-practice",
+          "version": 1
+        },
+        "conceptIds": [
+          "rest"
+        ],
+        "objectiveIds": [
+          "design-resource-uri"
+        ],
+        "problem": "요청을 분류하세요.",
+        "deliverable": "starter.mjs의 함수를 완성하세요.",
+        "language": "javascript",
+        "starterFiles": [
+          {
+            "path": "src/starter.mjs",
+            "text": "export const choose = () => ''"
+          }
+        ],
+        "examples": [
+          {
+            "id": "example",
+            "input": "read",
+            "expected": "GET"
+          }
+        ],
+        "criteria": [
+          "read는 GET을 반환한다."
+        ],
+        "hiddenCases": []
+      }
+    ]
+  },
+  "public-exercise": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "id": "practice-1",
+        "chapterId": "chapter-1",
+        "adapter": {
+          "id": "provisional-practice",
+          "version": 1
+        },
+        "conceptIds": [
+          "rest"
+        ],
+        "objectiveIds": [
+          "design-resource-uri"
+        ],
+        "problem": "요청을 분류하세요.",
+        "deliverable": "starter.mjs의 함수를 완성하세요.",
+        "language": "javascript",
+        "starterFiles": [
+          {
+            "path": "src/starter.mjs",
+            "text": "export const choose = () => ''"
+          }
+        ],
+        "examples": [
+          {
+            "id": "example",
+            "input": "read",
+            "expected": "GET"
+          }
+        ],
+        "criteria": [
+          "read는 GET을 반환한다."
+        ],
+        "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "id": "practice-1",
+        "chapterId": "chapter-1",
+        "adapter": {
+          "id": "provisional-practice",
+          "version": 1
+        },
+        "conceptIds": [
+          "rest"
+        ],
+        "objectiveIds": [
+          "design-resource-uri"
+        ],
+        "problem": "요청을 분류하세요.",
+        "deliverable": "starter.mjs의 함수를 완성하세요.",
+        "language": "javascript",
+        "starterFiles": [
+          {
+            "path": "src/starter.mjs",
+            "text": "export const choose = () => ''"
+          }
+        ],
+        "examples": [
+          {
+            "id": "example",
+            "input": "read",
+            "expected": "GET"
+          }
+        ],
+        "criteria": [
+          "read는 GET을 반환한다."
+        ],
+        "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "hiddenCases": [
+          {
+            "id": "hidden",
+            "input": "list",
+            "expected": "GET"
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "id": "practice-1",
+        "chapterId": "chapter-1",
+        "adapter": {
+          "id": "provisional-practice",
+          "version": 1
+        },
+        "conceptIds": [
+          "rest"
+        ],
+        "objectiveIds": [
+          "design-resource-uri"
+        ],
+        "problem": "요청을 분류하세요.",
+        "deliverable": "starter.mjs의 함수를 완성하세요.",
+        "language": "javascript",
+        "starterFiles": [
+          {
+            "path": "src/starter.mjs",
+            "text": "export const choose = () => ''"
+          }
+        ],
+        "examples": [
+          {
+            "id": "example",
+            "input": "read",
+            "expected": "GET"
+          }
+        ],
+        "criteria": [
+          "read는 GET을 반환한다."
+        ],
+        "hiddenSetId": "raw-answers"
+      }
+    ]
+  },
+  "private-practice-set": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "chapterId": "chapter-1",
+        "practiceId": "practice-1",
+        "hiddenCases": [
+          {
+            "id": "hidden",
+            "input": "list",
+            "expected": "GET"
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 2,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "chapterId": "chapter-1",
+        "practiceId": "practice-1",
+        "hiddenCases": [
+          {
+            "id": "hidden",
+            "input": "list",
+            "expected": "GET"
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "chapterId": "chapter-1",
+        "practiceId": "practice-1",
+        "hiddenCases": [
+          {
+            "id": "hidden",
+            "input": "list",
+            "expected": "GET",
+            "command": "run"
+          }
+        ]
+      }
+    ]
+  },
+  "assessments": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "chapters": [
+          {
+            "chapterId": "chapter-1",
+            "quiz": {
+              "schemaVersion": 1,
+              "chapterId": "chapter-1",
+              "items": [
+                {
+                  "objectiveId": "describe-rest",
+                  "question": "Which statement is supported?",
+                  "options": [
+                    "A reviewed technical statement.",
+                    "Not enough information."
+                  ],
+                  "correctIndex": 0,
+                  "claimIds": [
+                    "chapter-1-section-1-block-1"
+                  ],
+                  "id": "chapter-1-quiz-1",
+                  "rationale": "A reviewed technical statement."
+                }
+              ]
+            },
+            "exercise": {
+              "schemaVersion": 1,
+              "id": "practice-1",
+              "chapterId": "chapter-1",
+              "adapter": {
+                "id": "provisional-practice",
+                "version": 1
+              },
+              "conceptIds": [
+                "rest"
+              ],
+              "objectiveIds": [
+                "design-resource-uri"
+              ],
+              "problem": "요청을 분류하세요.",
+              "deliverable": "starter.mjs의 함수를 완성하세요.",
+              "language": "javascript",
+              "starterFiles": [
+                {
+                  "path": "src/starter.mjs",
+                  "text": "export const choose = () => ''"
+                }
+              ],
+              "examples": [
+                {
+                  "id": "example",
+                  "input": "read",
+                  "expected": "GET"
+                }
+              ],
+              "criteria": [
+                "read는 GET을 반환한다."
+              ],
+              "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "privateSetDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "chapters": [
+          {
+            "chapterId": "chapter-1",
+            "quiz": {
+              "schemaVersion": 1,
+              "chapterId": "chapter-1",
+              "items": [
+                {
+                  "objectiveId": "describe-rest",
+                  "question": "Which statement is supported?",
+                  "options": [
+                    "A reviewed technical statement.",
+                    "Not enough information."
+                  ],
+                  "correctIndex": 0,
+                  "claimIds": [
+                    "chapter-1-section-1-block-1"
+                  ],
+                  "id": "chapter-1-quiz-1",
+                  "rationale": "A reviewed technical statement."
+                }
+              ]
+            },
+            "exercise": {
+              "schemaVersion": 1,
+              "id": "practice-1",
+              "chapterId": "chapter-1",
+              "adapter": {
+                "id": "provisional-practice",
+                "version": 1
+              },
+              "conceptIds": [
+                "rest"
+              ],
+              "objectiveIds": [
+                "design-resource-uri"
+              ],
+              "problem": "요청을 분류하세요.",
+              "deliverable": "starter.mjs의 함수를 완성하세요.",
+              "language": "javascript",
+              "starterFiles": [
+                {
+                  "path": "src/starter.mjs",
+                  "text": "export const choose = () => ''"
+                }
+              ],
+              "examples": [
+                {
+                  "id": "example",
+                  "input": "read",
+                  "expected": "GET"
+                }
+              ],
+              "criteria": [
+                "read는 GET을 반환한다."
+              ],
+              "hiddenSetId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "privateSetDigest": "not-a-digest"
+          }
+        ]
+      }
+    ]
   }
 }
