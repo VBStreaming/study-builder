@@ -4,13 +4,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createMockProvider, CurriculumSchema, digestJson, prepareStudyInput, runCurriculumPipeline, unknownMastery,
+  createMockProvider, CurriculumSchema, digestJson, fixtureSelector, fixtureVaultPath, prepareStudyInput,
+  runCurriculumPipeline, SCHEMA_VERSION, unknownMastery,
 } from "@study-builder/core";
 import type { LearnerProfile, OutlineProposal, Provider } from "@study-builder/core";
 
 const colorsPack = fileURLToPath(new URL("../fixtures/packs/colors.v1.json", import.meta.url));
 const msaPack = fileURLToPath(new URL("../content/packs/msa.v1.json", import.meta.url));
 const privateNote = "10-Projects/fake-private-note-S05.md";
+const emptyProfile: LearnerProfile = { schemaVersion: SCHEMA_VERSION, knowledge: [] };
 let dir: string;
 let out: string;
 
@@ -129,7 +131,7 @@ describe("intake and curriculum checkpoints", () => {
     const provider = fakeOutline(outline);
     for (const [parent, code] of [[vault, "VAULT_OUTPUT_OVERLAP"], [alias, "UNSAFE_OUTPUT_PATH"]]) {
       const overlapping = join(parent, "new-output");
-      await expect(runCurriculumPipeline({ topic: "msa", vault, out: overlapping }, provider))
+      await expect(runCurriculumPipeline({ topic: "msa", vault, out: overlapping, profile: emptyProfile }, provider))
         .rejects.toMatchObject({ code });
       await expect(lstat(overlapping)).rejects.toMatchObject({ code: "ENOENT" });
     }
@@ -188,12 +190,33 @@ describe("intake and curriculum checkpoints", () => {
     expect(await payload(out, "00-request")).not.toContain(vault);
   });
 
+  it("loads the bundled profile using the symbolic selector outside the checkout", async () => {
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(dir);
+    try {
+      const result = await runCurriculumPipeline({ topic: "msa", out, vault: fixtureSelector });
+      expect(result.curriculum.chapters[0].sections[0].mastery).toMatchObject({ level: "known", confidence: 0.85 });
+      expect(result.profile.context?.projectKind).toBe("loan-service");
+      await expect(runCurriculumPipeline({ topic: "msa", out: join(fixtureVaultPath, "would-write") }))
+        .rejects.toMatchObject({ code: "VAULT_OUTPUT_OVERLAP" });
+    } finally {
+      cwd.mockRestore();
+    }
+  });
+
+  it("rejects a non-fixture selector without reading its target or claiming OUT", async () => {
+    const provider = fakeOutline(outline);
+    await expect(runCurriculumPipeline({ topic: "msa", vault: join(dir, "nonexistent-vault"), out }, provider))
+      .rejects.toMatchObject({ code: "VAULT_NOT_ALLOWED" });
+    await expect(lstat(out)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(provider.generate).not.toHaveBeenCalled();
+  });
+
   it("changes only the invalid suffix when a local learner profile changes", async () => {
     const vault = join(dir, "synthetic-vault");
     await mkdir(vault);
     const options = { topic: "msa", out, vault };
     const provider = { generate: vi.fn(createMockProvider().generate) };
-    const before = await runCurriculumPipeline(options, provider);
+    const before = await runCurriculumPipeline({ ...options, profile: emptyProfile }, provider);
     const profile: LearnerProfile = {
       schemaVersion: 1,
       knowledge: [{ conceptId: "rest", mastery: {

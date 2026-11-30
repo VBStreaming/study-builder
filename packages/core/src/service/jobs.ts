@@ -12,6 +12,7 @@ import { readTextbookContent, runLeasedTextbookPipeline } from "../pipeline/publ
 import type { PublishPhase, TextbookPipelineOptions } from "../pipeline/publish.js";
 import { entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "../pipeline/stage-files.js";
 import type { Provider } from "../providers/port.js";
+import { selectFixtureVault, validateFixtureOutput } from "../vault/fixture-profile.js";
 
 export interface JobQueue {
   enqueue(id: string, work: () => Promise<void>): void;
@@ -151,9 +152,10 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
     async createJob(request) {
       const parsed = CreateJobRequestSchema.safeParse(request);
       if (!parsed.success || (parsed.data.resume && !("out" in options))) throw new JobServiceError("INVALID_REQUEST");
+      const { topic, sources, resume } = parsed.data;
+      const vault = parsed.data.vault === undefined ? undefined : selectFixtureVault(parsed.data.vault);
       const id = randomUUID();
-      const out = await locate(id);
-      const { topic, sources, vault, resume } = parsed.data;
+      const out = await validateFixtureOutput(await locate(id));
       const work = { topic, sources, vault, resume, out, onPublishPhase: options.onPublishPhase };
 
       return new Promise<CreatedJob>((accept, reject) => {

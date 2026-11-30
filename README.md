@@ -34,6 +34,9 @@ Generation prints the absolute path to `OUT/bundle/manifest.json` on success.
 chapter’s title, mastery, quiz item count and exercise count, plus section
 mastery. Markdown, quizzes and public exercises are under `bundle/`; private
 job status, stage checkpoints and hidden practice cases are under `.study/`.
+The synthetic fixture yields a brief REST recap, a review of data ownership,
+and full lessons for unknown concepts. The book and quizzes use a fictional
+loan-service scenario; filenames and note prose are not prompt inputs.
 Keep OUT local: chapter and section evidence contains relative note paths,
 concept IDs and reasons, **not excerpts**. Only the bundled synthetic fixture
 is accepted by the CLI/API in this release; do not point them at personal notes.
@@ -42,7 +45,8 @@ or draft approvals. Interactive approval gates are not implemented here.
 
 Use a fresh or empty OUT for generation. A successful resume makes no provider
 calls. A damaged or incompatible published book is refused rather than
-overwritten; use a fresh OUT. Exit codes: `0` success, `2` usage/input/path or
+overwritten. S11-era books remain inspectable, but regenerate them in a fresh
+OUT: resume requires a matching pipeline recipe. Exit codes: `0` success, `2` usage/input/path or
 incompatible output, `3` pipeline or I/O failure, `4` verification blocked.
 For a different topic, supply its reviewed pack explicitly, for example:
 

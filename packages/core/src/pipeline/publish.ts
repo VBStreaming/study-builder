@@ -1,4 +1,3 @@
-import { loadFixtureProfile } from "../vault/fixture-profile.js";
 import { mkdir, mkdtemp, opendir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { TextbookContent } from "../domain/job.js";
@@ -10,17 +9,15 @@ import { BibliographySchema, TextbookManifestSchema, textbookResources, validate
 import type { TextbookManifest } from "../domain/textbook.js";
 import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
 import { SCHEMA_VERSION } from "../domain/wire.js";
-import { createMockProvider } from "../providers/mock.js";
 import type { JsonValue, Provider } from "../providers/port.js";
 import { createAssessmentStage } from "./assessment.js";
 import type { AssessmentStageOptions } from "./assessment.js";
 import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
 import { runLeasedPublicationStages } from "./checkpoints.js";
 import type { CheckpointPayload } from "./checkpoints.js";
-import { createFoundationStages } from "./curriculum.js";
+import { createFoundationStages, prepareProfiledStudy } from "./curriculum.js";
 import type { CurriculumPipelineOptions } from "./curriculum.js";
 import { createDraftStage } from "./drafts.js";
-import { IntakeError, prepareStudyInput } from "./intake.js";
 import { CheckpointError, validateOutputPaths, withPublicationLease } from "./output-lease.js";
 import type { OutputPaths } from "./output-lease.js";
 import { renderBundle } from "./render.js";
@@ -209,24 +206,14 @@ async function prepareTextbookWork(
   provider?: Provider,
   onStage?: (id: string, completed: number, total: number) => Promise<void>,
 ) {
-  const input = await prepareStudyInput(options);
-  const { request } = input;
-  if (request.provider.kind !== "mock" && (options.vault !== undefined || options.profile !== undefined)) {
-    throw new IntakeError("PROFILE_CONSENT_REQUIRED");
-  }
-  if ((!provider && request.provider.kind !== "mock") || (options.profile && options.vault === undefined)) {
-    throw new IntakeError("INVALID_REQUEST");
-  }
-
-  const selected = provider ?? createMockProvider(request.provider.kind === "mock" ? request.provider.seed : undefined);
-  const profile = options.profile ?? (options.vault === undefined ? undefined : await loadFixtureProfile(options.vault, input.pack));
+  const { input, selected, profile, out, vault } = await prepareProfiledStudy(options, provider);
   const stages = [
     ...createFoundationStages(input, selected, { ...options, profile }),
     createDraftStage(input, selected, options),
     createVerificationStage(input),
     createAssessmentStage(input, selected, options),
   ];
-  return async (paths: OutputPaths) => {
+  async function run(paths: OutputPaths) {
     const total = stages.length + 1;
     const published = await hasPublished(paths);
     const { outputs, reused, executed, identities } = await runLeasedPublicationStages(
@@ -275,13 +262,14 @@ async function prepareTextbookWork(
       outputs: outputs as ReadonlyMap<string, CheckpointPayload>,
       reused: reused as readonly string[], executed: executed as readonly string[],
     };
-  };
+  }
+  return { out, vault, run };
 }
 
 /** Stage and publish an offline textbook without starting a job service or a CLI process. */
 export async function runTextbookPipeline(options: TextbookPipelineOptions, provider?: Provider) {
-  const run = await prepareTextbookWork(options, provider);
-  return withPublicationLease(options, run);
+  const { out, vault, run } = await prepareTextbookWork(options, provider);
+  return withPublicationLease({ ...options, out, vault }, run);
 }
 
 /** Internal job worker entry point. The service owns the lifetime of the OUT lease. */
@@ -291,6 +279,6 @@ export async function runLeasedTextbookPipeline(
   provider?: Provider,
   onStage?: (id: string, completed: number, total: number) => Promise<void>,
 ) {
-  const run = await prepareTextbookWork(options, provider, onStage);
+  const { run } = await prepareTextbookWork(options, provider, onStage);
   return run(paths);
 }

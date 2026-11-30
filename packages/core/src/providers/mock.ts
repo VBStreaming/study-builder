@@ -73,16 +73,18 @@ function draft(input: DraftProviderInput, variant: 0 | 1): DraftProposal {
   };
 }
 
-function assess({ chapterId, objectives }: AssessmentProviderInput, variant: 0 | 1): AssessmentProposal {
+function assess({ chapterId, objectives, context }: AssessmentProviderInput, variant: 0 | 1): AssessmentProposal {
+  const scenario = contextScenario(context);
   return {
     chapterId,
-    items: objectives.map(({ id, outcome, claims: [fact, ...otherFacts] }) => {
+    items: objectives.map(({ id, outcome, level = "unknown", claims: [fact, ...otherFacts] }) => {
       const reviewed = new Set([fact, ...otherFacts].map(({ statement }) => normalizeReviewedText(statement).toLowerCase()));
       let distractor = "배운 개념과 무관하므로 판단할 수 없다.";
       while (reviewed.has(distractor)) distractor += " 확인이 필요하다.";
+      const review = level === "unknown" ? "" : ` ${reviewPrompts[level][variant]}`;
       return {
         objectiveId: id,
-        question: `다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요? 목표: ${outcome}`,
+        question: `다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요? 목표: ${outcome}${review}${scenario}`,
         options: variant === 0 ? [fact.statement, distractor] : [distractor, fact.statement],
         correctIndex: variant,
         claimIds: [fact.id],

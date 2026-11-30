@@ -10,11 +10,13 @@ import { SCHEMA_VERSION, unknownMastery } from "../domain/wire.js";
 import { createMockProvider } from "../providers/mock.js";
 import { generateProposal } from "../providers/policy.js";
 import type { Provider } from "../providers/port.js";
+import { loadFixtureProfile, selectFixtureVault, validateFixtureOutput } from "../vault/fixture-profile.js";
 import { canonicalJson } from "./canonical-json.js";
 import { runCheckpointStages } from "./checkpoints.js";
 import type { CheckpointStage } from "./checkpoints.js";
 import { IntakeError, prepareStudyInput } from "./intake.js";
 import type { StudyInput, StudyIntakeOptions } from "./intake.js";
+import { validateOutputPaths } from "./output-lease.js";
 
 const promptVersion = 1;
 const versions = { schemaVersion: 1, algorithmVersion: 1 };
@@ -172,20 +174,32 @@ export interface CurriculumPipelineOptions extends StudyIntakeOptions, Foundatio
   readonly resume?: boolean;
 }
 
-export async function runCurriculumPipeline(options: CurriculumPipelineOptions, provider?: Provider) {
+/** Resolve the selector before user-supplied vault path I/O, and keep injected profiles local. */
+export async function prepareProfiledStudy(options: CurriculumPipelineOptions, provider?: Provider) {
   const input = await prepareStudyInput(options);
   const { request } = input;
   if (request.provider.kind !== "mock" && (options.vault !== undefined || options.profile !== undefined)) {
     // No live vault projection is enabled before the shared adapter consent gate lands.
     throw new IntakeError("PROFILE_CONSENT_REQUIRED");
   }
-  if ((!provider && request.provider.kind !== "mock") || (options.profile && options.vault === undefined)) {
+  if ((!provider && request.provider.kind !== "mock") || (options.profile !== undefined && options.vault === undefined)) {
     throw new IntakeError("INVALID_REQUEST");
   }
-  const result = await runCheckpointStages({ ...options, topic: request.topic },
-    createFoundationStages(input, provider ?? createMockProvider(
-      request.provider.kind === "mock" ? request.provider.seed : undefined,
-    ), options));
+
+  // An injected profile is an embedding/test seam; its source is not read by this pipeline.
+  const vault = options.vault !== undefined && options.profile === undefined
+    ? selectFixtureVault(options.vault) : options.vault;
+  const out = await validateFixtureOutput(options.out);
+  if (options.profile !== undefined) await validateOutputPaths({ out, vault });
+  const profile = options.profile ?? (vault === undefined ? undefined : await loadFixtureProfile(vault, input.pack));
+  const selected = provider ?? createMockProvider(request.provider.kind === "mock" ? request.provider.seed : undefined);
+  return { input, selected, profile, out, vault };
+}
+
+export async function runCurriculumPipeline(options: CurriculumPipelineOptions, provider?: Provider) {
+  const { input, selected, profile, out, vault } = await prepareProfiledStudy(options, provider);
+  const result = await runCheckpointStages({ ...options, out, vault, topic: input.request.topic },
+    createFoundationStages(input, selected, { ...options, profile }));
   return {
     ...result,
     request: GenerateRequestSchema.parse(result.outputs.get("request")),

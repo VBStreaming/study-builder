@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { ApplicationContextProjectionSchema } from "./outline-proposal.js";
 import { PublicExerciseSchema } from "./practice.js";
-import { DigestSchema, IdSchema, nonBlank, SCHEMA_VERSION } from "./wire.js";
+import { DigestSchema, IdSchema, MasteryLevelSchema, nonBlank, SCHEMA_VERSION } from "./wire.js";
 
 const assessedClaim = z.strictObject({ id: IdSchema, statement: nonBlank(1000) });
 export const AssessmentProviderInputSchema = z.strictObject({
@@ -8,8 +9,10 @@ export const AssessmentProviderInputSchema = z.strictObject({
   objectives: z.array(z.strictObject({
     id: IdSchema,
     outcome: nonBlank(500),
+    level: MasteryLevelSchema.optional(),
     claims: z.array(assessedClaim).min(1).max(16),
   })).min(1).max(2),
+  context: ApplicationContextProjectionSchema.optional(),
 });
 
 const QuizProposalItemSchema = z.strictObject({

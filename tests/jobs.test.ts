@@ -1,9 +1,9 @@
-import { chmod, mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, mkdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createJobService, createMockProvider, GenerationJobSchema, runTextbookPipeline, TextbookContentSchema,
+  createJobService, createMockProvider, fixtureVaultPath, GenerationJobSchema, runTextbookPipeline, TextbookContentSchema,
 } from "@study-builder/core";
 import type { LocalJobService, Provider } from "@study-builder/core";
 
@@ -29,6 +29,18 @@ function terminal(service: LocalJobService, id: string, status: "done" | "failed
 }
 
 describe("local generation jobs", () => {
+  it("refuses unsupported vault selectors before claiming OUT and protects the fixture even without a vault", async () => {
+    const out = join(root, "unclaimed");
+    const provider = { generate: vi.fn(createMockProvider().generate) };
+    const service = createJobService({ out, provider });
+    await expect(service.createJob({ topic: "msa", vault: join(root, "nonexistent-vault") }))
+      .rejects.toMatchObject({ code: "VAULT_NOT_ALLOWED" });
+    await expect(lstat(out)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(createJobService({ out: join(fixtureVaultPath, "would-write"), provider }).createJob({ topic: "msa" }))
+      .rejects.toMatchObject({ code: "VAULT_OUTPUT_OVERLAP" });
+    expect(provider.generate).not.toHaveBeenCalled();
+  });
+
   it("persists queued status before FIFO execution and survives a failed worker", async () => {
     const mock = createMockProvider();
     const first = latch();

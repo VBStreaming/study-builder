@@ -1734,6 +1734,31 @@
             ]
           }
         ]
+      },
+      {
+        "chapterId": "chapter-1",
+        "objectives": [
+          {
+            "id": "describe-rest",
+            "outcome": "Explain REST.",
+            "level": "known",
+            "claims": [
+              {
+                "id": "chapter-1-section-1-block-1",
+                "statement": "A reviewed technical statement."
+              }
+            ]
+          }
+        ],
+        "context": {
+          "projectKind": "loan-service",
+          "stack": [
+            "spring"
+          ],
+          "infra": [
+            "homelab"
+          ]
+        }
       }
     ],
     "bad": [
@@ -1746,6 +1771,34 @@
             "claims": []
           }
         ]
+      },
+      {
+        "chapterId": "chapter-1",
+        "objectives": [
+          {
+            "id": "describe-rest",
+            "outcome": "Explain REST.",
+            "level": "known",
+            "claims": [
+              {
+                "id": "chapter-1-section-1-block-1",
+                "statement": "A reviewed technical statement."
+              }
+            ]
+          }
+        ],
+        "context": {
+          "projectKind": "loan-service",
+          "stack": [
+            "spring"
+          ],
+          "infra": [
+            "homelab"
+          ],
+          "supportingNotes": [
+            "10-Projects/Synthetic.md"
+          ]
+        }
       }
     ]
   },

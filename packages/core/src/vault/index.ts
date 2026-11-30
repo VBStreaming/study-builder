@@ -124,7 +124,8 @@ function makeGraph(pack: SourcePack, notes: readonly Note[]) {
       if (!to) continue;
       for (const id of linkedConcepts.get(to) ?? []) {
         add(id, "link");
-        if (link.mode === "implementation" && status === "active" && notePath.startsWith("10-Projects/")) {
+        if (link.mode === "implementation" && type === "project" && status === "active"
+            && notePath.startsWith("10-Projects/")) {
           add(id, "implementation");
         }
       }

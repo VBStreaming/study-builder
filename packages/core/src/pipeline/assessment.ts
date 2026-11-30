@@ -3,7 +3,8 @@ import {
   AssessmentProposalSchema, AssessmentProviderInputSchema, AssessmentsSchema,
 } from "../domain/assessment.js";
 import type { AssessmentProposal, AssessmentProviderInput, Assessments, Quiz } from "../domain/assessment.js";
-import { CurriculumSchema } from "../domain/curriculum.js";
+import { chapterMastery, CurriculumSchema } from "../domain/curriculum.js";
+import { LearnerProfileSchema, projectContext } from "../domain/profile.js";
 import {
   buildChapterPractice, defaultPracticeAdapter, PracticeSpecSchema, PublicExerciseSchema, publicPractice, validateChapterPractice,
 } from "../domain/practice.js";
@@ -19,7 +20,7 @@ import { CheckpointError } from "./output-lease.js";
 import { assertArtifact, ensurePrivateDirectory, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "./stage-files.js";
 import { verifyDrafts } from "./verification.js";
 
-const promptVersion = 1;
+const promptVersion = 2;
 
 function invalid(): never {
   throw new CheckpointError("INVALID_STAGE_OUTPUT");
@@ -28,25 +29,33 @@ function invalid(): never {
 function assessmentChapters(input: StudyInput, { outputs }: StageContext) {
   const curriculum = CurriculumSchema.safeParse(outputs.get("curriculum"));
   const report = VerificationReportSchema.safeParse(outputs.get("verification"));
-  if (!curriculum.success || !report.success || report.data.status !== "passed"
+  const profile = LearnerProfileSchema.safeParse(outputs.get("profile"));
+  if (!curriculum.success || !profile.success || !report.success || report.data.status !== "passed"
       || canonicalJson(report.data) !== canonicalJson(verifyDrafts(curriculum.data, outputs.get("drafts"), input.pack))) {
     return invalid();
   }
   const claims = report.data.claims;
+  const context = projectContext(profile.data);
   const factById = new Map(input.pack.facts.map((fact) => [fact.id, fact]));
   const objectiveById = new Map(input.pack.objectives.map((objective) => [objective.id, objective]));
   return curriculum.data.chapters.map((chapter) => {
     const objectives = chapter.objectiveIds.map((id) => {
-      const sectionIds = new Set(chapter.sections.filter((section) => section.objectiveId === id).map((section) => section.id));
+      const sections = chapter.sections.filter((section) => section.objectiveId === id);
+      const [first, ...rest] = sections;
+      if (!first) return invalid();
+      const sectionIds = new Set(sections.map((section) => section.id));
       return {
         id,
         outcome: objectiveById.get(id)?.outcome,
+        level: chapterMastery([first.mastery, ...rest.map(({ mastery }) => mastery)]).level,
         claims: claims
           .filter((claim) => claim.chapterId === chapter.id && sectionIds.has(claim.sectionId))
           .map((claim) => ({ id: claim.id, statement: factById.get(claim.factId)?.statement })),
       };
     });
-    const projected = AssessmentProviderInputSchema.safeParse({ chapterId: chapter.id, objectives });
+    const projected = AssessmentProviderInputSchema.safeParse({
+      chapterId: chapter.id, objectives, ...(context ? { context } : {}),
+    });
     if (!projected.success) return invalid();
     const conceptByClaim = new Map(claims.filter((claim) => claim.chapterId === chapter.id)
       .map((claim) => [claim.id, factById.get(claim.factId)!.conceptId]));
@@ -116,7 +125,7 @@ export function createAssessmentStage(
   return {
     id: "assessments",
     schemaVersion: 1,
-    algorithmVersion: 2,
+    algorithmVersion: 3,
     promptVersion,
     provider: request.provider.kind === "mock" ? { kind: "mock" } : request.provider,
     input: { pack: request.pack, adapter },

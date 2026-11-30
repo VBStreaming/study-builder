@@ -25,6 +25,14 @@
             "maxLength": 500,
             "pattern": "\\S"
           },
+          "level": {
+            "type": "string",
+            "enum": [
+              "known",
+              "partial",
+              "unknown"
+            ]
+          },
           "claims": {
             "minItems": 1,
             "maxItems": 16,
@@ -59,6 +67,50 @@
         ],
         "additionalProperties": false
       }
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "projectKind": {
+          "type": "string",
+          "enum": [
+            "loan-service",
+            "service-api",
+            "batch-job"
+          ]
+        },
+        "stack": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "java",
+              "spring",
+              "mysql",
+              "postgresql"
+            ]
+          }
+        },
+        "infra": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "homelab",
+              "docker",
+              "linux"
+            ]
+          }
+        }
+      },
+      "required": [
+        "projectKind",
+        "stack",
+        "infra"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

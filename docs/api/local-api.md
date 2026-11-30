@@ -62,7 +62,11 @@ failed job, read the failure from the status endpoint and stop polling.
 
 The response contains the verified on-disk `manifest` (chapter and section
 mastery, each with `level`, `confidence`, and `evidence`; each evidence item
-is `{notePath,concept,reason}`, with no note excerpts). Match `manifest.chapters[*].id`
+is `{notePath,concept,reason}`, with no note excerpts).
+`manifest.referencedNotes` lists the deduplicated relative paths used for
+mastery or the example scenario; an entry used only for context has
+`concepts: []`. No-vault books have unknown mastery and no referenced notes.
+Match `manifest.chapters[*].id`
 to elements of `chapters: [{id,title,markdown,mastery,sections}]` (the rendered chapter carries the same section/mastery metadata directly), and to `chapterId` in the quizzes
 and exercises. The manifest reference paths/hashes describe on-disk files,
 not additional HTTP routes or hashes of the redacted HTTP response. The
