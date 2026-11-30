@@ -1,3 +1,5 @@
+import { DraftProviderInputSchema } from "../domain/drafts.js";
+import type { DraftProposal, DraftProviderInput } from "../domain/drafts.js";
 import { OutlineProviderInputSchema } from "../domain/outline-proposal.js";
 import type { OutlineProposal, OutlineProviderInput } from "../domain/outline-proposal.js";
 import type { MasteryLevel } from "../domain/wire.js";
@@ -16,13 +18,16 @@ const reviewPrompts: Record<MasteryLevel, readonly [string, string]> = {
   unknown: ["기초 용어부터 예를 들어 살펴봅니다.", "작은 예부터 시작해 개념을 설명합니다."],
 };
 
+function contextScenario(context: OutlineProviderInput["context"]): string {
+  const contextTags = context === undefined ? [] : [...new Set([...context.stack, ...context.infra])].sort();
+  const settings = contextTags.length === 0 ? "" : ` (${contextTags.join(", ")})`;
+  return context === undefined ? "" : ` 가상 프로젝트: ${projectLabels[context.projectKind]}${settings}.`;
+}
+
 function outline(input: OutlineProviderInput, variant: 0 | 1): OutlineProposal {
   const { chapters, sectionsPerChapter } = input.caps;
   const levels = new Map(input.knowledge.map(({ conceptId, level }) => [conceptId, level]));
-  const context = input.context;
-  const contextTags = context === undefined ? [] : [...new Set([...context.stack, ...context.infra])].sort();
-  const settings = contextTags.length === 0 ? "" : ` (${contextTags.join(", ")})`;
-  const scenario = context === undefined ? "" : ` 가상 프로젝트: ${projectLabels[context.projectKind]}${settings}.`;
+  const scenario = contextScenario(input.context);
   const sections = input.concepts.flatMap(({ id, label }) => {
     const objective = input.objectives.find(({ conceptIds }) => conceptIds.includes(id));
     if (objective === undefined) return [];
@@ -48,6 +53,23 @@ function outline(input: OutlineProviderInput, variant: 0 | 1): OutlineProposal {
   return proposal;
 }
 
+function draft(input: DraftProviderInput, variant: 0 | 1): DraftProposal {
+  const scenario = contextScenario(input.context);
+  return {
+    chapterId: input.chapterId,
+    sections: input.sections.map(({ id, conceptId, level, conceptLabel }) => {
+      const fact = input.facts.find((candidate) => candidate.conceptId === conceptId);
+      return {
+        id,
+        blocks: [
+          ...(fact ? [{ kind: "claim" as const, factId: fact.id, sourceId: fact.sourceId, statement: fact.statement }] : []),
+          { kind: "illustration", prompt: `${conceptLabel}: ${reviewPrompts[level][variant]}${scenario}` },
+        ],
+      };
+    }),
+  };
+}
+
 /** Offline, deterministic provider. Unimplemented stages fail instead of fabricating content. */
 export function createMockProvider(seed = 0): Provider {
   if (!Number.isSafeInteger(seed)) throw new ProviderFault("INVALID_PROVIDER_INPUT");
@@ -55,14 +77,24 @@ export function createMockProvider(seed = 0): Provider {
   return {
     async generate(request, signal) {
       if (signal?.aborted) throw new ProviderFault("PROVIDER_ABORTED");
-      if (request.stage !== "outline" || !Number.isSafeInteger(request.promptVersion) || request.promptVersion < 1) {
+      if (!Number.isSafeInteger(request.promptVersion) || request.promptVersion < 1) {
         throw new ProviderFault("INVALID_PROVIDER_INPUT");
       }
-      const parsed = OutlineProviderInputSchema.safeParse(request.input);
-      if (!parsed.success) throw new ProviderFault("INVALID_PROVIDER_INPUT");
 
       const variant = (Math.abs(seed % 2) ^ (request.promptVersion % 2)) === 0 ? 0 : 1;
-      return JSON.stringify(outline(parsed.data, variant));
+      switch (request.stage) {
+        case "outline": {
+          const parsed = OutlineProviderInputSchema.safeParse(request.input);
+          if (!parsed.success) throw new ProviderFault("INVALID_PROVIDER_INPUT");
+          return JSON.stringify(outline(parsed.data, variant));
+        }
+        case "draft": {
+          const parsed = DraftProviderInputSchema.safeParse(request.input);
+          if (!parsed.success) throw new ProviderFault("INVALID_PROVIDER_INPUT");
+          return JSON.stringify(draft(parsed.data, variant));
+        }
+        default: throw new ProviderFault("INVALID_PROVIDER_INPUT");
+      }
     },
   };
 }

@@ -18,3 +18,9 @@ omit supporting note paths and mastery evidence. `curriculum.schema.json`
 uses local IDs and section mastery; chapter mastery is the conservative
 roll-up. The curriculum stage checks pack objectives, earlier prerequisites
 and module membership separately from wire validation.
+
+`draft-provider-input.schema.json` and `draft-proposal.schema.json` describe the
+chapter-scoped drafting exchange. `drafts.schema.json` describes the joined
+checkpoint, with local IDs, objectives and mastery. Only claim blocks carry
+factual statements; illustration prompts are labelled separately. A missing
+citation in an otherwise typed claim remains visible to verification.

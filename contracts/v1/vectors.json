@@ -1271,5 +1271,291 @@
         ]
       }
     ]
+  },
+  "draft-provider-input": {
+    "good": [
+      {
+        "topic": "msa",
+        "chapterId": "chapter-1",
+        "sections": [
+          {
+            "id": "chapter-1-section-1",
+            "conceptId": "data-boundary",
+            "conceptLabel": "서비스 경계",
+            "objectiveId": "identify-data-owner",
+            "objective": "예시에서 소유 서비스를 정합니다.",
+            "level": "unknown"
+          }
+        ],
+        "facts": [
+          {
+            "id": "service-owns-private-data",
+            "conceptId": "data-boundary",
+            "sourceId": "azure-service-data",
+            "statement": "마이크로서비스마다 자기 데이터를 관리합니다."
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "topic": "msa",
+        "chapterId": "chapter-1",
+        "sections": [
+          {
+            "id": "chapter-1-section-1",
+            "conceptId": "data-boundary",
+            "conceptLabel": "서비스 경계",
+            "objectiveId": "identify-data-owner",
+            "objective": "예시에서 소유 서비스를 정합니다.",
+            "level": "unknown"
+          }
+        ],
+        "facts": [
+          {
+            "id": "service-owns-private-data",
+            "conceptId": "data-boundary",
+            "sourceId": "azure-service-data",
+            "statement": "마이크로서비스마다 자기 데이터를 관리합니다."
+          }
+        ],
+        "context": {
+          "projectKind": "loan-service",
+          "stack": [],
+          "infra": [],
+          "supportingNotes": [
+            "10-Projects/Private.md"
+          ]
+        }
+      },
+      {
+        "topic": "msa",
+        "chapterId": "chapter-1",
+        "sections": [],
+        "facts": [
+          {
+            "id": "service-owns-private-data",
+            "conceptId": "data-boundary",
+            "sourceId": "azure-service-data",
+            "statement": "마이크로서비스마다 자기 데이터를 관리합니다."
+          }
+        ]
+      }
+    ]
+  },
+  "draft-proposal": {
+    "good": [
+      {
+        "chapterId": "chapter-1",
+        "sections": [
+          {
+            "id": "chapter-1-section-1",
+            "blocks": [
+              {
+                "kind": "claim",
+                "factId": "service-owns-private-data",
+                "sourceId": "azure-service-data",
+                "statement": "마이크로서비스마다 자기 데이터를 관리합니다."
+              },
+              {
+                "kind": "illustration",
+                "prompt": "예시에서 소유 서비스를 정합니다."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "chapterId": "chapter-1",
+        "sections": [
+          {
+            "id": "chapter-1-section-1",
+            "blocks": [
+              {
+                "kind": "claim",
+                "statement": "검증 단계에서 확인할 주장입니다."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "chapterId": "chapter-1",
+        "sections": [
+          {
+            "id": "chapter-1-section-1",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "text": "표시하지 않는 자유 본문"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "chapterId": "chapter-1",
+        "sections": [
+          {
+            "id": "chapter-1-section-1",
+            "blocks": [
+              {
+                "kind": "illustration",
+                "prompt": " "
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "drafts": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                },
+                "blocks": [
+                  {
+                    "kind": "claim",
+                    "factId": "service-owns-private-data",
+                    "sourceId": "azure-service-data",
+                    "statement": "마이크로서비스마다 자기 데이터를 관리합니다.",
+                    "id": "chapter-1-section-1-block-1"
+                  },
+                  {
+                    "kind": "illustration",
+                    "prompt": "예시에서 소유 서비스를 정합니다.",
+                    "id": "chapter-1-section-1-block-2"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 2,
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                },
+                "blocks": [
+                  {
+                    "kind": "claim",
+                    "factId": "service-owns-private-data",
+                    "sourceId": "azure-service-data",
+                    "statement": "마이크로서비스마다 자기 데이터를 관리합니다.",
+                    "id": "chapter-1-section-1-block-1"
+                  },
+                  {
+                    "kind": "illustration",
+                    "prompt": "예시에서 소유 서비스를 정합니다.",
+                    "id": "chapter-1-section-1-block-2"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                },
+                "blocks": [
+                  {
+                    "kind": "claim",
+                    "factId": "service-owns-private-data",
+                    "sourceId": "azure-service-data",
+                    "statement": "마이크로서비스마다 자기 데이터를 관리합니다."
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
   }
 }
