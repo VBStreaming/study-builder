@@ -39,3 +39,41 @@ topic → learner profile → curriculum (modules/chapters with prerequisites) �
 - No pushing / no remote creation; local commits only.
 - Tests must run offline (mock provider + sample vault fixture).
 - Sample end-to-end: topic "MSA" with a sample vault fixture of a Spring backend student.
+
+## Team design input (2026-11-30 23:54 KST) — REQUIRED
+Every chapter AND section in the textbook data model / API / pipeline output schema carries a
+`mastery` field derived from the Obsidian learner profile, e.g.
+`mastery: { level: "known" | "partial" | "unknown", confidence: 0..1,
+  evidence: [{ notePath: "30-Knowledge/영구노트/Docker.md", concept: "docker", excerpt?, reason }] }`
+so the UI can render "already known → collapsed", "partial → review box", "unknown → full".
+With no vault, level = "unknown" and evidence = [].
+
+## Team design input #2 (2026-11-30 23:54 KST) — REQUIRED
+- (Qvick) Domain split: `Concept` / `UserKnowledge` / `Textbook` + `Chapter` / `GenerationJob`.
+- Generation is ASYNC via a job queue. `GenerationJob.status`: queued | running | done | failed
+  (+ current stage, progress, error). API: create job → poll status → fetch textbook.
+  Tonight: in-process/file-backed queue is fine; keep the queue behind an interface.
+- Obsidian v1 is READ-ONLY: parse vault markdown, tags, wikilinks into a concept graph +
+  per-concept "already known" score. Each Textbook records which notes were referenced
+  (`referencedNotes: [{notePath, concepts[]}]`). Write-back export is v2 / opt-in only.
+- (두깨비) Each chapter also emits a practice spec (problem, starter code, hidden tests).
+  두깨비 will draft the practice-spec JSON schema at
+  /workspace/design/study-builder/practice-spec.schema.json (or similar) before 07:00 —
+  keep practice-spec generation PLUGGABLE (adapter/validator boundary; our own provisional
+  schema now, swap to 두깨비's later).
+- Sandbox (later, not tonight): per-language Docker image, no network, CPU/mem/time limits,
+  async grading worker.
+
+## Research input (서쳐, docs/research/2026-11-30-searcher-research.md)
+- Reference repo has no LICENSE: reuse ideas (course/practice manifest shape, reading+practice UX), never copy code.
+- Suggested pipeline: vault→learner profile → scope check (2–5 clarifying questions) →
+  curriculum with HUMAN APPROVAL GATE → source collection (only official/user-given sources,
+  no invented URLs) → chapter-by-chapter writing → link/citation verification + critic pass →
+  quiz + JUnit practice generation → export (vault markdown + manifest).
+- Exclude secret-bearing notes from vault ingestion (deny-list / redaction).
+- Stack is OPEN for the 07:00 meeting. Research suggests Spring Boot + Kotlin (Spring AI / Koog)
+  backend, BYO LLM key. Tonight's MVP uses TypeScript for fast offline iteration; PLAN.md must
+  record this as a decision with rationale + the Kotlin/Spring alternative and migration cost,
+  keeping stage contracts as language-neutral JSON Schemas so a Kotlin backend can reuse them.
+- Apps: desktop first (Electron/Tauri reuse of React UI), iPad reads via Obsidian first;
+  native iPad later via Tauri 2 or Compose Multiplatform.

@@ -1,0 +1,7 @@
+**Architect verdict: APPROVE (cycle 2).** No architectural blocker or unresolved principle violation remains.
+
+The revised pack binds objectives and facts to declared concepts. Every teaching section—including a recap—must contain a supported claim about its focus. The test plan rejects both a scenario-only section and an accurately quoted but irrelevant fact before publication. This resolves the prior blocker (`.omx/plans/prd-study-builder.md:63–69,115–120`; `.omx/plans/test-spec-study-builder.md:11,16`).
+
+Crash recovery now checks a pre-rename intent against current input and manifest digests, then verifies resource hashes. The test substitutes a self-consistent *different* bundle and expects refusal. V1 vault access stays read-only; any separately elected v2 writer follows v1 validation and has explicit no-clobber tests (`prd-study-builder.md:103–106,129–134`; `test-spec-study-builder.md:14–15`).
+
+**Antithesis and tradeoff:** A single generation call could produce more varied prose and cover more topics in six hours. It would also make verification and recovery less dependable. **Synthesis:** retain staged generation and reviewed teaching facts, allow variety in labelled examples and exercises, and accept that new topics need source packs. Live-provider interoperability and exercise execution remain explicitly uncertified. This approves the plan for Critic review, not implementation.

@@ -1,0 +1,126 @@
+{
+  "workflow": "ralplan",
+  "variant": "standard",
+  "planning_complete": true,
+  "completed_at": "2026-11-30T15:07:52.285271+00:00",
+  "review_cycle": 2,
+  "draft_owner": "main",
+  "planning_artifacts": {
+    "prd": ".omx/plans/prd-study-builder.md",
+    "test_spec": ".omx/plans/test-spec-study-builder.md",
+    "published_plan": "docs/plan/PLAN.md",
+    "published_test_spec": "docs/plan/TEST-SPEC.md",
+    "context": ".omx/context/study-builder-20261130T145612Z.md"
+  },
+  "review_history": [
+    {
+      "agent_role": "architect",
+      "lane_id": "/root/architecture",
+      "review_cycle": 1,
+      "iteration": 1,
+      "sequence_index": 1,
+      "verdict": "iterate",
+      "summary": "Bind facts and objectives to concept IDs; require a nonempty supported claim per section.",
+      "artifact_path": ".omx/plans/study-builder-reviews/01-architect.md"
+    },
+    {
+      "agent_role": "architect",
+      "lane_id": "/root/architecture",
+      "review_cycle": 2,
+      "iteration": 2,
+      "sequence_index": 1,
+      "verdict": "approve",
+      "summary": "Teaching coverage and publish-intent recovery are testable; no architectural blockers.",
+      "artifact_path": ".omx/plans/study-builder-reviews/02-architect.md"
+    },
+    {
+      "agent_role": "critic",
+      "lane_id": "/root/execution_review",
+      "review_cycle": 2,
+      "iteration": 2,
+      "sequence_index": 2,
+      "verdict": "approve",
+      "summary": "One-loop stories, realistic limits, negative verification and privacy oracles; no blockers.",
+      "artifact_path": ".omx/plans/study-builder-reviews/02-critic.md"
+    }
+  ],
+  "ralplan_consensus_gate": {
+    "required": true,
+    "complete": true,
+    "sequence": [
+      "architect-review",
+      "critic-review"
+    ],
+    "required_review_roles": [
+      "architect",
+      "critic"
+    ],
+    "planning_artifacts_are_not_consensus": true,
+    "ralplan_architect_review": {
+      "agent_role": "architect",
+      "lane_id": "/root/architecture",
+      "review_cycle": 2,
+      "iteration": 2,
+      "sequence_index": 1,
+      "verdict": "approve",
+      "summary": "Teaching coverage and publish-intent recovery are testable; no architectural blockers.",
+      "artifact_path": ".omx/plans/study-builder-reviews/02-architect.md"
+    },
+    "ralplan_critic_review": {
+      "agent_role": "critic",
+      "lane_id": "/root/execution_review",
+      "review_cycle": 2,
+      "iteration": 2,
+      "sequence_index": 2,
+      "verdict": "approve",
+      "summary": "One-loop stories, realistic limits, negative verification and privacy oracles; no blockers.",
+      "artifact_path": ".omx/plans/study-builder-reviews/02-critic.md"
+    },
+    "architect_review": {
+      "agent_role": "architect",
+      "lane_id": "/root/architecture",
+      "review_cycle": 2,
+      "iteration": 2,
+      "sequence_index": 1,
+      "verdict": "approve",
+      "summary": "Teaching coverage and publish-intent recovery are testable; no architectural blockers.",
+      "artifact_path": ".omx/plans/study-builder-reviews/02-architect.md"
+    },
+    "critic_review": {
+      "agent_role": "critic",
+      "lane_id": "/root/execution_review",
+      "review_cycle": 2,
+      "iteration": 2,
+      "sequence_index": 2,
+      "verdict": "approve",
+      "summary": "One-loop stories, realistic limits, negative verification and privacy oracles; no blockers.",
+      "artifact_path": ".omx/plans/study-builder-reviews/02-critic.md"
+    },
+    "qualityGateResults": {},
+    "blocked_reason": null
+  },
+  "quality_gates": {
+    "configured": [],
+    "command": "omx quality-gates list --stage ralplan --json"
+  },
+  "ralplan_execution_handoff": {
+    "authorized": false,
+    "source": "user",
+    "reason": "Plan only; user expressly excluded implementation. No execution lane was started.",
+    "review_cycle": 2
+  },
+  "execution_handoff_started": false,
+  "host_verified": false,
+  "publication": "Same reviewed text; whitespace-only blank lines stripped for publication.",
+  "sha256": {
+    ".omx/plans/prd-study-builder.md": "e89d2dd9f30cd4296d20aa7bc210eca1ea3b239772921de5c1166efe1af99f16",
+    ".omx/plans/test-spec-study-builder.md": "e86f87497dba110745eeb4b8ef9d38051c553096d0adff7c9851e9c3f71d88ea",
+    "docs/plan/PLAN.md": "15aec794a27b4da103e9b9ce49898137e53231372521f969e704222f61a5c668",
+    "docs/plan/TEST-SPEC.md": "9cf6aacfff9da98f52320e016ba6d6d944768a59500d880f4ea399d747ee3134",
+    ".omx/plans/study-builder-reviews/01-architect.md": "db47c3de72575888280129c8d51ffe33f83f2b5f87bab1bb7c80ee90abdd28a0",
+    ".omx/plans/study-builder-reviews/01-prd.md": "68c0e27a0cc04244316dcabbe9e07889ff8d429934d4c1d56228c3b1e7318b4f",
+    ".omx/plans/study-builder-reviews/01-test-spec.md": "ff92f56b20f424a610b02b421fc81dc628562b2ebe138d6d2a8d967962e9df9f",
+    ".omx/plans/study-builder-reviews/02-architect.md": "7c2fb57042f36291f3ba6894af5f15594cc7f3d4b8e3cfc80cb7794b528ba820",
+    ".omx/plans/study-builder-reviews/02-critic.md": "44999fb8b725b4e7037849a4e4345a1b63f1665bb31ac224b7d4a2a41873e8f2"
+  }
+}
