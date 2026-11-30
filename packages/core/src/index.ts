@@ -36,3 +36,5 @@ export { UnknownConceptError } from "./domain/concept-references.js";
 export * from "./domain/local-api.js";
 export * from "./vault/fixture-profile.js";
 export { inferLearnerProfile } from "./vault/infer-profile.js";
+export * from "./providers/codex.js";
+export * from "./providers/process-driver.js";
