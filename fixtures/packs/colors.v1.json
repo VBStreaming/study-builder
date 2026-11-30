@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "id": "colors",
+  "version": 1,
+  "topicAliases": ["colors", "CSS colors", "CSS 색상"],
+  "concepts": [
+    {
+      "id": "hex-color",
+      "label": "CSS의 16진수 RGB 색상",
+      "aliases": ["hex color", "16진수 색상"]
+    },
+    {
+      "id": "alpha-channel",
+      "label": "색상의 알파 채널",
+      "aliases": ["alpha channel", "알파 채널", "불투명도"]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "read-rgb-components",
+      "conceptIds": ["hex-color"],
+      "outcome": "CSS의 6자리 색상 표기에서 빨강, 초록, 파랑 성분을 각각 찾는다."
+    },
+    {
+      "id": "read-alpha-component",
+      "conceptIds": ["alpha-channel"],
+      "outcome": "CSS의 8자리 색상 표기에서 마지막 두 자리를 읽어 완전 투명과 완전 불투명을 구별한다."
+    }
+  ],
+  "sources": [
+    {
+      "id": "w3c-css-color-hex",
+      "title": "W3C — CSS Color Module Level 4",
+      "url": "https://www.w3.org/TR/css-color-4/#hex-notation",
+      "locator": "§5.2 The RGB Hexadecimal Notations: #RRGGBB (6-digit and 8-digit forms)"
+    }
+  ],
+  "facts": [
+    {
+      "id": "hex-component-order",
+      "conceptId": "hex-color",
+      "sourceId": "w3c-css-color-hex",
+      "statement": "CSS의 6자리 16진수 색상 표기는 # 뒤의 문자를 두 자리씩 나누어 빨강, 초록, 파랑 순서로 읽는다."
+    },
+    {
+      "id": "hex-alpha-endpoints",
+      "conceptId": "alpha-channel",
+      "sourceId": "w3c-css-color-hex",
+      "statement": "CSS의 8자리 16진수 색상 표기에서 끝 두 자리가 알파 값이다. 00이면 완전 투명하고 FF이면 완전 불투명하다."
+    }
+  ]
+}

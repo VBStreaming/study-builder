@@ -15,7 +15,8 @@
     "typecheck": "tsc --project tsconfig.json",
     "pretest": "npm run build",
     "test": "vitest run",
-    "study-builder": "node packages/cli/bin/study-builder.js"
+    "study-builder": "node packages/cli/bin/study-builder.js",
+    "contracts:generate": "npm run build --workspace @study-builder/core && node scripts/generate-contracts.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -1,0 +1,99 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  exportWireSchema,
+  requireSourcePack,
+  SourcePackSchema,
+  unknownMastery,
+  validateSourcePack,
+  wireSchemas,
+} from "@study-builder/core";
+
+function readJson(path: string): unknown {
+  return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+}
+
+const schemas = Object.entries(wireSchemas);
+const vectors = readJson("../contracts/v1/vectors.json") as Record<string, {
+  good: unknown[];
+  bad: unknown[];
+}>;
+
+describe("v1 wire contracts", () => {
+  it("ships golden vectors for every wire schema", () => {
+    expect(Object.keys(vectors).sort()).toEqual(schemas.map(([name]) => name).sort());
+  });
+
+  it.each(schemas)("%s schema matches the checked-in Draft 2020-12 export", (name, schema) => {
+    const exported = exportWireSchema(schema);
+    expect(exported.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
+    expect(exported).toEqual(readJson(`../contracts/v1/${name}.schema.json`));
+  });
+
+  it.each(schemas)("%s accepts only the good golden vectors", (name, schema) => {
+    const { good, bad } = vectors[name];
+    expect(good.length).toBeGreaterThan(0);
+    expect(bad.length).toBeGreaterThan(0);
+    for (const value of good) expect(schema.safeParse(value).success).toBe(true);
+    for (const value of bad) expect(schema.safeParse(value).success).toBe(false);
+  });
+
+  it("serializes default mastery as unknown without inventing evidence", () => {
+    const mastery = unknownMastery();
+    expect(JSON.stringify(mastery)).toBe('{"level":"unknown","confidence":0,"evidence":[]}');
+    expect(wireSchemas.mastery.parse(mastery)).toEqual(mastery);
+    expect(unknownMastery().evidence).not.toBe(mastery.evidence);
+  });
+});
+
+const msa = SourcePackSchema.parse(readJson("../content/packs/msa.v1.json"));
+const colors = SourcePackSchema.parse(readJson("../fixtures/packs/colors.v1.json"));
+
+describe("source pack semantics", () => {
+  it.each([msa, colors])("$id pack has a fact and objective for every concept", (candidate) => {
+    const pack = requireSourcePack(candidate.topicAliases[0], candidate);
+    for (const { id } of pack.concepts) {
+      expect(pack.objectives.some(({ conceptIds }) => conceptIds.includes(id))).toBe(true);
+      expect(pack.facts.some(({ conceptId }) => conceptId === id)).toBe(true);
+    }
+  });
+
+  it("matches normalized aliases and never falls back from a mismatched or missing pack", () => {
+    expect(requireSourcePack("  ＭＳＡ  ", msa).id).toBe("msa");
+    expect(() => requireSourcePack("colors", msa)).toThrow(expect.objectContaining({
+      code: "SOURCE_PACK_REQUIRED",
+    }));
+    expect(() => requireSourcePack("colors")).toThrow(expect.objectContaining({
+      code: "SOURCE_PACK_REQUIRED",
+    }));
+  });
+
+  it.each(["concepts", "objectives", "sources", "facts"] as const)("rejects duplicate %s IDs", (field) => {
+    const duplicate = { ...msa, [field]: [...msa[field], msa[field][0]] };
+    expect(SourcePackSchema.safeParse(duplicate).success).toBe(true);
+    expect(() => validateSourcePack(duplicate)).toThrow(expect.objectContaining({
+      code: "INVALID_SOURCE_PACK", issue: "duplicate-id",
+    }));
+  });
+
+  it("rejects duplicate normalized topic aliases and repeated objective refs", () => {
+    const alias = { ...msa, topicAliases: ["MSA", " ＭＳＡ "] };
+    expect(() => validateSourcePack(alias)).toThrow(expect.objectContaining({ issue: "duplicate-topic-alias" }));
+    const concept = msa.objectives[0].conceptIds[0];
+    const objective = { ...msa.objectives[0], conceptIds: [concept, concept] };
+    expect(() => validateSourcePack({ ...msa, objectives: [objective] })).toThrow(
+      expect.objectContaining({ issue: "duplicate-objective-concept" }),
+    );
+  });
+
+  it.each([
+    ["objective concept", { objectives: [{ ...msa.objectives[0], conceptIds: ["missing"] }] }, "unknown-concept"],
+    ["fact concept", { facts: [{ ...msa.facts[0], conceptId: "missing" }] }, "unknown-concept"],
+    ["fact source", { facts: [{ ...msa.facts[0], sourceId: "missing" }] }, "unknown-source"],
+    ["source locator", { sources: [{ ...msa.sources[0], locator: "" }] }, "wire-shape"],
+  ])("rejects a missing %s", (_name, change, issue) => {
+    expect(() => validateSourcePack({ ...msa, ...change })).toThrow(expect.objectContaining({
+      code: "INVALID_SOURCE_PACK", issue,
+    }));
+  });
+});

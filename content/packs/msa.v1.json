@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "id": "msa",
+  "version": 1,
+  "topicAliases": ["MSA", "microservices", "마이크로서비스", "마이크로서비스 아키텍처"],
+  "concepts": [
+    {
+      "id": "rest",
+      "label": "REST API의 리소스",
+      "aliases": ["REST", "REST API", "RESTful API"]
+    },
+    {
+      "id": "data-boundary",
+      "label": "서비스의 데이터 소유권",
+      "aliases": ["데이터 경계", "데이터 소유권", "service data ownership"]
+    },
+    {
+      "id": "shared-database",
+      "label": "공유 DB 서버와 공유 테이블의 차이",
+      "aliases": ["공유 DB 서버", "공유 테이블", "shared database server"]
+    },
+    {
+      "id": "db-access-control",
+      "label": "데이터베이스 권한으로 지키는 서비스 경계",
+      "aliases": ["DB 권한", "서비스별 DB 계정", "database access control"]
+    }
+  ],
+  "objectives": [
+    {
+      "id": "design-resource-uri",
+      "conceptIds": ["rest"],
+      "outcome": "REST API 요청에서 리소스를 가리키는 URI와 조회에 쓰는 HTTP 메서드를 구분한다."
+    },
+    {
+      "id": "identify-data-owner",
+      "conceptIds": ["data-boundary"],
+      "outcome": "주어진 데이터의 소유 서비스를 정하고, 다른 서비스가 데이터를 직접 수정하지 않도록 요청 경로를 제안한다."
+    },
+    {
+      "id": "distinguish-database-sharing",
+      "conceptIds": ["shared-database"],
+      "outcome": "예시 DB 구성에서 서버만 공유하는 경우와 같은 테이블을 함께 읽고 쓰는 경우를 구별한다."
+    },
+    {
+      "id": "assign-database-privileges",
+      "conceptIds": ["db-access-control"],
+      "outcome": "두 서비스에 서로 다른 DB 계정을 배정하고 각 계정이 접근할 수 있는 테이블의 범위를 정한다."
+    }
+  ],
+  "sources": [
+    {
+      "id": "azure-api-design",
+      "title": "Microsoft Learn — Web API Design Best Practices",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design#restful-web-api-design-concepts",
+      "locator": "RESTful web API design concepts: Uniform Resource Identifier (URI) and Uniform interface"
+    },
+    {
+      "id": "azure-service-data",
+      "title": "Microsoft Learn — Data Considerations for Microservices",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/data-considerations",
+      "locator": "Introduction: private data store discussion and the Note before Challenges"
+    },
+    {
+      "id": "database-per-service-pattern",
+      "title": "Chris Richardson — Pattern: Database per Service",
+      "url": "https://microservices.io/patterns/data/database-per-service.html",
+      "locator": "Solution: API access, relational database isolation options, and access control"
+    }
+  ],
+  "facts": [
+    {
+      "id": "rest-uri-identifies-resource",
+      "conceptId": "rest",
+      "sourceId": "azure-api-design",
+      "statement": "REST API에서 URI는 클라이언트가 접근할 리소스를 가리킨다. HTTP 메서드는 수행할 동작을 나타내며, GET은 리소스를 조회할 때 사용한다."
+    },
+    {
+      "id": "service-owns-private-data",
+      "conceptId": "data-boundary",
+      "sourceId": "azure-service-data",
+      "statement": "마이크로서비스는 자기 데이터 저장소를 관리하며, 다른 서비스가 그 저장소에 직접 접근하지 않도록 경계를 둔다."
+    },
+    {
+      "id": "call-owner-api",
+      "conceptId": "data-boundary",
+      "sourceId": "database-per-service-pattern",
+      "statement": "서비스별 데이터베이스 패턴에서는 다른 서비스의 영속 데이터가 필요할 때 그 저장소에 접속하는 대신 소유 서비스의 API를 호출한다."
+    },
+    {
+      "id": "shared-host-is-not-shared-tables",
+      "conceptId": "shared-database",
+      "sourceId": "azure-service-data",
+      "statement": "여러 서비스가 하나의 물리 DB 서버를 쓰는 것과 같은 스키마나 테이블을 여러 서비스가 직접 읽고 쓰는 것은 다르다."
+    },
+    {
+      "id": "separate-tables-or-schemas",
+      "conceptId": "shared-database",
+      "sourceId": "database-per-service-pattern",
+      "statement": "관계형 DB에서는 서비스마다 전용 테이블이나 전용 스키마를 두어, 물리 서버를 따로 마련하지 않고도 데이터 소유권을 나눌 수 있다."
+    },
+    {
+      "id": "scope-privileges-per-service",
+      "conceptId": "db-access-control",
+      "sourceId": "database-per-service-pattern",
+      "statement": "서비스마다 별도 DB 계정을 쓰고 자기 데이터에만 권한을 주면, 다른 서비스의 API를 우회해 저장소에 직접 접근하는 일을 막을 수 있다."
+    }
+  ]
+}

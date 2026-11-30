@@ -1,0 +1,670 @@
+{
+  "id": {
+    "good": [
+      "a",
+      "data-boundary",
+      "a1-b2"
+    ],
+    "bad": [
+      "",
+      "foo/bar",
+      "two_words",
+      "UPPER",
+      "id\n",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+  },
+  "concept": {
+    "good": [
+      {
+        "id": "data-boundary",
+        "label": "서비스 데이터 경계",
+        "aliases": [
+          "데이터 소유권"
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "id": "data-boundary",
+        "label": "   ",
+        "aliases": []
+      },
+      {
+        "id": "data-boundary",
+        "label": "서비스 데이터 경계",
+        "aliases": [
+          "데이터 소유권"
+        ],
+        "extra": true
+      }
+    ]
+  },
+  "mastery-evidence": {
+    "good": [
+      {
+        "notePath": "30-Knowledge/영구노트/서비스 데이터.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      }
+    ],
+    "bad": [
+      {
+        "notePath": "../note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "a/../note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "/home/user/note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "C:/note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "C:note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "a\\note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "a//note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "a/./note.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "a/",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "a\u0000b.md",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      },
+      {
+        "notePath": "note.md\n",
+        "concept": "data-boundary",
+        "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+      }
+    ]
+  },
+  "mastery": {
+    "good": [
+      {
+        "level": "unknown",
+        "confidence": 0,
+        "evidence": []
+      },
+      {
+        "level": "known",
+        "confidence": 0.85,
+        "evidence": [
+          {
+            "notePath": "30-Knowledge/영구노트/서비스 데이터.md",
+            "concept": "data-boundary",
+            "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+          }
+        ]
+      },
+      {
+        "level": "partial",
+        "confidence": 0.4,
+        "evidence": [
+          {
+            "notePath": "30-Knowledge/영구노트/서비스 데이터.md",
+            "concept": "data-boundary",
+            "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+          }
+        ]
+      },
+      {
+        "level": "unknown",
+        "confidence": 0.2,
+        "evidence": [
+          {
+            "notePath": "30-Knowledge/영구노트/서비스 데이터.md",
+            "concept": "data-boundary",
+            "reason": "태그만 발견함"
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "level": "unknown",
+        "confidence": 0.01,
+        "evidence": []
+      },
+      {
+        "level": "known",
+        "confidence": 0.85,
+        "evidence": []
+      },
+      {
+        "level": "known",
+        "confidence": 1.1,
+        "evidence": [
+          {
+            "notePath": "30-Knowledge/영구노트/서비스 데이터.md",
+            "concept": "data-boundary",
+            "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+          }
+        ]
+      },
+      {
+        "level": "known",
+        "confidence": 0.5
+      },
+      {
+        "level": "unknown",
+        "confidence": 0,
+        "evidence": [
+          {
+            "notePath": "30-Knowledge/영구노트/서비스 데이터.md",
+            "concept": "data-boundary",
+            "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+          }
+        ]
+      }
+    ]
+  },
+  "user-knowledge": {
+    "good": [
+      {
+        "conceptId": "data-boundary",
+        "mastery": {
+          "level": "known",
+          "confidence": 0.85,
+          "evidence": [
+            {
+              "notePath": "30-Knowledge/영구노트/서비스 데이터.md",
+              "concept": "data-boundary",
+              "reason": "프로젝트에 적용한 데이터 경계를 설명함"
+            }
+          ]
+        }
+      }
+    ],
+    "bad": [
+      {
+        "conceptId": "data-boundary"
+      },
+      {
+        "conceptId": "/invalid",
+        "mastery": {
+          "level": "unknown",
+          "confidence": 0,
+          "evidence": []
+        }
+      }
+    ]
+  },
+  "request": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "language": "ko",
+        "caps": {
+          "chapters": 2,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "mock",
+          "seed": 7
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "language": "ko",
+        "caps": {
+          "chapters": 2,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "http",
+          "model": "synthetic"
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 2,
+        "topic": "msa",
+        "language": "ko",
+        "caps": {
+          "chapters": 2,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "mock",
+          "seed": 7
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "topic": " ",
+        "language": "ko",
+        "caps": {
+          "chapters": 2,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "mock",
+          "seed": 7
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "language": "ko",
+        "caps": {
+          "chapters": 3,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "mock",
+          "seed": 7
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "language": "ko",
+        "caps": {
+          "chapters": 2,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "http"
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "language": "ko",
+        "caps": {
+          "chapters": 2,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "http",
+          "model": "synthetic",
+          "apiKey": "synthetic-canary"
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "language": "ko",
+        "caps": {
+          "chapters": 2,
+          "sectionsPerChapter": 2
+        },
+        "provider": {
+          "kind": "mock",
+          "seed": 7
+        },
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "vault": "/no/such/path"
+      }
+    ]
+  },
+  "source-pack": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "id": "msa",
+        "version": 1,
+        "topicAliases": [
+          "MSA"
+        ],
+        "concepts": [
+          {
+            "id": "data-boundary",
+            "label": "서비스 데이터 경계",
+            "aliases": [
+              "데이터 소유권"
+            ]
+          }
+        ],
+        "objectives": [
+          {
+            "id": "explain-boundary",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "outcome": "데이터 경계를 설명한다."
+          }
+        ],
+        "sources": [
+          {
+            "id": "guide",
+            "title": "Synthetic Guide",
+            "url": "https://example.invalid/guide",
+            "locator": "Example §1"
+          }
+        ],
+        "facts": [
+          {
+            "id": "boundary-fact",
+            "conceptId": "data-boundary",
+            "sourceId": "guide",
+            "statement": "각 서비스는 자기 데이터를 소유한다."
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "id": "msa",
+        "version": 2,
+        "topicAliases": [
+          "MSA"
+        ],
+        "concepts": [
+          {
+            "id": "data-boundary",
+            "label": "서비스 데이터 경계",
+            "aliases": [
+              "데이터 소유권"
+            ]
+          }
+        ],
+        "objectives": [
+          {
+            "id": "explain-boundary",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "outcome": "데이터 경계를 설명한다."
+          }
+        ],
+        "sources": [
+          {
+            "id": "guide",
+            "title": "Synthetic Guide",
+            "url": "https://example.invalid/guide",
+            "locator": "Example §1"
+          }
+        ],
+        "facts": [
+          {
+            "id": "boundary-fact",
+            "conceptId": "data-boundary",
+            "sourceId": "guide",
+            "statement": "각 서비스는 자기 데이터를 소유한다."
+          }
+        ]
+      },
+      {
+        "schemaVersion": 2,
+        "id": "msa",
+        "version": 1,
+        "topicAliases": [
+          "MSA"
+        ],
+        "concepts": [
+          {
+            "id": "data-boundary",
+            "label": "서비스 데이터 경계",
+            "aliases": [
+              "데이터 소유권"
+            ]
+          }
+        ],
+        "objectives": [
+          {
+            "id": "explain-boundary",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "outcome": "데이터 경계를 설명한다."
+          }
+        ],
+        "sources": [
+          {
+            "id": "guide",
+            "title": "Synthetic Guide",
+            "url": "https://example.invalid/guide",
+            "locator": "Example §1"
+          }
+        ],
+        "facts": [
+          {
+            "id": "boundary-fact",
+            "conceptId": "data-boundary",
+            "sourceId": "guide",
+            "statement": "각 서비스는 자기 데이터를 소유한다."
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "id": "msa",
+        "version": 1,
+        "topicAliases": [
+          "MSA"
+        ],
+        "concepts": [
+          {
+            "id": "data-boundary",
+            "label": "서비스 데이터 경계",
+            "aliases": [
+              "데이터 소유권"
+            ]
+          }
+        ],
+        "objectives": [
+          {
+            "id": "explain-boundary",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "outcome": "데이터 경계를 설명한다."
+          }
+        ],
+        "sources": [
+          {
+            "id": "guide",
+            "title": "Synthetic Guide",
+            "url": "https://example.invalid/guide"
+          }
+        ],
+        "facts": [
+          {
+            "id": "boundary-fact",
+            "conceptId": "data-boundary",
+            "sourceId": "guide",
+            "statement": "각 서비스는 자기 데이터를 소유한다."
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "id": "msa",
+        "version": 1,
+        "topicAliases": [
+          "MSA"
+        ],
+        "concepts": [
+          {
+            "id": "data-boundary",
+            "label": "서비스 데이터 경계",
+            "aliases": [
+              "데이터 소유권"
+            ]
+          }
+        ],
+        "objectives": [
+          {
+            "id": "explain-boundary",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "outcome": "데이터 경계를 설명한다."
+          }
+        ],
+        "sources": [
+          {
+            "id": "guide",
+            "title": "Synthetic Guide",
+            "url": "https://example.invalid/guide",
+            "locator": "  "
+          }
+        ],
+        "facts": [
+          {
+            "id": "boundary-fact",
+            "conceptId": "data-boundary",
+            "sourceId": "guide",
+            "statement": "각 서비스는 자기 데이터를 소유한다."
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "id": "msa",
+        "version": 1,
+        "topicAliases": [
+          "MSA"
+        ],
+        "concepts": [
+          {
+            "id": "data-boundary",
+            "label": "서비스 데이터 경계",
+            "aliases": [
+              "데이터 소유권"
+            ]
+          }
+        ],
+        "objectives": [
+          {
+            "id": "explain-boundary",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "outcome": "데이터 경계를 설명한다."
+          }
+        ],
+        "sources": [
+          {
+            "id": "guide",
+            "title": "Synthetic Guide",
+            "url": "file:///tmp/guide",
+            "locator": "Example §1"
+          }
+        ],
+        "facts": [
+          {
+            "id": "boundary-fact",
+            "conceptId": "data-boundary",
+            "sourceId": "guide",
+            "statement": "각 서비스는 자기 데이터를 소유한다."
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "id": "msa",
+        "version": 1,
+        "topicAliases": [
+          "MSA"
+        ],
+        "concepts": [
+          {
+            "id": "data-boundary",
+            "label": "서비스 데이터 경계",
+            "aliases": [
+              "데이터 소유권"
+            ]
+          }
+        ],
+        "objectives": [
+          {
+            "id": "explain-boundary",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "outcome": "데이터 경계를 설명한다."
+          }
+        ],
+        "sources": [
+          {
+            "id": "guide",
+            "title": "Synthetic Guide",
+            "url": "https://user:canary@example.invalid/guide",
+            "locator": "Example §1"
+          }
+        ],
+        "facts": [
+          {
+            "id": "boundary-fact",
+            "conceptId": "data-boundary",
+            "sourceId": "guide",
+            "statement": "각 서비스는 자기 데이터를 소유한다."
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { GenerateRequestSchema } from "./request.js";
+import { SourcePackSchema } from "./source-pack.js";
+import {
+  ConceptSchema,
+  IdSchema,
+  MasteryEvidenceSchema,
+  MasterySchema,
+  UserKnowledgeSchema,
+} from "./wire.js";
+
+export const wireSchemas = {
+  id: IdSchema,
+  concept: ConceptSchema,
+  "mastery-evidence": MasteryEvidenceSchema,
+  mastery: MasterySchema,
+  "user-knowledge": UserKnowledgeSchema,
+  request: GenerateRequestSchema,
+  "source-pack": SourcePackSchema,
+};
+
+export function exportWireSchema(schema: z.ZodType) {
+  return z.toJSONSchema(schema, { target: "draft-2020-12", io: "input" });
+}
