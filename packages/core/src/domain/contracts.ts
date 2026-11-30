@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CheckpointMetaSchema } from "./checkpoint-meta.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "./outline-proposal.js";
 import { GenerateRequestSchema } from "./request.js";
 import { SourcePackSchema } from "./source-pack.js";
@@ -20,6 +21,7 @@ export const wireSchemas = {
   "source-pack": SourcePackSchema,
   "outline-provider-input": OutlineProviderInputSchema,
   "outline-proposal": OutlineProposalSchema,
+  "checkpoint-meta": CheckpointMetaSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

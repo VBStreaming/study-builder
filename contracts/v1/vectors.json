@@ -871,5 +871,84 @@
         ]
       }
     ]
+  },
+  "checkpoint-meta": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "stage": "first",
+        "stageSchemaVersion": 1,
+        "algorithmVersion": 1,
+        "promptVersion": null,
+        "provider": null,
+        "inputDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "upstreamOutputDigest": null,
+        "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "schemaVersion": 1,
+        "stage": "first",
+        "stageSchemaVersion": 1,
+        "algorithmVersion": 1,
+        "promptVersion": 1,
+        "provider": {
+          "kind": "mock",
+          "modelDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "inputDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "upstreamOutputDigest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 2,
+        "stage": "first",
+        "stageSchemaVersion": 1,
+        "algorithmVersion": 1,
+        "promptVersion": null,
+        "provider": null,
+        "inputDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "upstreamOutputDigest": null,
+        "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "schemaVersion": 1,
+        "stage": "../first",
+        "stageSchemaVersion": 1,
+        "algorithmVersion": 1,
+        "promptVersion": null,
+        "provider": null,
+        "inputDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "upstreamOutputDigest": null,
+        "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      {
+        "schemaVersion": 1,
+        "stage": "first",
+        "stageSchemaVersion": 1,
+        "algorithmVersion": 1,
+        "promptVersion": null,
+        "provider": null,
+        "inputDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "upstreamOutputDigest": null,
+        "payloadDigest": "x"
+      },
+      {
+        "schemaVersion": 1,
+        "stage": "first",
+        "stageSchemaVersion": 1,
+        "algorithmVersion": 1,
+        "promptVersion": null,
+        "provider": {
+          "kind": "http",
+          "model": "not-a-digest",
+          "apiKey": "synthetic"
+        },
+        "inputDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "upstreamOutputDigest": null,
+        "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    ]
   }
 }

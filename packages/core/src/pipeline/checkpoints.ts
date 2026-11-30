@@ -1,0 +1,190 @@
+import { join } from "node:path";
+import { z } from "zod";
+import { CheckpointMetaSchema, ProviderKindSchema } from "../domain/checkpoint-meta.js";
+import type { CheckpointMeta } from "../domain/checkpoint-meta.js";
+import { DigestSchema, IdSchema, nonBlank, SCHEMA_VERSION } from "../domain/wire.js";
+import type { JsonValue } from "../providers/port.js";
+import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
+import { CheckpointError, withOutputLease } from "./output-lease.js";
+import {
+  assertArtifact, entry, invalidateArtifact, MAX_CHECKPOINT_BYTES, parseArtifact, readArtifact, writeArtifact,
+} from "./stage-files.js";
+
+export type CheckpointPayload = { readonly schemaVersion: 1; readonly [key: string]: JsonValue };
+
+interface StageContext {
+  readonly out: string;
+  readonly previous: CheckpointPayload | null;
+  readonly outputs: ReadonlyMap<string, CheckpointPayload>;
+}
+
+const providerSchema = z.strictObject({
+  kind: ProviderKindSchema,
+  model: nonBlank(120).optional(),
+  configDigest: DigestSchema.optional(),
+});
+
+export interface CheckpointStage {
+  readonly id: string;
+  /** Validator revision. Increase it when the stage begins enforcing different rules. */
+  readonly schemaVersion: number;
+  readonly algorithmVersion: number;
+  readonly promptVersion?: number;
+  /** Identity only. Any other provider configuration must be reduced to a non-secret digest. */
+  readonly provider?: z.infer<typeof providerSchema>;
+  /** Effective stage-local inputs such as reviewed pack / profile identities. Stored only as a digest. */
+  readonly input?: JsonValue;
+  readonly schema: z.ZodType<CheckpointPayload>;
+  run(context: StageContext): CheckpointPayload | Promise<CheckpointPayload>;
+}
+
+type StageIdentity = Omit<CheckpointMeta, "upstreamOutputDigest" | "payloadDigest">;
+
+interface PreparedStage {
+  stage: CheckpointStage;
+  identity: StageIdentity;
+}
+
+const stageIdentitySchema = CheckpointMetaSchema.omit({ upstreamOutputDigest: true, payloadDigest: true });
+
+function prepare(stages: readonly CheckpointStage[]): PreparedStage[] {
+  if (stages.length < 1 || stages.length > 100
+    || new Set(stages.map(({ id }) => id)).size !== stages.length
+    || stages.some(({ id }) => !IdSchema.safeParse(id).success)) {
+    throw new CheckpointError("INVALID_CHECKPOINT_CONFIG");
+  }
+
+  return stages.map((stage) => {
+    try {
+      const rawProvider = stage.provider === undefined ? null : providerSchema.parse(stage.provider);
+      const provider = rawProvider === null ? null : {
+        kind: rawProvider.kind,
+        ...(rawProvider.model === undefined ? {} : { modelDigest: digestJson(rawProvider.model) }),
+        ...(rawProvider.configDigest === undefined ? {} : { configDigest: rawProvider.configDigest }),
+      };
+      const identity = stageIdentitySchema.parse({
+        schemaVersion: SCHEMA_VERSION,
+        stage: stage.id,
+        stageSchemaVersion: stage.schemaVersion,
+        algorithmVersion: stage.algorithmVersion,
+        promptVersion: stage.promptVersion ?? null,
+        provider,
+        inputDigest: digestJson(stage.input ?? null),
+      });
+      return { stage, identity };
+    } catch {
+      throw new CheckpointError("INVALID_CHECKPOINT_CONFIG");
+    }
+  });
+}
+
+function stageFiles(dir: string, id: string, index: number) {
+  const base = join(dir, `${String(index).padStart(2, "0")}-${id}`);
+  return { payload: `${base}.json`, meta: `${base}.meta.json` };
+}
+
+function stagePayload(stage: CheckpointStage, data: unknown): CheckpointPayload | undefined {
+  try {
+    const validated = stage.schema.safeParse(data);
+    if (validated.success && validated.data.schemaVersion === SCHEMA_VERSION) return validated.data;
+  } catch {
+    // An invalid or failed validator cannot establish a reusable checkpoint.
+  }
+  return undefined;
+}
+
+async function readCheckpoint(
+  prepared: PreparedStage,
+  files: ReturnType<typeof stageFiles>,
+  upstreamOutputDigest: string | null,
+) {
+  const metaBytes = await readArtifact(files.meta, 4096);
+  if (!metaBytes) return undefined;
+  const result = CheckpointMetaSchema.safeParse(parseArtifact(metaBytes));
+  if (!result.success) return undefined;
+
+  const { payloadDigest, ...recorded } = result.data;
+  if (canonicalJson(recorded) !== canonicalJson({ ...prepared.identity, upstreamOutputDigest })) return undefined;
+  const bytes = await readArtifact(files.payload);
+  if (!bytes || sha256(bytes) !== payloadDigest) return undefined;
+  const payload = stagePayload(prepared.stage, parseArtifact(bytes));
+  if (!payload) return undefined;
+  try {
+    if (!bytes.equals(Buffer.from(canonicalJson(payload) + "\n"))) return undefined;
+  } catch {
+    return undefined;
+  }
+  return { payload, payloadDigest };
+}
+
+async function writeCheckpoint(
+  prepared: PreparedStage,
+  files: ReturnType<typeof stageFiles>,
+  upstreamOutputDigest: string | null,
+  context: StageContext,
+) {
+  const output = await prepared.stage.run(context);
+  const payload = stagePayload(prepared.stage, output);
+  if (!payload) throw new CheckpointError("INVALID_STAGE_OUTPUT");
+
+  let serialized: string;
+  try {
+    serialized = canonicalJson(payload) + "\n";
+  } catch {
+    throw new CheckpointError("INVALID_STAGE_OUTPUT");
+  }
+  if (Buffer.byteLength(serialized) > MAX_CHECKPOINT_BYTES) throw new CheckpointError("INVALID_STAGE_OUTPUT");
+  const bytes = Buffer.from(serialized);
+  const payloadDigest = sha256(bytes);
+  const meta = { ...prepared.identity, upstreamOutputDigest, payloadDigest } satisfies CheckpointMeta;
+  await writeArtifact(files.payload, bytes);
+  await writeArtifact(files.meta, Buffer.from(canonicalJson(meta) + "\n"));
+  return { payload, payloadDigest };
+}
+
+export async function runCheckpointStages(
+  options: { readonly out: string; readonly topic: string; readonly vault?: string; readonly resume?: boolean },
+  stages: readonly CheckpointStage[],
+): Promise<{ outputs: ReadonlyMap<string, CheckpointPayload>; reused: readonly string[]; executed: readonly string[] }> {
+  const plan = prepare(stages);
+  return withOutputLease(options, async ({ out, stagesDir }) => {
+    // Publication has an independent integrity/intent gate in a later story.
+    // Until that gate exists, never regenerate stages for an existing bundle.
+    if (await entry(join(out, "bundle"))) throw new CheckpointError("PUBLISHED_OUTPUT");
+
+    const paths = plan.map(({ stage }, index) => stageFiles(stagesDir, stage.id, index));
+    for (const { payload, meta } of paths) {
+      await assertArtifact(payload);
+      await assertArtifact(meta);
+    }
+
+    const outputs = new Map<string, CheckpointPayload>();
+    const reused: string[] = [];
+    const executed: string[] = [];
+    let upstreamOutputDigest: string | null = null;
+    let previous: CheckpointPayload | null = null;
+    let regenerating = false;
+
+    for (const [index, prepared] of plan.entries()) {
+      let checkpoint: { payload: CheckpointPayload; payloadDigest: string } | undefined = regenerating ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
+      if (checkpoint) {
+        reused.push(prepared.stage.id);
+      } else {
+        if (!regenerating) {
+          // Remove commit markers back-to-front. If interrupted midway, the
+          // first invalid checkpoint cannot be replaced before the whole old
+          // suffix is ineligible, even if recomputation yields identical bytes.
+          for (let i = paths.length - 1; i >= index; i--) await invalidateArtifact(paths[i].meta);
+          regenerating = true;
+        }
+        checkpoint = await writeCheckpoint(prepared, paths[index], upstreamOutputDigest, { out, previous, outputs });
+        executed.push(prepared.stage.id);
+      }
+      upstreamOutputDigest = checkpoint.payloadDigest;
+      previous = checkpoint.payload;
+      outputs.set(prepared.stage.id, checkpoint.payload);
+    }
+
+    return { outputs, reused, executed };
+  });
+}

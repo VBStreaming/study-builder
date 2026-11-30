@@ -6,3 +6,8 @@ export * from "./domain/outline-proposal.js";
 export * from "./providers/port.js";
 export * from "./providers/policy.js";
 export * from "./providers/mock.js";
+export { CheckpointMetaSchema } from "./domain/checkpoint-meta.js";
+export type { CheckpointMeta } from "./domain/checkpoint-meta.js";
+export { canonicalJson, digestJson } from "./pipeline/canonical-json.js";
+export * from "./pipeline/checkpoints.js";
+export { CheckpointError } from "./pipeline/output-lease.js";
