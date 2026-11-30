@@ -39,7 +39,11 @@ function outline(input: OutlineProviderInput, variant: 0 | 1): OutlineProposal {
   const proposal: OutlineProposal = { title: `${input.topic} 학습 안내`, chapters: [] };
   for (let i = 0; i < sections.length; i += sectionsPerChapter) {
     const chapterSections = sections.slice(i, i + sectionsPerChapter);
-    proposal.chapters.push({ title: chapterSections[0].title, sections: chapterSections });
+    proposal.chapters.push({
+      title: chapterSections[0].title,
+      ...(i === 0 ? {} : { prerequisiteChapters: [proposal.chapters.length] }),
+      sections: chapterSections,
+    });
   }
   return proposal;
 }

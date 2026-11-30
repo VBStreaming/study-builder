@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { CheckpointMetaSchema } from "./checkpoint-meta.js";
+import { CurriculumSchema } from "./curriculum.js";
+import { LearnerProfileSchema } from "./profile.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "./outline-proposal.js";
 import { GenerateRequestSchema } from "./request.js";
 import { SourcePackSchema } from "./source-pack.js";
@@ -22,6 +24,8 @@ export const wireSchemas = {
   "outline-provider-input": OutlineProviderInputSchema,
   "outline-proposal": OutlineProposalSchema,
   "checkpoint-meta": CheckpointMetaSchema,
+  profile: LearnerProfileSchema,
+  curriculum: CurriculumSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

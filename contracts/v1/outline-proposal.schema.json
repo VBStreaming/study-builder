@@ -21,6 +21,15 @@
             "maxLength": 160,
             "pattern": "\\S"
           },
+          "prerequisiteChapters": {
+            "maxItems": 1,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2
+            }
+          },
           "sections": {
             "minItems": 1,
             "maxItems": 2,

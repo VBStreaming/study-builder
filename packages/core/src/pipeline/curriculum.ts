@@ -1,0 +1,187 @@
+import { chapterMastery, CurriculumSchema } from "../domain/curriculum.js";
+import type { Curriculum } from "../domain/curriculum.js";
+import { OutlineProposalSchema, OutlineProviderInputSchema } from "../domain/outline-proposal.js";
+import type { OutlineProposal, OutlineProviderInput } from "../domain/outline-proposal.js";
+import { checkProfile, createEmptyProfile, LearnerProfileSchema, projectContext } from "../domain/profile.js";
+import type { LearnerProfile } from "../domain/profile.js";
+import { GenerateRequestSchema } from "../domain/request.js";
+import { SCHEMA_VERSION, unknownMastery } from "../domain/wire.js";
+import { createMockProvider } from "../providers/mock.js";
+import { generateProposal } from "../providers/policy.js";
+import type { Provider } from "../providers/port.js";
+import { canonicalJson } from "./canonical-json.js";
+import { runCheckpointStages } from "./checkpoints.js";
+import type { CheckpointStage } from "./checkpoints.js";
+import { IntakeError, prepareStudyInput } from "./intake.js";
+import type { StudyInput, StudyIntakeOptions } from "./intake.js";
+
+const promptVersion = 1;
+const versions = { schemaVersion: 1, algorithmVersion: 1 };
+const chapterId = (index: number) => `chapter-${index + 1}`;
+const unique = (ids: string[]) => [...new Set(ids)];
+
+function projectOutlineInput({ request, pack }: StudyInput, profile: LearnerProfile): OutlineProviderInput {
+  const context = projectContext(profile);
+  return OutlineProviderInputSchema.parse({
+    topic: request.topic,
+    caps: request.caps,
+    concepts: pack.concepts.map(({ id, label }) => ({ id, label })),
+    objectives: pack.objectives.map(({ id, conceptIds }) => ({ id, conceptIds })),
+    knowledge: profile.knowledge.map(({ conceptId, mastery }) => ({ conceptId, level: mastery.level })),
+    ...(context ? { context } : {}),
+  });
+}
+
+function validateCurriculum(curriculum: Curriculum, { request, pack }: StudyInput, profile: LearnerProfile): boolean {
+  const { chapters, modules } = curriculum;
+  if (curriculum.topic !== request.topic || chapters.length > request.caps.chapters) return false;
+
+  const conceptIds = new Set(pack.concepts.map(({ id }) => id));
+  const objectiveConcepts = new Map(pack.objectives.map(({ id, conceptIds }) => [id, conceptIds]));
+  const mastery = new Map(profile.knowledge.map(({ conceptId, mastery }) => [conceptId, mastery]));
+  const ids = new Set<string>();
+  const earlierChapters = new Set<string>();
+  function addId(id: string) {
+    if (ids.has(id)) return false;
+    ids.add(id);
+    return true;
+  }
+
+  for (const chapter of chapters) {
+    const [first, ...rest] = chapter.sections;
+    if (!addId(chapter.id) || chapter.sections.length > request.caps.sectionsPerChapter
+        || chapter.prerequisiteIds.some((id) => !earlierChapters.has(id))
+        || canonicalJson(chapter.conceptIds) !== canonicalJson(unique(chapter.sections.map(({ conceptId }) => conceptId)))
+        || canonicalJson(chapter.objectiveIds) !== canonicalJson(unique(chapter.sections.map(({ objectiveId }) => objectiveId)))
+        || canonicalJson(chapter.mastery) !== canonicalJson(chapterMastery([first.mastery, ...rest.map(({ mastery }) => mastery)]))) {
+      return false;
+    }
+    for (const section of chapter.sections) {
+      if (!addId(section.id) || !conceptIds.has(section.conceptId)
+          || !objectiveConcepts.get(section.objectiveId)?.includes(section.conceptId)
+          || canonicalJson(section.mastery) !== canonicalJson(mastery.get(section.conceptId) ?? unknownMastery())) {
+        return false;
+      }
+    }
+    earlierChapters.add(chapter.id);
+  }
+  return modules.every(({ id }) => addId(id))
+    && canonicalJson(chapters.map(({ id }) => id)) === canonicalJson(modules.flatMap(({ chapterIds }) => chapterIds));
+}
+
+function joinCurriculum({ title, chapters }: OutlineProposal, { request }: StudyInput, profile: LearnerProfile): Curriculum {
+  const mastery = new Map(profile.knowledge.map(({ conceptId, mastery }) => [conceptId, mastery]));
+  const localChapters = chapters.map(({ title, prerequisiteChapters, sections }, index) => {
+    const id = chapterId(index);
+    const localSections = sections.map((section, index) => ({
+      ...section,
+      id: `${id}-section-${index + 1}`,
+      mastery: mastery.get(section.conceptId) ?? unknownMastery(),
+    }));
+    const [first, ...rest] = localSections;
+    return {
+      id,
+      title,
+      conceptIds: unique(localSections.map(({ conceptId }) => conceptId)),
+      objectiveIds: unique(localSections.map(({ objectiveId }) => objectiveId)),
+      prerequisiteIds: (prerequisiteChapters ?? []).map((ordinal) => chapterId(ordinal - 1)),
+      mastery: chapterMastery([first.mastery, ...rest.map(({ mastery }) => mastery)]),
+      sections: localSections,
+    };
+  });
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    topic: request.topic,
+    language: request.language,
+    title,
+    modules: [{ id: "module-1", title, chapterIds: localChapters.map(({ id }) => id) }],
+    chapters: localChapters,
+  };
+}
+
+export interface FoundationStageOptions {
+  /** Local profile from a vault adapter or a synthetic test; never raw notes. */
+  readonly profile?: LearnerProfile;
+  readonly signal?: AbortSignal;
+}
+
+export function createFoundationStages(
+  input: StudyInput,
+  provider: Provider,
+  options: FoundationStageOptions = {},
+): CheckpointStage[] {
+  const { pack, request } = input;
+  const profileSchema = LearnerProfileSchema.refine((profile) => checkProfile(profile, pack));
+  const parsed = profileSchema.safeParse(options.profile ?? createEmptyProfile(pack));
+  if (!parsed.success) throw new IntakeError("INVALID_REQUEST");
+  const profile = parsed.data;
+  const curriculumSchema = CurriculumSchema.refine((curriculum) => validateCurriculum(curriculum, input, profile));
+
+  return [
+    {
+      id: "request",
+      ...versions,
+      input: request,
+      schema: GenerateRequestSchema,
+      run: () => request,
+    },
+    {
+      id: "profile",
+      ...versions,
+      input: profile,
+      schema: profileSchema,
+      run: () => profile,
+    },
+    {
+      id: "curriculum",
+      ...versions,
+      promptVersion,
+      provider: request.provider.kind === "mock" ? { kind: "mock" } : request.provider,
+      schema: curriculumSchema,
+      async run({ previous }) {
+        const currentProfile = profileSchema.parse(previous);
+        let curriculum: Curriculum | undefined;
+        await generateProposal(provider, {
+          stage: "outline",
+          promptVersion,
+          input: projectOutlineInput(input, currentProfile),
+        }, {
+          schema: OutlineProposalSchema,
+          repairFields: ["title", "chapters", "prerequisiteChapters", "sections", "conceptId", "objectiveId", "activity"],
+          check(proposal) {
+            curriculum = curriculumSchema.parse(joinCurriculum(proposal, input, currentProfile));
+          },
+        }, options.signal);
+        return curriculum!;
+      },
+    },
+  ];
+}
+
+export interface CurriculumPipelineOptions extends StudyIntakeOptions, FoundationStageOptions {
+  readonly out: string;
+  readonly vault?: string;
+  readonly resume?: boolean;
+}
+
+export async function runCurriculumPipeline(options: CurriculumPipelineOptions, provider?: Provider) {
+  const input = await prepareStudyInput(options);
+  const { request } = input;
+  if (request.provider.kind !== "mock" && (options.vault !== undefined || options.profile !== undefined)) {
+    // No live vault projection is enabled before the shared adapter consent gate lands.
+    throw new IntakeError("PROFILE_CONSENT_REQUIRED");
+  }
+  if ((!provider && request.provider.kind !== "mock") || (options.profile && options.vault === undefined)) {
+    throw new IntakeError("INVALID_REQUEST");
+  }
+  const result = await runCheckpointStages({ ...options, topic: request.topic },
+    createFoundationStages(input, provider ?? createMockProvider(
+      request.provider.kind === "mock" ? request.provider.seed : undefined,
+    ), options));
+  return {
+    ...result,
+    request: GenerateRequestSchema.parse(result.outputs.get("request")),
+    profile: LearnerProfileSchema.parse(result.outputs.get("profile")),
+    curriculum: CurriculumSchema.parse(result.outputs.get("curriculum")),
+  };
+}

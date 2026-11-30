@@ -11,3 +11,7 @@ export type { CheckpointMeta } from "./domain/checkpoint-meta.js";
 export { canonicalJson, digestJson } from "./pipeline/canonical-json.js";
 export * from "./pipeline/checkpoints.js";
 export { CheckpointError } from "./pipeline/output-lease.js";
+export * from "./domain/profile.js";
+export * from "./domain/curriculum.js";
+export * from "./pipeline/intake.js";
+export * from "./pipeline/curriculum.js";

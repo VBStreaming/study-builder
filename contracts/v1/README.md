@@ -12,3 +12,9 @@ catalog references and the requested topic; neither validates URL uptime.
 `request.schema.json` describes the persisted intake payload: paths and
 credentials are not part of it. Mastery excerpts are optional on the wire
 but the local inference workflow does not emit them.
+
+`profile.schema.json` is local learner evidence; provider projections must
+omit supporting note paths and mastery evidence. `curriculum.schema.json`
+uses local IDs and section mastery; chapter mastery is the conservative
+roll-up. The curriculum stage checks pack objectives, earlier prerequisites
+and module membership separately from wire validation.

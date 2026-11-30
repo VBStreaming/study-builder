@@ -950,5 +950,326 @@
         "payloadDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       }
     ]
+  },
+  "profile": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "knowledge": [
+          {
+            "conceptId": "data-boundary",
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            }
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 2,
+        "knowledge": [
+          {
+            "conceptId": "data-boundary",
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            }
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "knowledge": [
+          {
+            "conceptId": "data-boundary",
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            }
+          }
+        ],
+        "context": {
+          "projectKind": "loan-service",
+          "stack": [
+            "spring"
+          ],
+          "infra": [],
+          "supportingNotes": [
+            "../invalid.md"
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "knowledge": [
+          {
+            "conceptId": "data-boundary",
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            }
+          }
+        ],
+        "vaultRoot": "/private-vault"
+      }
+    ]
+  },
+  "curriculum": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "title": "서비스 경계 살펴보기",
+        "language": "ko",
+        "modules": [
+          {
+            "id": "module-1",
+            "title": "서비스 경계 살펴보기",
+            "chapterIds": [
+              "chapter-1"
+            ]
+          }
+        ],
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 2,
+        "topic": "msa",
+        "title": "서비스 경계 살펴보기",
+        "language": "ko",
+        "modules": [
+          {
+            "id": "module-1",
+            "title": "서비스 경계 살펴보기",
+            "chapterIds": [
+              "chapter-1"
+            ]
+          }
+        ],
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "title": "서비스 경계 살펴보기",
+        "language": "ko",
+        "modules": [],
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "title": "서비스 경계 살펴보기",
+        "language": "ko",
+        "modules": [
+          {
+            "id": "module-1",
+            "title": "서비스 경계 살펴보기",
+            "chapterIds": [
+              "chapter-1"
+            ]
+          }
+        ],
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "topic": "msa",
+        "title": "서비스 경계 살펴보기",
+        "language": "ko",
+        "modules": [
+          {
+            "id": "module-1",
+            "title": "서비스 경계 살펴보기",
+            "chapterIds": [
+              "chapter-1"
+            ]
+          }
+        ],
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "conceptIds": [
+              "data-boundary"
+            ],
+            "objectiveIds": [
+              "identify-data-owner"
+            ],
+            "prerequisiteIds": [],
+            "mastery": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "sections": [
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              },
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              },
+              {
+                "id": "chapter-1-section-1",
+                "title": "서비스 경계 살펴보기",
+                "conceptId": "data-boundary",
+                "objectiveId": "identify-data-owner",
+                "activity": "예시에서 소유 서비스를 정합니다.",
+                "mastery": {
+                  "level": "unknown",
+                  "confidence": 0,
+                  "evidence": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
   }
 }
