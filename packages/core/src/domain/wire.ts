@@ -16,11 +16,11 @@ export const ConceptSchema = z.strictObject({
   aliases: z.array(nonBlank(120)).max(24),
 });
 
+// V1 keeps evidence references and reasons, never note excerpts.
 export const MasteryEvidenceSchema = z.strictObject({
   notePath: RelativePathSchema,
   concept: IdSchema,
   reason: nonBlank(240),
-  excerpt: nonBlank(240).optional(),
 });
 
 export const MasteryLevelSchema = z.enum(["known", "partial", "unknown"]);

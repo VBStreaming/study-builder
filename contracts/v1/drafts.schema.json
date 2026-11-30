@@ -89,12 +89,6 @@
                               "minLength": 1,
                               "maxLength": 240,
                               "pattern": "\\S"
-                            },
-                            "excerpt": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 240,
-                              "pattern": "\\S"
                             }
                           },
                           "required": [
@@ -147,12 +141,6 @@
                               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
                             },
                             "reason": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 240,
-                              "pattern": "\\S"
-                            },
-                            "excerpt": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 240,
@@ -210,12 +198,6 @@
                           "minLength": 1,
                           "maxLength": 240,
                           "pattern": "\\S"
-                        },
-                        "excerpt": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 240,
-                          "pattern": "\\S"
                         }
                       },
                       "required": [
@@ -268,12 +250,6 @@
                           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
                         },
                         "reason": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 240,
-                          "pattern": "\\S"
-                        },
-                        "excerpt": {
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 240,
@@ -366,12 +342,6 @@
                                 "minLength": 1,
                                 "maxLength": 240,
                                 "pattern": "\\S"
-                              },
-                              "excerpt": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 240,
-                                "pattern": "\\S"
                               }
                             },
                             "required": [
@@ -428,12 +398,6 @@
                                 "minLength": 1,
                                 "maxLength": 240,
                                 "pattern": "\\S"
-                              },
-                              "excerpt": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 240,
-                                "pattern": "\\S"
                               }
                             },
                             "required": [
@@ -476,6 +440,12 @@
                             "type": "string",
                             "maxLength": 64,
                             "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                          },
+                          "locator": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 400,
+                            "pattern": "\\S"
                           },
                           "statement": {
                             "type": "string",

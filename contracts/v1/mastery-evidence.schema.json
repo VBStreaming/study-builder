@@ -17,12 +17,6 @@
       "minLength": 1,
       "maxLength": 240,
       "pattern": "\\S"
-    },
-    "excerpt": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 240,
-      "pattern": "\\S"
     }
   },
   "required": [

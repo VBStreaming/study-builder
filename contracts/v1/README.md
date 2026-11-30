@@ -24,3 +24,11 @@ chapter-scoped drafting exchange. `drafts.schema.json` describes the joined
 checkpoint, with local IDs, objectives and mastery. Only claim blocks carry
 factual statements; illustration prompts are labelled separately. A missing
 citation in an otherwise typed claim remains visible to verification.
+
+`verification-report.schema.json` records reviewed local-pack correspondence
+for each claim, plus any missing or invalid chapter/section coverage. It does
+not attest URL availability or independently validate the source. A failed
+report is retained as a private diagnostic, not as a reusable checkpoint.
+
+V1 mastery evidence contains only `notePath`, `concept`, and `reason`.
+Note excerpts are rejected on input and never serialized.

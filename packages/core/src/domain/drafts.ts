@@ -24,6 +24,7 @@ const ClaimProposalSchema = z.strictObject({
   // An absent citation is diagnosed by verification, not a provider JSON retry.
   factId: IdSchema.optional(),
   sourceId: IdSchema.optional(),
+  locator: nonBlank(400).optional(),
   statement: nonBlank(1000),
 });
 

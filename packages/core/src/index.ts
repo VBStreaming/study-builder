@@ -17,3 +17,5 @@ export * from "./pipeline/intake.js";
 export * from "./pipeline/curriculum.js";
 export * from "./domain/drafts.js";
 export * from "./pipeline/drafts.js";
+export * from "./domain/verification.js";
+export * from "./pipeline/verification.js";

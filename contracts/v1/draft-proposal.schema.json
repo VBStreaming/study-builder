@@ -42,6 +42,12 @@
                       "maxLength": 64,
                       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
                     },
+                    "locator": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 400,
+                      "pattern": "\\S"
+                    },
                     "statement": {
                       "type": "string",
                       "minLength": 1,

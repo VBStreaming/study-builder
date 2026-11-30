@@ -6,6 +6,7 @@ import { LearnerProfileSchema } from "./profile.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "./outline-proposal.js";
 import { GenerateRequestSchema } from "./request.js";
 import { SourcePackSchema } from "./source-pack.js";
+import { VerificationReportSchema } from "./verification.js";
 import {
   ConceptSchema,
   IdSchema,
@@ -30,6 +31,7 @@ export const wireSchemas = {
   "draft-provider-input": DraftProviderInputSchema,
   "draft-proposal": DraftProposalSchema,
   drafts: DraftsSchema,
+  "verification-report": VerificationReportSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

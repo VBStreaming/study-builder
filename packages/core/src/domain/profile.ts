@@ -33,7 +33,7 @@ export function checkProfile(profile: LearnerProfile, pack: SourcePack): boolean
   const seen = new Set<string>();
   for (const { conceptId, mastery } of profile.knowledge) {
     if (!concepts.has(conceptId) || seen.has(conceptId)
-      || mastery.evidence.some((item) => item.concept !== conceptId || item.excerpt !== undefined)) return false;
+      || mastery.evidence.some((item) => item.concept !== conceptId)) return false;
     seen.add(conceptId);
   }
   const context = profile.context;

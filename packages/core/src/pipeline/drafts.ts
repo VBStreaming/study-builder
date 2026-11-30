@@ -49,7 +49,7 @@ export function createDraftStage(input: StudyInput, provider: Provider, options:
   const { request } = input;
   return {
     id: "drafts",
-    schemaVersion: 1,
+    schemaVersion: 2,
     algorithmVersion: 1,
     promptVersion,
     provider: request.provider.kind === "mock" ? { kind: "mock" } : request.provider,
@@ -68,7 +68,7 @@ export function createDraftStage(input: StudyInput, provider: Provider, options:
           input: projectDraftInput(chapter, input, profile.data),
         }, {
           schema: DraftProposalSchema,
-          repairFields: ["chapterId", "sections", "id", "blocks", "kind", "factId", "sourceId", "statement", "prompt"],
+          repairFields: ["chapterId", "sections", "id", "blocks", "kind", "factId", "sourceId", "locator", "statement", "prompt"],
           check(proposal) {
             checkMembership(chapter, proposal);
           },

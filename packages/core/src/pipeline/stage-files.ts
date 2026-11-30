@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import type { Stats } from "node:fs";
-import { lstat, open, rename, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { CheckpointError } from "./output-lease.js";
 
@@ -16,6 +16,20 @@ export async function entry(path: string) {
   } catch (error) {
     if (errorCode(error) === "ENOENT") return undefined;
     throw new CheckpointError("OUTPUT_IO");
+  }
+}
+
+/** Create a fixed subdirectory under an already leased OUT without following a link. */
+export async function ensurePrivateDirectory(path: string) {
+  try {
+    await mkdir(path, { mode: 0o700 });
+  } catch (error) {
+    if (errorCode(error) !== "EEXIST") throw new CheckpointError("OUTPUT_IO");
+  }
+  const info = await entry(path);
+  const uid = process.getuid?.();
+  if (!info?.isDirectory() || (uid !== undefined && info.uid !== uid)) {
+    throw new CheckpointError("UNSAFE_OUTPUT_PATH");
   }
 }
 

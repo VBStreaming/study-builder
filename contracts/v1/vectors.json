@@ -50,6 +50,12 @@
     ],
     "bad": [
       {
+        "notePath": "30-Knowledge/Synthetic.md",
+        "concept": "data-boundary",
+        "reason": "explained",
+        "excerpt": "Synthetic private note text"
+      },
+      {
         "notePath": "../note.md",
         "concept": "data-boundary",
         "reason": "프로젝트에 적용한 데이터 경계를 설명함"
@@ -1553,6 +1559,160 @@
                 ]
               }
             ]
+          }
+        ]
+      }
+    ]
+  },
+  "verification-report": {
+    "good": [
+      {
+        "schemaVersion": 1,
+        "scope": "local-pack-correspondence",
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": "passed",
+        "claims": [
+          {
+            "id": "chapter-1-section-1-block-1",
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "status": "supported",
+            "reason": "MATCHED_REVIEWED_FACT",
+            "sourceId": "azure-service-data",
+            "factId": "service-owns-private-data",
+            "locator": "Introduction: private data store discussion and the Note before Challenges"
+          }
+        ],
+        "issues": []
+      },
+      {
+        "schemaVersion": 1,
+        "scope": "local-pack-correspondence",
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": "failed",
+        "claims": [
+          {
+            "id": "chapter-1-section-1-block-1",
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "status": "unsupported",
+            "reason": "MISSING_CITATION",
+            "factId": "service-owns-private-data"
+          }
+        ],
+        "issues": [
+          {
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "reason": "NO_SUPPORTED_FOCUS_CLAIM"
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "schemaVersion": 1,
+        "scope": "local-pack-correspondence",
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": "passed",
+        "claims": [
+          {
+            "id": "chapter-1-section-1-block-1",
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "status": "unsupported",
+            "reason": "MISSING_CITATION",
+            "factId": "service-owns-private-data"
+          }
+        ],
+        "issues": []
+      },
+      {
+        "schemaVersion": 1,
+        "scope": "local-pack-correspondence",
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": "passed",
+        "claims": [
+          {
+            "id": "chapter-1-section-1-block-1",
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "status": "supported",
+            "reason": "MATCHED_REVIEWED_FACT",
+            "sourceId": "azure-service-data",
+            "factId": "service-owns-private-data",
+            "locator": ""
+          }
+        ],
+        "issues": []
+      },
+      {
+        "schemaVersion": 2,
+        "scope": "local-pack-correspondence",
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": "failed",
+        "claims": [
+          {
+            "id": "chapter-1-section-1-block-1",
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "status": "unsupported",
+            "reason": "MISSING_CITATION",
+            "factId": "service-owns-private-data"
+          }
+        ],
+        "issues": [
+          {
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "reason": "NO_SUPPORTED_FOCUS_CLAIM"
+          }
+        ]
+      },
+      {
+        "schemaVersion": 1,
+        "scope": "local-pack-correspondence",
+        "pack": {
+          "id": "msa",
+          "version": 1,
+          "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": "failed",
+        "claims": [
+          {
+            "id": "chapter-1-section-1-block-1",
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "status": "unsupported",
+            "reason": "MATCHED_REVIEWED_FACT",
+            "factId": "service-owns-private-data"
+          }
+        ],
+        "issues": [
+          {
+            "chapterId": "chapter-1",
+            "sectionId": "chapter-1-section-1",
+            "reason": "NO_SUPPORTED_FOCUS_CLAIM"
           }
         ]
       }
