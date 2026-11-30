@@ -1,0 +1,25 @@
+{
+  "name": "study-builder-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "workspaces": [
+    "packages/core",
+    "packages/cli"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "typecheck": "tsc --project tsconfig.json",
+    "pretest": "npm run build",
+    "test": "vitest run",
+    "study-builder": "node packages/cli/bin/study-builder.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

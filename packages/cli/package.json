@@ -1,0 +1,15 @@
+{
+  "name": "@study-builder/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "study-builder": "./bin/study-builder.js"
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json"
+  },
+  "dependencies": {
+    "@study-builder/core": "0.1.0"
+  }
+}
