@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OutlineProposalSchema, OutlineProviderInputSchema } from "./outline-proposal.js";
 import { GenerateRequestSchema } from "./request.js";
 import { SourcePackSchema } from "./source-pack.js";
 import {
@@ -17,6 +18,8 @@ export const wireSchemas = {
   "user-knowledge": UserKnowledgeSchema,
   request: GenerateRequestSchema,
   "source-pack": SourcePackSchema,
+  "outline-provider-input": OutlineProviderInputSchema,
+  "outline-proposal": OutlineProposalSchema,
 };
 
 export function exportWireSchema(schema: z.ZodType) {

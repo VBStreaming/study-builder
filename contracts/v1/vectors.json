@@ -666,5 +666,210 @@
         ]
       }
     ]
+  },
+  "outline-provider-input": {
+    "good": [
+      {
+        "topic": "MSA",
+        "caps": {
+          "chapters": 1,
+          "sectionsPerChapter": 1
+        },
+        "concepts": [
+          {
+            "id": "rest",
+            "label": "REST 리소스"
+          }
+        ],
+        "objectives": [
+          {
+            "id": "identify-rest",
+            "conceptIds": [
+              "rest"
+            ]
+          }
+        ],
+        "knowledge": [
+          {
+            "conceptId": "rest",
+            "level": "known"
+          }
+        ]
+      },
+      {
+        "topic": "MSA",
+        "caps": {
+          "chapters": 1,
+          "sectionsPerChapter": 1
+        },
+        "concepts": [
+          {
+            "id": "rest",
+            "label": "REST 리소스"
+          }
+        ],
+        "objectives": [
+          {
+            "id": "identify-rest",
+            "conceptIds": [
+              "rest"
+            ]
+          }
+        ],
+        "knowledge": [
+          {
+            "conceptId": "rest",
+            "level": "known"
+          }
+        ],
+        "context": {
+          "projectKind": "loan-service",
+          "stack": [
+            "spring"
+          ],
+          "infra": [
+            "homelab"
+          ]
+        }
+      }
+    ],
+    "bad": [
+      {
+        "topic": "MSA",
+        "caps": {
+          "chapters": 99,
+          "sectionsPerChapter": 1
+        },
+        "concepts": [
+          {
+            "id": "rest",
+            "label": "REST 리소스"
+          }
+        ],
+        "objectives": [
+          {
+            "id": "identify-rest",
+            "conceptIds": [
+              "rest"
+            ]
+          }
+        ],
+        "knowledge": [
+          {
+            "conceptId": "rest",
+            "level": "known"
+          }
+        ]
+      },
+      {
+        "topic": "MSA",
+        "caps": {
+          "chapters": 1,
+          "sectionsPerChapter": 1
+        },
+        "concepts": [
+          {
+            "id": "rest",
+            "label": "REST 리소스"
+          }
+        ],
+        "objectives": [
+          {
+            "id": "identify-rest",
+            "conceptIds": [
+              "rest"
+            ]
+          }
+        ],
+        "knowledge": [
+          {
+            "conceptId": "rest",
+            "level": "known",
+            "evidence": [
+              {
+                "notePath": "synthetic.md"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "topic": "MSA",
+        "caps": {
+          "chapters": 1,
+          "sectionsPerChapter": 1
+        },
+        "concepts": [
+          {
+            "id": "rest",
+            "label": "REST 리소스"
+          }
+        ],
+        "objectives": [
+          {
+            "id": "identify-rest",
+            "conceptIds": [
+              "rest"
+            ]
+          }
+        ],
+        "knowledge": [
+          {
+            "conceptId": "rest",
+            "level": "known"
+          }
+        ],
+        "context": {
+          "projectKind": "free-form project title",
+          "stack": [],
+          "infra": []
+        }
+      }
+    ]
+  },
+  "outline-proposal": {
+    "good": [
+      {
+        "title": "MSA 학습 안내",
+        "chapters": [
+          {
+            "title": "REST 리소스",
+            "sections": [
+              {
+                "title": "REST 리소스",
+                "conceptId": "rest",
+                "objectiveId": "identify-rest",
+                "activity": "핵심을 한 문장으로 요약해 봅니다."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "title": "MSA 학습 안내",
+        "chapters": []
+      },
+      {
+        "title": "MSA 학습 안내",
+        "chapters": [
+          {
+            "title": "REST 리소스",
+            "sections": [
+              {
+                "title": "REST 리소스",
+                "conceptId": "rest",
+                "objectiveId": "identify-rest",
+                "activity": "핵심을 한 문장으로 요약해 봅니다.",
+                "mastery": {
+                  "level": "known"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

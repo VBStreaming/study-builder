@@ -1,0 +1,64 @@
+import { OutlineProviderInputSchema } from "../domain/outline-proposal.js";
+import type { OutlineProposal, OutlineProviderInput } from "../domain/outline-proposal.js";
+import type { MasteryLevel } from "../domain/wire.js";
+import { ProviderFault } from "./port.js";
+import type { Provider } from "./port.js";
+
+const projectLabels = {
+  "loan-service": "대출 서비스",
+  "service-api": "서비스 API",
+  "batch-job": "배치 작업",
+} as const;
+
+const reviewPrompts: Record<MasteryLevel, readonly [string, string]> = {
+  known: ["핵심을 한 문장으로 요약해 봅니다.", "이미 아는 내용을 짧게 복습합니다."],
+  partial: ["익숙한 예와 비교해서 빈틈을 찾습니다.", "이전에 배운 개념에서 이어지는 점을 찾습니다."],
+  unknown: ["기초 용어부터 예를 들어 살펴봅니다.", "작은 예부터 시작해 개념을 설명합니다."],
+};
+
+function outline(input: OutlineProviderInput, variant: 0 | 1): OutlineProposal {
+  const { chapters, sectionsPerChapter } = input.caps;
+  const levels = new Map(input.knowledge.map(({ conceptId, level }) => [conceptId, level]));
+  const context = input.context;
+  const contextTags = context === undefined ? [] : [...new Set([...context.stack, ...context.infra])].sort();
+  const settings = contextTags.length === 0 ? "" : ` (${contextTags.join(", ")})`;
+  const scenario = context === undefined ? "" : ` 가상 프로젝트: ${projectLabels[context.projectKind]}${settings}.`;
+  const sections = input.concepts.flatMap(({ id, label }) => {
+    const objective = input.objectives.find(({ conceptIds }) => conceptIds.includes(id));
+    if (objective === undefined) return [];
+    const level = levels.get(id) ?? "unknown";
+    return [{
+      title: label,
+      conceptId: id,
+      objectiveId: objective.id,
+      activity: `${label}: ${reviewPrompts[level][variant]}${scenario}`,
+    }];
+  }).slice(0, chapters * sectionsPerChapter);
+  if (sections.length === 0) throw new ProviderFault("INVALID_PROVIDER_INPUT");
+
+  const proposal: OutlineProposal = { title: `${input.topic} 학습 안내`, chapters: [] };
+  for (let i = 0; i < sections.length; i += sectionsPerChapter) {
+    const chapterSections = sections.slice(i, i + sectionsPerChapter);
+    proposal.chapters.push({ title: chapterSections[0].title, sections: chapterSections });
+  }
+  return proposal;
+}
+
+/** Offline, deterministic provider. Unimplemented stages fail instead of fabricating content. */
+export function createMockProvider(seed = 0): Provider {
+  if (!Number.isSafeInteger(seed)) throw new ProviderFault("INVALID_PROVIDER_INPUT");
+
+  return {
+    async generate(request, signal) {
+      if (signal?.aborted) throw new ProviderFault("PROVIDER_ABORTED");
+      if (request.stage !== "outline" || !Number.isSafeInteger(request.promptVersion) || request.promptVersion < 1) {
+        throw new ProviderFault("INVALID_PROVIDER_INPUT");
+      }
+      const parsed = OutlineProviderInputSchema.safeParse(request.input);
+      if (!parsed.success) throw new ProviderFault("INVALID_PROVIDER_INPUT");
+
+      const variant = (Math.abs(seed % 2) ^ (request.promptVersion % 2)) === 0 ? 0 : 1;
+      return JSON.stringify(outline(parsed.data, variant));
+    },
+  };
+}

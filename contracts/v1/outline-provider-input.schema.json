@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "topic": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "\\S"
+    },
+    "caps": {
+      "type": "object",
+      "properties": {
+        "chapters": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        },
+        "sectionsPerChapter": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2
+        }
+      },
+      "required": [
+        "chapters",
+        "sectionsPerChapter"
+      ],
+      "additionalProperties": false
+    },
+    "concepts": {
+      "minItems": 1,
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "objectives": {
+      "minItems": 1,
+      "maxItems": 64,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "conceptIds": {
+            "minItems": 1,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "conceptIds"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "knowledge": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "conceptId": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "known",
+              "partial",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "conceptId",
+          "level"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "projectKind": {
+          "type": "string",
+          "enum": [
+            "loan-service",
+            "service-api",
+            "batch-job"
+          ]
+        },
+        "stack": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "java",
+              "spring",
+              "mysql",
+              "postgresql"
+            ]
+          }
+        },
+        "infra": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "homelab",
+              "docker",
+              "linux"
+            ]
+          }
+        }
+      },
+      "required": [
+        "projectKind",
+        "stack",
+        "infra"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "topic",
+    "caps",
+    "concepts",
+    "objectives",
+    "knowledge"
+  ],
+  "additionalProperties": false
+}
