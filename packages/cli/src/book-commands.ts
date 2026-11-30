@@ -1,0 +1,85 @@
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { parseArgs } from "node:util";
+import {
+  createJobService, FixtureSelectionError, JobErrorCodeSchema, prepareStudyInput,
+  inspectPublishedTextbook, selectFixtureVault, validateFixtureOutput,
+} from "@study-builder/core";
+import type { Provider } from "@study-builder/core";
+
+class UsageError extends Error { readonly code = "INVALID_ARGUMENTS"; }
+
+function parseGenerate(args: string[]) {
+  try {
+    const { values, tokens } = parseArgs({
+      args, tokens: true, strict: true, allowPositionals: false,
+      options: {
+        topic: { type: "string" }, out: { type: "string" }, vault: { type: "string" },
+        sources: { type: "string" }, resume: { type: "boolean" },
+      },
+    });
+    // A repeated option should not silently redirect a generation.
+    const names = tokens.flatMap((t) => t.kind === "option" ? [t.name] : []);
+    if (new Set(names).size !== names.length || !values.topic?.trim() || !values.out?.trim()
+        || values.vault?.trim() === "" || values.sources?.trim() === "") throw new UsageError();
+    return { topic: values.topic, out: values.out, sources: values.sources, resume: values.resume,
+      vault: values.vault === undefined ? undefined : selectFixtureVault(values.vault) };
+  } catch (error) {
+    if (error instanceof FixtureSelectionError) throw error;
+    throw new UsageError();
+  }
+}
+
+function failure(code: string, status?: { id: string; stage: string }) {
+  console.error(status ? `job=${status.id} stage=${status.stage} error=${code}` : code);
+  if (["VERIFICATION_FAILED", "UNKNOWN_CONCEPT_ID", "UNSUPPORTED_CLAIM"].includes(code)) return 4;
+  if (["INVALID_ARGUMENTS", "INVALID_REQUEST", "SOURCE_PACK_REQUIRED", "INVALID_SOURCE_PACK", "INVALID_VAULT_ROOT",
+    "VAULT_SCAN_UNAVAILABLE", "VAULT_NOT_ALLOWED", "VAULT_OUTPUT_OVERLAP", "UNSAFE_OUTPUT_PATH", "OUTPUT_NOT_OWNED",
+    "OUTPUT_BUSY", "PUBLISHED_OUTPUT", "NOT_PUBLISHED", "PROFILE_CONSENT_REQUIRED"].includes(code)) return 2;
+  return 3;
+}
+
+function handleError(error: unknown) {
+  if (error instanceof UsageError) return failure(error.code);
+  const code = error instanceof Error && "code" in error ? error.code : undefined;
+  if (code === "NOT_PUBLISHED") return failure(code);
+  const safe = JobErrorCodeSchema.safeParse(code);
+  return failure(safe.success ? safe.data : "JOB_FAILED");
+}
+
+/** Provider injection belongs to the offline integration harness, not to command-line options. */
+export async function generateCommand(args: string[], provider?: Provider): Promise<number> {
+  try {
+    const { out, ...request } = parseGenerate(args);
+    await validateFixtureOutput(out);
+    // A missing/mismatched source catalog must not reserve an unusable OUT.
+    await prepareStudyInput(request);
+    const service = createJobService({ out, provider });
+    const { id } = await service.createJob(request);
+    for (;;) {
+      const job = await service.getJob(id);
+      if (job.status === "failed") return failure(job.error.code, job);
+      if (job.status === "done") {
+        await service.getTextbook(id);
+        console.log(join(resolve(out), "bundle", "manifest.json"));
+        return 0;
+      }
+      await delay(25);
+    }
+  } catch (error) { return handleError(error); }
+}
+
+export async function inspectCommand(args: string[]): Promise<number> {
+  try {
+    if (args.length !== 1 || !args[0].trim() || args[0].startsWith("-")) throw new UsageError();
+    const { manifest, quizzes, exercises } = await inspectPublishedTextbook(args[0]);
+    console.log(`${manifest.title} (${manifest.topic})`);
+    for (const chapter of manifest.chapters) {
+      const quiz = quizzes.find((q) => q.chapterId === chapter.id)!;
+      const exerciseCount = exercises.filter((e) => e.chapterId === chapter.id).length;
+      console.log(`${chapter.title} | mastery=${chapter.mastery.level} | quizItems=${quiz.items.length} | exercises=${exerciseCount}`);
+      for (const section of chapter.sections) console.log(`  ${section.title} | mastery=${section.mastery.level}`);
+    }
+    return 0;
+  } catch (error) { return handleError(error); }
+}

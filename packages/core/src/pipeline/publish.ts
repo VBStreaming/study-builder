@@ -126,6 +126,23 @@ export async function readTextbook(out: string): Promise<TextbookManifest> {
   return (await readTextbookContent(out)).manifest;
 }
 
+/** Inspect a completed OUT, binding even a self-consistent bundle to its recorded receipt. */
+export async function inspectPublishedTextbook(out: string): Promise<TextbookContent> {
+  const safeOut = await validateOutputPaths({ out });
+  const study = join(safeOut, ".study");
+  const stages = join(study, "stages");
+  if (!await hasPrivateDirectory(study) || !await hasPrivateDirectory(stages)) throw new CheckpointError("NOT_PUBLISHED");
+  const path = join(stages, receiptName);
+  const bytes = await readArtifact(path, 4096);
+  if (!bytes) {
+    if (await entry(path)) refused();
+    throw new CheckpointError("NOT_PUBLISHED");
+  }
+  const receipt = PublishReceiptSchema.safeParse(parseArtifact(bytes));
+  if (!receipt.success) refused();
+  return readTextbookContent(safeOut, receipt.data.manifestDigest);
+}
+
 export type PublishPhase = "before-rename" | "after-rename";
 export interface TextbookPipelineOptions extends CurriculumPipelineOptions, AssessmentStageOptions {
   /** Test/embedding seam, runs under the output lease on either side of the atomic rename. */
