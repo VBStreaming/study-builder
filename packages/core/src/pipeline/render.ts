@@ -3,6 +3,7 @@ import { AssessmentsSchema } from "../domain/assessment.js";
 import { CurriculumSchema } from "../domain/curriculum.js";
 import { DraftsSchema } from "../domain/drafts.js";
 import type { DraftChapter } from "../domain/drafts.js";
+import type { TextbookContent } from "../domain/job.js";
 import { checkProfile, LearnerProfileSchema, projectContext } from "../domain/profile.js";
 import type { ApplicationContextProjection, LearnerProfile } from "../domain/profile.js";
 import { PUBLISH_ALGORITHM_VERSION } from "../domain/publish.js";
@@ -76,9 +77,22 @@ function readerSectionMarkdown(markdown: string): string {
 
 type ChapterLink = { text: string; stepId: string };
 
+// Escaped authored brackets have become entities after readerSectionMarkdown.
+const publishedChapterLink = /(?<!!)\[([^\[\]\n]*)\]\(\.\/([^/\\?#()\s]+)\.md\)/g;
+
+export function unknownChapterLinks(chapters: TextbookContent["chapters"]) {
+  const known = new Set(chapters.map(({ id }) => id));
+  return chapters.flatMap(({ id, markdown }) => {
+    const missing = new Set<string>();
+    for (const [, , target] of readerSectionMarkdown(markdown).matchAll(publishedChapterLink)) {
+      if (!known.has(target) && IdSchema.safeParse(target).success) missing.add(target);
+    }
+    return Array.from(missing, (target) => ({ chapterId: id, target }));
+  });
+}
+
 function readerMarkdownWithChapterLinks(markdown: string, targets: ReadonlyMap<string, ChapterLink>, links?: ChapterLink[]) {
-  // Only published links retain literal brackets after readerSectionMarkdown.
-  return readerSectionMarkdown(markdown).replace(/(?<!!)\[([^\[\]\n]*)\]\(\.\/([^/\\?#()\s]+)\.md\)/g,
+  return readerSectionMarkdown(markdown).replace(publishedChapterLink,
     (_match, label: string, id: string) => {
       const target = targets.get(id);
       if (!target) return label;

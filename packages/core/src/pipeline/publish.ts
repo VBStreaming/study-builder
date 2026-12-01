@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, opendir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { TextbookContent } from "../domain/job.js";
 import type { CheckpointMeta } from "../domain/checkpoint-meta.js";
-import { AssessmentsSchema, publicQuizItems, QuizSchema } from "../domain/assessment.js";
+import { AssessmentsSchema, objectiveQuizQuestion, publicQuizItems, QuizSchema } from "../domain/assessment.js";
 import { CurriculumSchema } from "../domain/curriculum.js";
 import { DraftsSchema } from "../domain/drafts.js";
 import { lessonStepIds, LocalApiLessonSchema } from "../domain/local-api.js";
@@ -165,8 +165,12 @@ function lessonQuizQuestion(question: string, outcome: string): string {
   const literal = outcome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const parts = question.split(new RegExp(`(?<!\\S)목표: ${literal}(?!\\S)`, "u"));
   if (parts.length === 1) return question;
-  // A provider can submit a question consisting solely of the labeled goal.
-  return parts.map((part) => part.trim()).filter(Boolean).join(" ") || question;
+  const prompt = parts.map((part) => part.trim()).filter(Boolean).join(" ");
+  const legacyLead = "다음 목표를 검토할 때,";
+  if (prompt.startsWith(legacyLead)) {
+    return objectiveQuizQuestion(outcome, prompt.slice(legacyLead.length).trimStart() || undefined);
+  }
+  return prompt || objectiveQuizQuestion(outcome);
 }
 
 function projectLesson({ content, sources, claims }: ReturnType<typeof decodeBundle>, pack?: SourcePack) {

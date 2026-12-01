@@ -1,4 +1,4 @@
-import { AssessmentProviderInputSchema } from "../domain/assessment.js";
+import { AssessmentProviderInputSchema, objectiveQuizQuestion } from "../domain/assessment.js";
 import type { AssessmentProposal, AssessmentProviderInput } from "../domain/assessment.js";
 import { DraftProviderInputSchema } from "../domain/drafts.js";
 import type { DraftProposal, DraftProviderInput } from "../domain/drafts.js";
@@ -69,7 +69,7 @@ function draft(input: DraftProviderInput, variant: 0 | 1): DraftProposal {
       if (input.chapterId === "chapter-2" && index === 0 && (conceptId === "shared-database" || conceptId === "data-boundary")) {
         blocks.push({
           kind: "illustration",
-          prompt: "[리소스 복습](./chapter-1.md)에서 배운 예를 떠올리고 [추가 연습](./missing.md)에 쓸 질문을 적어 보세요.",
+          prompt: "[리소스 복습](./chapter-1.md)에서 배운 예를 떠올리고, [추가로 연습할 질문을 하나 적어 보세요](./missing.md).",
         });
       }
       return {
@@ -90,7 +90,7 @@ function assess({ chapterId, objectives, context }: AssessmentProviderInput, var
       const review = level === "unknown" ? "" : ` ${reviewPrompts[level][variant]}`;
       return {
         objectiveId: id,
-        question: `다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요? 목표: ${outcome}${review}${scenario}`,
+        question: `${objectiveQuizQuestion(outcome)}${review}${scenario}`,
         options: variant === 0 ? [fact.statement, distractor] : [distractor, fact.statement],
         correctIndex: variant,
         claimIds: [fact.id],

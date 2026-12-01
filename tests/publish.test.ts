@@ -7,7 +7,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  BibliographySchema, canonicalJson, createMockProvider, defaultPracticeAdapter, DraftProposalSchema, DraftProviderInputSchema, fixtureVaultPath, OutlineProposalSchema, PublicExerciseSchema, QuizSchema, readTextbook,
+  AssessmentProposalSchema, BibliographySchema, canonicalJson, createMockProvider, defaultPracticeAdapter, DraftProposalSchema, DraftProviderInputSchema, fixtureVaultPath, OutlineProposalSchema, PublicExerciseSchema, QuizSchema, readTextbook,
   prepareStudyInput, runTextbookPipeline, TextbookManifestSchema, VerificationReportSchema,
 } from "@study-builder/core";
 import type { LearnerProfile, PracticeAdapter, PracticeSpec, Provider } from "@study-builder/core";
@@ -124,6 +124,7 @@ describe("textbook publication", () => {
     const verification = VerificationReportSchema.parse(JSON.parse(await verifiedBytes(manifest.verification)));
     expect(verification.status).toBe("passed");
     const sources = new Map(bibliography.sources.map((source) => [source.id, source]));
+    const { pack } = await prepareStudyInput({ topic: "MSA" });
 
     for (const chapter of manifest.chapters) {
       expect(chapter.mastery).toEqual(unknown);
@@ -160,7 +161,8 @@ describe("textbook publication", () => {
         }
       }
       for (const item of quiz.items) {
-        expect(item.question).toContain("목표: ");
+        const objective = pack.objectives.find(({ id }) => id === item.objectiveId)!;
+        expect(item.question).toBe(`학습 목표 ‘${objective.outcome}’에 비춰 볼 때, 학습서에서 확인한 설명은 무엇인가요?`);
         expect(chapter.objectiveIds).toContain(item.objectiveId);
         expect(item.options[item.correctIndex]).toBeDefined();
         expect(item.claimIds.every((id) => claims.some((claim) => claim.id === id))).toBe(true);
@@ -213,14 +215,15 @@ describe("textbook publication", () => {
         const goalLine = `\n**목표:** ${outcome}\n`;
         expect(original).toContain(goalLine);
         const knownLink = "[리소스 복습](./chapter-1.md)";
-        const missingLink = "[추가 연습](./missing.md)";
+        const label = "추가로 연습할 질문을 하나 적어 보세요";
+        const missingLink = `[${label}](./missing.md)`;
         if (id === "chapter-2-section-1") {
           expect(original).toContain(knownLink);
           expect(original).toContain(missingLink);
         }
         expect(section.markdown).toBe(original.replace(goalLine, "\n")
           .replace(knownLink, `[${chapters[0].title}](#step/chapter-1/content)`)
-          .replace(missingLink, "추가 연습"));
+          .replace(missingLink, label));
         const cites = [...section.markdown.matchAll(/\[출처 (\d+)\]\(#source-([a-z0-9-]+)\)/gu)];
         const expected = new Map(cites.map(([, n, sourceId]) => {
           const { title, url, locator } = bibliography.sources.find(({ id }) => id === sourceId)!;
@@ -365,7 +368,15 @@ describe("textbook publication", () => {
 
   it("resumes a version 1 publication with its original bytes and requires matching proof", async () => {
     const caps = { chapters: 1, sectionsPerChapter: 1 };
-    const fresh = await run({ caps });
+    const mock = createMockProvider();
+    const fresh = await run({ caps }, { async generate(request, signal) {
+      const raw = await mock.generate(request, signal);
+      if (request.stage !== "assess") return raw;
+      const proposal = AssessmentProposalSchema.parse(JSON.parse(raw));
+      // This historical receipt includes the original mock quiz wording.
+      proposal.items[0].question = "다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요? 목표: REST API 요청에서 리소스를 가리키는 URI와 조회에 쓰는 HTTP 메서드를 구분한다.";
+      return JSON.stringify(proposal);
+    } });
     expect(fresh.receipt.algorithmVersion).toBe(2);
 
     const input = await prepareStudyInput({ topic: "MSA", caps });

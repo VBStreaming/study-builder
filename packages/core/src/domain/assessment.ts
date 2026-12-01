@@ -52,6 +52,11 @@ export type AssessmentProposal = z.infer<typeof AssessmentProposalSchema>;
 export type Quiz = z.infer<typeof QuizSchema>;
 export type Assessments = z.infer<typeof AssessmentsSchema>;
 
+// The lead also replaces the legacy lead and goal label in questions already at the 700-character limit.
+export function objectiveQuizQuestion(outcome: string, prompt = "학습서에서 확인한 설명은 무엇인가요?"): string {
+  return `학습 목표 ‘${outcome}’에 비춰 볼 때, ${prompt}`;
+}
+
 export function publicQuizItems(quiz: Quiz) {
   return quiz.items.map(({ id, objectiveId, conceptIds, claimIds, question, options }) => ({
     id, objectiveId, conceptIds, claimIds, question, options,

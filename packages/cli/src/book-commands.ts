@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import {
   createJobService, FixtureSelectionError, JobErrorCodeSchema,
-  exportPreview, inspectPublishedTextbook, selectFixtureVault,
+  exportPreview, inspectPublishedTextbook, selectFixtureVault, unknownChapterLinks,
 } from "@study-builder/core";
 import type { Provider } from "@study-builder/core";
 
@@ -80,13 +80,16 @@ export async function generateCommand(args: string[], provider?: Provider): Prom
 export async function inspectCommand(args: string[]): Promise<number> {
   try {
     if (args.length !== 1 || !args[0].trim() || args[0].startsWith("-")) throw new UsageError();
-    const { manifest, quizzes, exercises } = await inspectPublishedTextbook(args[0]);
+    const { manifest, chapters, quizzes, exercises } = await inspectPublishedTextbook(args[0]);
     console.log(`${manifest.title} (${manifest.topic})`);
     for (const chapter of manifest.chapters) {
       const quiz = quizzes.find((q) => q.chapterId === chapter.id)!;
       const exerciseCount = exercises.filter((e) => e.chapterId === chapter.id).length;
       console.log(`${chapter.title} | mastery=${chapter.mastery.level} | quizItems=${quiz.items.length} | exercises=${exerciseCount}`);
       for (const section of chapter.sections) console.log(`  ${section.title} | mastery=${section.mastery.level}`);
+    }
+    for (const { chapterId, target } of unknownChapterLinks(chapters)) {
+      console.log(`warning=UNKNOWN_CHAPTER_LINK chapter=${chapterId} target=./${target}.md`);
     }
     return 0;
   } catch (error) { return handleError(error); }

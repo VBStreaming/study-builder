@@ -31,6 +31,8 @@ Generation prints the absolute path to `bundle/manifest.json`. An identical-inpu
 
 `inspect` verifies the publication receipt and resource hashes. Expect two ordered Korean chapters with two sections each. Chapter 2 lists chapter 1 as a prerequisite. Each chapter has one two-item quiz and one practice exercise, so each chapter summary includes `quizItems=2 | exercises=1`.
 
+After the chapter summaries, `inspect` reports each sibling chapter-file link whose target is absent from the book, once per referring chapter and target. Both MSA mock books include `warning=UNKNOWN_CHAPTER_LINK chapter=chapter-2 target=./missing.md`. The reader displays that link's label as plain text. Inspection succeeds with exit 0.
+
 | Look in each OUT | Synthetic student | Beginner |
 | --- | --- | --- |
 | Section mastery in `inspect` and learning modes in `bundle/chapters/` | REST is known (brief recap), data ownership is partial (review/bridge), and the two database sections are unknown (full lessons). Chapter mastery is partial, then unknown. | Both chapters and all four sections are unknown and use full lessons. |

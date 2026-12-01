@@ -187,7 +187,8 @@ async function scenario(name, viewport, touch) {
   // chapter.intro and chapter.objectives (vault book, chapter 1)
   assert.equal(await page.locator(".reading .r-intro").count(), 1, "intro drawn");
   assert.match(await page.locator(".r-intro").innerText(), /적용 맥락/);
-  assert.equal(await page.locator(".r-objectives li").count(), 2, "objectives listed");
+  const outcomes = await page.locator(".r-objectives li").allInnerTexts();
+  assert.equal(outcomes.length, 2, "objectives listed");
   assert.doesNotMatch(await page.locator(".reading").innerText(), /목표:/, "section goal lines dropped when objectives exist");
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, `${name}-4a-chapter-intro-objectives`);
@@ -208,8 +209,12 @@ async function scenario(name, viewport, touch) {
   const items = page.locator(".qz");
   const n = await items.count();
   assert.ok(n >= 2);
-  // objectives exist, so the API drops each item's "목표: …" sentence
-  for (const q of await page.locator(".qz-q").allInnerTexts()) assert.doesNotMatch(q, /목표:/, "quiz goal sentence dropped");
+  const questions = await page.locator(".qz-q").allInnerTexts();
+  assert.equal(questions.length, outcomes.length);
+  for (const [i, question] of questions.entries()) {
+    assert.ok(question.startsWith(`학습 목표 ‘${outcomes[i]}’에 비춰 볼 때, 학습서에서 확인한 설명은 무엇인가요?`));
+    assert.doesNotMatch(question, /목표:/, "no duplicate goal sentence");
+  }
   // first attempt all right (index 0 in the synthetic set)
   for (let i = 0; i < n; i++) await items.nth(i).locator(".qz-opt").nth(0).click();
   await page.getByRole("button", { name: "제출" }).click();
@@ -327,14 +332,15 @@ async function scenario(name, viewport, touch) {
   assert.doesNotMatch(await page.locator(".reading").innerText(), /목표:/);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, `${name}-4d-chapter-intro`);
-  // fixture section 1 of chapter 2: a #step link with the chapter title, and "추가 연습" left as plain text by the API
+  // The first link uses the chapter title. The unresolved link keeps its instruction as plain text.
   const secLink = page.locator('.r-section a[href="#step/chapter-1/content"]');
   assert.equal(await secLink.count(), 1, "one section step link");
   assert.equal(await secLink.innerText(), "REST API의 리소스");
-  const plain = page.locator(".r-section p", { hasText: "추가 연습" });
-  assert.equal(await plain.count(), 1, "추가 연습 paragraph");
-  assert.equal(await plain.locator("a").filter({ hasText: "추가 연습" }).count(), 0, "추가 연습 is not a link");
-  assert.match(await plain.innerText(), /추가 연습에 쓸 질문/);
+  const instruction = "추가로 연습할 질문을 하나 적어 보세요";
+  const plain = page.locator(".r-section p", { hasText: instruction });
+  assert.equal(await plain.count(), 1, "one practice paragraph");
+  assert.equal(await plain.locator("a").filter({ hasText: instruction }).count(), 0, "unresolved instruction is plain text");
+  assert.ok((await plain.innerText()).includes(`REST API의 리소스에서 배운 예를 떠올리고, ${instruction}.`));
   await plain.scrollIntoViewIfNeeded();
   await shot(page, `${name}-4e-section-link-plain`);
   await page.locator(".lhead").getByRole("button", { name: "이전" }).click();

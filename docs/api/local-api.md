@@ -193,12 +193,20 @@ When the reviewed outcomes are available, the chapter also has an `objectives`
 array of `{id,outcome}` entries in the chapter's curriculum `objectiveIds`
 order. In that case the section Markdown omits the leading `**목표:**` lines
 under `**학습 모드:**`. It keeps the heading, learning mode, and all body and
-activity text. In both `/lesson` and `/draft`, each quiz question also omits
-the `목표: <outcome>` sentence matching the item's `objectiveId`. The prompt
-and any review or scenario text stay together. When the outcomes cannot be
-resolved, the chapter omits `objectives` and both section goal lines and quiz
-goal sentences remain visible. Published quiz files, `/textbook` quiz items,
-and `export-preview` quizzes always carry the full question.
+activity text.
+
+New mock quiz questions name the item's outcome directly, for example
+`학습 목표 ‘서비스 경계를 설명한다.’에 비춰 볼 때, 학습서에서 확인한 설명은 무엇인가요?`.
+In both `/lesson` and `/draft`, when objectives are available, a legacy
+`다음 목표를 검토할 때, … 목표: <outcome>` question uses the same lead with the
+outcome matching its `objectiveId`. Any review prompt and `가상 프로젝트:`
+scenario follow the question. If the stored question consists only of the
+matching `목표: <outcome>` clause, the reader uses the full mock question.
+Other provider prompts keep their wording with any matching standalone goal
+clause removed. When the outcomes cannot be resolved, the chapter omits
+`objectives`, keeps its section goal lines, and returns each quiz question
+exactly as stored. Published quiz files,
+`/textbook` quiz items, and `export-preview` quizzes use the stored wording.
 
 Each chapter has three ordered steps. The `content` step supplies
 the full chapter Markdown and ordered `sections`. Each section has

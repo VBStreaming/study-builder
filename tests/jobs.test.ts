@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createJobService, createMockProvider, fixtureSelector, fixtureVaultPath, GenerationJobSchema, runTextbookPipeline,
-  SourcePackSchema, TextbookContentSchema,
+  AssessmentProposalSchema, createJobService, createMockProvider, fixtureSelector, fixtureVaultPath, GenerationJobSchema,
+  runTextbookPipeline, SourcePackSchema, TextbookContentSchema,
 } from "@study-builder/core";
 import type { GenerationJob, LocalJobService, Provider } from "@study-builder/core";
 
@@ -211,19 +211,44 @@ describe("local generation jobs", () => {
     await expect(service.getDraft(id)).rejects.toMatchObject({ code: "NOT_READY" });
   });
 
-  it("serves published lessons even when their reviewed objective outcomes become unavailable", async () => {
+  it("rewrites legacy mock questions for readers with reviewed outcomes and preserves the stored questions otherwise", async () => {
     const sources = join(root, "colors.json");
     const pack = SourcePackSchema.parse(JSON.parse(await readFile("fixtures/packs/colors.v1.json", "utf8")));
     await writeFile(sources, JSON.stringify(pack));
-    const service = createJobService({ root });
-    const { id } = await service.createJob({ topic: "colors", sources });
+    const mock = createMockProvider();
+    const outcomes = new Map(pack.objectives.map(({ id, outcome }) => [id, outcome]));
+    const readerQuestions: string[] = [];
+    const storedQuestions: string[] = [];
+    const provider: Provider = { async generate(request, signal) {
+      const result = await mock.generate(request, signal);
+      if (request.stage !== "assess") return result;
+      const proposal = AssessmentProposalSchema.parse(JSON.parse(result));
+      for (const [i, item] of proposal.items.entries()) {
+        // The second provider question omits the space after the comma and fills the wire limit.
+        const lead = i === 0 ? "다음 목표를 검토할 때, " : "다음 목표를 검토할 때,";
+        const legacy = `${lead}학습서에서 확인한 설명은 무엇인가요? 목표: ${outcomes.get(item.objectiveId)}`;
+        const suffix = i === 0 ? " 이미 아는 내용을 짧게 복습합니다. 가상 프로젝트: 서비스 API."
+          : " " + "가".repeat(699 - legacy.length);
+        readerQuestions.push(item.question + suffix);
+        item.question = legacy + suffix;
+        storedQuestions.push(item.question);
+      }
+      return JSON.stringify(proposal);
+    } };
+    const service = createJobService({ root, provider });
+    const { id } = await service.createJob({ topic: "colors", sources, requirePublishApproval: true });
+    await waitForJob(service, id, "awaiting_publish_approval");
+    const draft = await service.getDraft(id);
+    expect(draft.chapters[0].steps[1].items.map(({ question }) => question)).toEqual(readerQuestions);
+    await service.approvePublish(id);
     await waitForJob(service, id, "done");
 
     const { chapters } = await service.getLesson(id);
     const { manifest, quizzes } = await service.getTextbook(id);
-    const outcomes = new Map(pack.objectives.map(({ id, outcome }) => [id, outcome]));
+    expect(quizzes[0].items.map(({ question }) => question)).toEqual(storedQuestions);
     expect(chapters.map(({ objectives }) => objectives)).toEqual(manifest.chapters.map(({ objectiveIds }) =>
       objectiveIds.map((id) => ({ id, outcome: outcomes.get(id) }))));
+    expect({ chapters }).toEqual(draft);
     expect(await service.getDraft(id)).toEqual({ chapters });
 
     // A replacement pack can use the very same IDs for different outcomes.
@@ -242,9 +267,7 @@ describe("local generation jobs", () => {
       }
       for (const [j, item] of chapter.steps[1].items.entries()) {
         expect(item.question).toBe(quizzes[i].items[j].question);
-        const goal = ` 목표: ${outcomes.get(item.objectiveId)}`;
-        expect(item.question).toContain(goal);
-        item.question = item.question.replace(goal, "");
+        item.question = chapters[i].steps[1].items[j].question;
       }
     }
     expect(comparison.chapters).toStrictEqual(chapters.map(({ objectives, ...chapter }) => chapter));
@@ -257,7 +280,7 @@ describe("local generation jobs", () => {
     expect(await service.getLesson(id)).toStrictEqual(withoutObjectives);
   });
 
-  it("projects only the quiz item's own repeated goal and preserves its review and scenario", async () => {
+  it("handles generic prompts, foreign goal labels and a question consisting only of its own goal", async () => {
     const sources = join(root, "colors.json");
     const pack = SourcePackSchema.parse(JSON.parse(await readFile("fixtures/packs/colors.v1.json", "utf8")));
     const outcome = "RGB(A)를 읽는다. [00]과 FF를 구별한다.";
@@ -269,12 +292,16 @@ describe("local generation jobs", () => {
     const questions = [
       `${prompt} 목표: ${outcome} 목표: ${outcome}  ${review}`,
       `${prompt} 목표: ${outcome}`,
+      `목표: ${outcome}`,
     ];
     const mock = createMockProvider();
+    const readerQuestions = [`${prompt} ${review}`, questions[1]];
     const provider: Provider = { async generate(request, signal) {
       const result = await mock.generate(request, signal);
       if (request.stage !== "assess") return result;
-      const proposal = JSON.parse(result);
+      const proposal = AssessmentProposalSchema.parse(JSON.parse(result));
+      readerQuestions.push(proposal.items[0].question);
+      proposal.items.push({ ...proposal.items[0] });
       for (const [i, question] of questions.entries()) proposal.items[i].question = question;
       return JSON.stringify(proposal);
     } };
@@ -283,8 +310,10 @@ describe("local generation jobs", () => {
     await waitForJob(service, id, "awaiting_publish_approval");
     const draft = await service.getDraft(id);
     const items = draft.chapters[0].steps[1].items;
-    expect(items.map(({ objectiveId }) => objectiveId)).toEqual(pack.objectives.map(({ id }) => id));
-    expect(items.map(({ question }) => question)).toEqual([`${prompt} ${review}`, questions[1]]);
+    expect(items.map(({ objectiveId }) => objectiveId)).toEqual([
+      pack.objectives[0].id, pack.objectives[1].id, pack.objectives[0].id,
+    ]);
+    expect(items.map(({ question }) => question)).toEqual(readerQuestions);
 
     await service.approvePublish(id);
     await waitForJob(service, id, "done");

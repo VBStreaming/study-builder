@@ -36,6 +36,8 @@ describe("built offline CLI", () => {
     expect(book.manifest.referencedNotes).toEqual([]);
     const summary = cli("inspect", out);
     expect(summary.status).toBe(0);
+    expect(summary.stdout.split("\n").filter((line) => line.startsWith("warning=")))
+      .toEqual(["warning=UNKNOWN_CHAPTER_LINK chapter=chapter-2 target=./missing.md"]);
     for (const [index, chapter] of book.manifest.chapters.entries()) {
       expect(chapter.mastery).toEqual(unknownMastery());
       for (const section of chapter.sections) expect(section.mastery).toEqual(unknownMastery());
@@ -44,6 +46,29 @@ describe("built offline CLI", () => {
     await writeFile(join(out, "bundle", book.manifest.chapters[0].markdown.path), "changed");
     expect(cli("inspect", out)).toMatchObject({ status: 2, stdout: "", stderr: "PUBLISHED_OUTPUT\n" });
     expect(generate(out, "--resume").status).not.toBe(0);
+  });
+
+  it("inspects a book with a known chapter-file link and escaped literal links without a warning", async () => {
+    const out = join(dir, "colors");
+    const mock = createMockProvider();
+    const provider: Provider = { async generate(request, signal) {
+      const raw = await mock.generate(request, signal);
+      if (request.stage !== "draft") return raw;
+      const draft = DraftProposalSchema.parse(JSON.parse(raw));
+      draft.sections[0].blocks.push({
+        kind: "illustration",
+        prompt: String.raw`Review [this chapter](./${draft.chapterId}.md). Compare with the literal \[text](./literal.md).`,
+      });
+      return JSON.stringify(draft);
+    } };
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    expect(await generateCommand(["--topic", "colors", "--sources", "fixtures/packs/colors.v1.json", "--out", out], provider)).toBe(0);
+    const { chapters } = await readTextbookContent(out);
+    expect(chapters[0].markdown).toContain(`[this chapter](./${chapters[0].id}.md)`);
+    const summary = cli("inspect", out);
+    expect(summary).toMatchObject({ status: 0, stderr: "" });
+    expect(summary.stdout).toContain("quizItems=2");
+    expect(summary.stdout).not.toContain("warning=");
   });
 
   it("uses S14 evidence at chapter and section level; identical resume does not rewrite stage checkpoints", async () => {
