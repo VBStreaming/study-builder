@@ -72,6 +72,26 @@ async function reviewedObjectives(curriculum: Curriculum) {
   return curriculum.chapters.map(({ objectiveIds }) => objectiveIds.map((id) => ({ id, outcome: outcomes.get(id) })));
 }
 
+function expectReaderProjection({ chapters }: ReturnType<typeof LocalApiLessonSchema.parse>) {
+  const [first, second] = chapters;
+  const stepId = first.id + "/content";
+  expect(first).not.toHaveProperty("links");
+  expect(second.links).toEqual([{ text: first.title, stepId }]);
+  expect(second.intro.split("\n")[0]).toBe(`**먼저 읽을 장:** [${first.title}](#step/${stepId})`);
+  expect(second.intro).not.toContain(`./${first.id}.md`);
+  expect(second.steps[0].markdown).toContain(`**먼저 읽을 장:** [${first.id}](./${first.id}.md)`);
+
+  for (const { steps: [content] } of chapters) {
+    expect(content.markdown.match(/^\*\*목표:\*\* .+$/gm)).toHaveLength(content.sections.length);
+    for (const section of content.sections) {
+      expect(section.markdown.split("\n").slice(0, 3)).toEqual([
+        `## ${section.title}`, "", expect.stringMatching(/^\*\*학습 모드:\*\* .+/),
+      ]);
+      expect(section.markdown).not.toContain("**목표:**");
+    }
+  }
+}
+
 async function waitForJob(url: string, ...statuses: string[]) {
   const deadline = Date.now() + 5_000;
   do {
@@ -383,8 +403,8 @@ describe("local HTTP API", () => {
       expect(preview.status).toBe(200);
       const draft = LocalApiLessonSchema.parse(await preview.json());
       expect(draft.chapters.map(({ objectives }) => objectives)).toEqual(await reviewedObjectives(approvedOutline.curriculum));
+      expectReaderProjection(draft);
       expect(draft.chapters[0].intro).toBe("");
-      expect(draft.chapters[1].intro).toContain("**먼저 읽을 장:** [chapter-1](./chapter-1.md)");
       expect(draft.chapters[1].intro).not.toContain("적용 맥락");
       expect(JSON.stringify(draft)).not.toMatch(/"correctIndex"|"rationale"|"hiddenSet"|"cases"|"privateSetDigest"|"excerpt"/);
       expect(await readdir(join(root, id))).not.toContain("bundle");
@@ -425,7 +445,7 @@ describe("local HTTP API", () => {
     const book = LocalApiTextbookSchema.parse(await (await fetch(job + "/textbook")).json());
     expect(lesson.chapters.map(({ id }) => id)).toEqual(book.chapters.map(({ id }) => id));
     expect(lesson.chapters.map(({ objectives }) => objectives)).toEqual(await reviewedObjectives(book.manifest));
-    expect(lesson.chapters[1].intro).toContain("**먼저 읽을 장:** [chapter-1](./chapter-1.md)");
+    expectReaderProjection(lesson);
     for (const [i, { id, title, intro, steps }] of lesson.chapters.entries()) {
       const { markdown, title: chapterTitle, sections } = book.chapters[i];
       const quiz = book.quizzes[i];
@@ -442,7 +462,6 @@ describe("local HTTP API", () => {
         sections.map(({ id, title, mastery }) => ({ id, title, mastery })),
       );
       for (const section of steps[0].sections) {
-        expect(section.markdown).toMatch(/^## /);
         expect(markdown).toContain(`<a id="${section.id}"></a>\n\n## ${section.title}\n`);
         expect(section.markdown).not.toMatch(/\\[.#:-]/);
         expect(section.markdown).not.toMatch(/## 참고 자료|<a id=/);

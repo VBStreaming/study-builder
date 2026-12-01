@@ -226,12 +226,22 @@ describe("local generation jobs", () => {
       objectiveIds.map((id) => ({ id, outcome: outcomes.get(id) }))));
     expect(await service.getDraft(id)).toEqual({ chapters });
 
-    const withoutObjectives = { chapters: chapters.map(({ objectives, ...chapter }) => chapter) };
     // A replacement pack can use the very same IDs for different outcomes.
     const replacement = structuredClone(pack);
     replacement.objectives[0].outcome = "새 팩에서 정한 다른 목표.";
     await writeFile(sources, JSON.stringify(replacement));
-    expect(await service.getLesson(id)).toStrictEqual(withoutObjectives);
+    const withoutObjectives = await service.getLesson(id);
+    const comparison = structuredClone(withoutObjectives);
+    for (const [i, chapter] of comparison.chapters.entries()) {
+      expect(chapter).not.toHaveProperty("objectives");
+      for (const [j, section] of chapter.steps[0].sections.entries()) {
+        const objectiveId = manifest.chapters[i].sections[j].objectiveId;
+        const goalLine = `\n**목표:** ${outcomes.get(objectiveId)}\n`;
+        expect(section.markdown).toContain(goalLine);
+        section.markdown = section.markdown.replace(goalLine, "\n");
+      }
+    }
+    expect(comparison.chapters).toStrictEqual(chapters.map(({ objectives, ...chapter }) => chapter));
     await rename(sources, sources + ".moved");
     expect(await service.getDraft(id)).toStrictEqual(withoutObjectives);
 

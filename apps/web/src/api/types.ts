@@ -66,6 +66,8 @@ export interface LessonChapter {
   id: string; title: string;
   /** Reader Markdown between the chapter title and its first section. May be empty. */
   intro: string;
+  /** Known chapter links in the order they appear in the intro. */
+  links?: { text: string; stepId: string }[];
   /** Reviewed outcomes in the outline chapter's objectiveIds order. */
   objectives?: { id: string; outcome: string }[];
   steps: LessonStep[];

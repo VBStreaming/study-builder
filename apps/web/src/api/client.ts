@@ -110,6 +110,9 @@ function normLesson(v: unknown): Lesson {
   return {
     chapters: arr(l.chapters).filter(isObj).map((c) => ({
       id: str(c.id), title: str(c.title), intro: str(c.intro),
+      ...(Array.isArray(c.links) ? {
+        links: c.links.filter(isObj).map((link) => ({ text: str(link.text), stepId: str(link.stepId) })),
+      } : {}),
       ...(Array.isArray(c.objectives) ? {
         objectives: c.objectives.filter(isObj).map((o) => ({ id: str(o.id), outcome: str(o.outcome) })),
       } : {}),

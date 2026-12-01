@@ -3804,12 +3804,12 @@
               {
                 "type": "content",
                 "id": "chapter-1/content",
-                "markdown": "# 서비스 경계 살펴보기\n\n**적용 맥락:** 가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다.\n\n<a id=\"section-1\"></a>\n\n## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
+                "markdown": "# 서비스 경계 살펴보기\n\n**적용 맥락:** 가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다.\n\n<a id=\"section-1\"></a>\n\n## 서비스 책임\n\n**학습 모드:** 아는 내용에서 이어가기\n**목표:** 주어진 데이터의 소유 서비스를 정하고, 다른 서비스가 데이터를 직접 수정하지 않도록 요청 경로를 제안한다\\.\n\n서비스마다 담당하는 데이터가 있습니다\\. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요\\.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
                 "sections": [
                   {
                     "id": "section-1",
                     "title": "서비스 책임",
-                    "markdown": "## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.",
+                    "markdown": "## 서비스 책임\n\n**학습 모드:** 아는 내용에서 이어가기\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.",
                     "mastery": {
                       "level": "partial",
                       "confidence": 0.6,
@@ -3910,6 +3910,131 @@
                     "version": 1
                   },
                   "hiddenSetId": "msa-ch1-hidden",
+                  "hiddenCaseCount": 1
+                }
+              }
+            ]
+          },
+          {
+            "id": "chapter-2",
+            "title": "서비스별 데이터베이스 권한",
+            "intro": "**먼저 읽을 장:** [서비스 경계 살펴보기](#step/chapter-1/content)",
+            "links": [
+              {
+                "text": "서비스 경계 살펴보기",
+                "stepId": "chapter-1/content"
+              }
+            ],
+            "objectives": [
+              {
+                "id": "assign-database-privileges",
+                "outcome": "두 서비스에 서로 다른 DB 계정을 배정하고 각 계정이 접근할 수 있는 테이블의 범위를 정한다."
+              }
+            ],
+            "steps": [
+              {
+                "type": "content",
+                "id": "chapter-2/content",
+                "markdown": "# 서비스별 데이터베이스 권한\n\n**먼저 읽을 장:** [chapter-1](./chapter-1.md)\n\n<a id=\"chapter-2-section-1\"></a>\n\n## 계정별 접근 범위\n\n**학습 모드:** 기초부터 학습\n**목표:** 두 서비스에 서로 다른 DB 계정을 배정하고 각 계정이 접근할 수 있는 테이블의 범위를 정한다\\.\n\n서비스마다 별도 DB 계정을 쓰고 자기 데이터에만 권한을 줍니다\\. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 DB 계정이 접근할 수 있는 테이블을 정하세요\\.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
+                "sections": [
+                  {
+                    "id": "chapter-2-section-1",
+                    "title": "계정별 접근 범위",
+                    "markdown": "## 계정별 접근 범위\n\n**학습 모드:** 기초부터 학습\n\n서비스마다 별도 DB 계정을 쓰고 자기 데이터에만 권한을 줍니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 DB 계정이 접근할 수 있는 테이블을 정하세요.",
+                    "mastery": {
+                      "level": "unknown",
+                      "confidence": 0,
+                      "evidence": []
+                    },
+                    "references": [
+                      {
+                        "sourceId": "guide",
+                        "title": "서비스 자료",
+                        "url": "https://example.invalid/guide",
+                        "locator": "제1장",
+                        "n": 1
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "quiz",
+                "id": "chapter-2/quiz",
+                "quizId": "chapter-2",
+                "items": [
+                  {
+                    "objectiveId": "assign-database-privileges",
+                    "question": "대출 서비스의 DB 계정에 어떤 권한을 주어야 할까요?",
+                    "options": [
+                      "대출 서비스가 소유한 데이터에 대한 권한",
+                      "서버의 모든 테이블에 대한 권한"
+                    ],
+                    "claimIds": [
+                      "chapter-2-section-1-block-1"
+                    ],
+                    "id": "chapter-2-quiz-1",
+                    "conceptIds": [
+                      "db-access-control"
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "exercise",
+                "id": "chapter-2/exercise",
+                "exerciseId": "chapter-2-practice",
+                "spec": {
+                  "schemaVersion": "practice-spec-public/1",
+                  "id": "chapter-2-practice",
+                  "chapterId": "chapter-2",
+                  "conceptIds": [
+                    "db-access-control"
+                  ],
+                  "objectiveIds": [
+                    "assign-database-privileges"
+                  ],
+                  "title": "DB 계정 배정",
+                  "problem": "테이블을 소유한 서비스 이름을 출력하세요.",
+                  "deliverable": {
+                    "kind": "stdio",
+                    "entry": "src/Main.java"
+                  },
+                  "language": "java",
+                  "runtime": {
+                    "image": "java-21"
+                  },
+                  "limits": {
+                    "timeMs": 2000,
+                    "memoryMb": 256,
+                    "network": false
+                  },
+                  "starterFiles": [
+                    {
+                      "path": "src/Main.java",
+                      "content": "public class Main { public static void main(String[] a) {} }"
+                    }
+                  ],
+                  "publicExamples": [
+                    {
+                      "id": "ex1",
+                      "input": "loan-records\n",
+                      "expected": "loan-service\n"
+                    }
+                  ],
+                  "criteria": [
+                    {
+                      "id": "c1",
+                      "description": "숨김 테스트 전부 통과",
+                      "measure": "all_hidden_pass",
+                      "objectiveId": "assign-database-privileges"
+                    }
+                  ],
+                  "adapter": {
+                    "id": "mock-practice-v1",
+                    "version": 1
+                  },
+                  "hiddenSetId": "chapter-2-hidden",
                   "hiddenCaseCount": 1
                 }
               }

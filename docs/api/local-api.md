@@ -50,8 +50,8 @@ resume an interrupted job.
 | GET `/api/jobs/:id/outline` | 200 `{curriculum,approved}` | `local-api-outline.schema.json` |
 | POST `/api/jobs/:id/outline/approve` | 200 `{curriculum,approved:true}` | `local-api-outline.schema.json` |
 | POST `/api/jobs/:id/publish/approve` | 200 `{"approved":true}` | `local-api-publish-approval.schema.json` |
-| GET `/api/jobs/:id/draft` | 200 `{chapters:[{id,title,intro,steps}]}` with optional chapter `objectives` at publish review or after publication | `local-api-lesson.schema.json` |
-| GET `/api/jobs/:id/lesson` | 200 `{chapters:[{id,title,intro,steps}]}` with optional chapter `objectives` | `local-api-lesson.schema.json` |
+| GET `/api/jobs/:id/draft` | 200 `{chapters:[{id,title,intro,steps}]}` with optional chapter `links` and `objectives` at publish review or after publication | `local-api-lesson.schema.json` |
+| GET `/api/jobs/:id/lesson` | 200 `{chapters:[{id,title,intro,steps}]}` with optional chapter `links` and `objectives` | `local-api-lesson.schema.json` |
 | GET `/api/jobs/:id/textbook` | 200 `{manifest,chapters,quizzes,exercises}` | `local-api-textbook.schema.json` |
 | POST `/api/jobs/:id/quiz/:quizId/answers` | 200 `{quizId,score,total,results,mastery}` | `local-api-quiz-answers.schema.json` → `local-api-quiz-grade.schema.json` |
 | GET `/api/jobs/:id/quiz-attempts` | 200 `{attempts:[…]}` | `local-api-quiz-attempts.schema.json` |
@@ -174,16 +174,35 @@ same reader-facing form as section Markdown. The title, section anchors and
 headings, section content, and reference appendix are excluded. A chapter with
 no introductory text has `"intro": ""`.
 
+In both intro and section Markdown, a link to `./<chapterId>.md` uses the
+target chapter's title as its label and `#step/<chapterId>/content` as its
+destination when that chapter belongs to this lesson. For example,
+`[chapter-1](./chapter-1.md)` becomes
+`[서비스 경계 살펴보기](#step/chapter-1/content)` for a chapter with that title.
+Markdown metacharacters in the title are escaped for display. A link to an
+unknown chapter file becomes its original label as plain text. Source citations
+such as `#source-…`, absolute URLs, and other link destinations keep their targets.
+
+A chapter with rewritten intro links includes a `links` array in document
+order, with one entry per occurrence. For the example above the entry is
+`{"text":"서비스 경계 살펴보기","stepId":"chapter-1/content"}`. The field is
+omitted when the intro has no matching links. Section links appear only in
+section Markdown.
+
 When the reviewed outcomes are available, the chapter also has an `objectives`
 array of `{id,outcome}` entries in the chapter's curriculum `objectiveIds`
-order. The field is omitted when the outcomes cannot be resolved.
+order. In that case the section Markdown omits the leading `**목표:**` lines
+under `**학습 모드:**`. It keeps the heading, learning mode, and all body and
+activity text. When the outcomes cannot be resolved, the chapter omits
+`objectives` and the sections keep their published goal lines.
 
 Each chapter has three ordered steps. The `content` step supplies
 the full chapter Markdown and ordered `sections`. Each section has
 `id`, `title`, `markdown`, `mastery`, and `references`. Section Markdown
 runs from its heading through its blocks and activity, with sentence punctuation
-in reader-facing form. Full chapter Markdown preserves the published file’s
-escaping and includes the chapter-level reference appendix. Section mastery contains
+in reader-facing form. The content step’s full `markdown` preserves the
+published chapter file, including its relative chapter links, `**목표:**`
+lines, escaping, and reference appendix. Section mastery contains
 `{level,confidence,evidence:[{notePath,concept,reason}]}`. Each reference
 contains `{sourceId,title,url,locator,n}` and appears once, in order of first
 citation in the section. Its `n` matches the chapter’s 출처 number, including

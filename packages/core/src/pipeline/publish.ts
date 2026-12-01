@@ -163,17 +163,19 @@ export async function readTextbookLesson(out: string, expectedDigest?: string, s
 
 function projectLesson({ content, sources, claims }: ReturnType<typeof decodeBundle>, pack?: SourcePack) {
   const byId = new Map(pack?.objectives.map(({ id, outcome }) => [id, { id, outcome }]));
+  const targets = new Map(content.manifest.chapters.map(({ id, title }) => [id, { text: title, stepId: lessonStepIds(id).content }]));
   return LocalApiLessonSchema.parse({
     chapters: content.chapters.map(({ id, markdown }, i) => {
       const chapter = content.manifest.chapters[i];
       const quiz = content.quizzes[i];
       const spec = content.exercises[i];
       const steps = lessonStepIds(id);
-      const { intro, sections } = lessonChapterMarkdown(chapter, markdown, claims, sources);
       const objectives = chapter.objectiveIds.map((id) => byId.get(id));
+      const hasObjectives = objectives.every((objective) => objective !== undefined);
+      const { sections, ...introduction } = lessonChapterMarkdown(chapter, markdown, claims, sources, targets, hasObjectives);
       return {
-        id, title: chapter.title, intro,
-        ...(objectives.every((objective) => objective !== undefined) && { objectives }),
+        id, title: chapter.title, ...introduction,
+        ...(hasObjectives && { objectives }),
         steps: [
           { type: "content", id: steps.content, markdown, sections },
           { type: "quiz", id: steps.quiz, quizId: quiz.chapterId, items: publicQuizItems(quiz) },

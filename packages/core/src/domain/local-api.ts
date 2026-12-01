@@ -64,6 +64,10 @@ export const LocalApiLessonSchema = z.strictObject({
     id: IdSchema,
     title: readerChapter.shape.title,
     intro: z.string(),
+    links: z.array(z.strictObject({
+      text: readerChapter.shape.title,
+      stepId: z.string().max(72).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*\/content(?![\s\S])/),
+    })).min(1).optional(),
     objectives: z.array(SourcePackSchema.shape.objectives.element.pick({ id: true, outcome: true })).min(1).max(2).optional(),
     steps: z.tuple([
       z.strictObject({

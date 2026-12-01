@@ -60,6 +60,20 @@ function readerSectionMarkdown(markdown: string): string {
   })).join("\n");
 }
 
+type ChapterLink = { text: string; stepId: string };
+
+function readerMarkdownWithChapterLinks(markdown: string, targets: ReadonlyMap<string, ChapterLink>, links?: ChapterLink[]) {
+  // Rendered links have single-line labels. Authored brackets are already literal
+  // text after readerSectionMarkdown, so a link example in prose stays literal.
+  return readerSectionMarkdown(markdown).replace(/(?<!!)\[([^\[\]\n]*)\]\(\.\/([^/\\?#()\s]+)\.md\)/g,
+    (_match, label: string, id: string) => {
+      const target = targets.get(id);
+      if (!target) return label;
+      links?.push(target);
+      return `[${readerSectionMarkdown(markdownText(target.text))}](#step/${target.stepId})`;
+    });
+}
+
 function promptKey(text: string): string {
   const normalized = normalizeReviewedText(text);
   return normalized.replace(/[.!?。！？]+$/u, "").trimEnd() || normalized;
@@ -86,6 +100,7 @@ function sourceNumber(numbers: Map<string, number>, id: string) {
 export function lessonChapterMarkdown(
   chapter: TextbookManifest["chapters"][number], markdown: string,
   claims: readonly SupportedClaim[], sources: ReadonlyMap<string, Bibliography["sources"][number]>,
+  targets: ReadonlyMap<string, ChapterLink>, hasObjectives: boolean,
 ) {
   const appendixStart = markdown.lastIndexOf(`\n\n${referencesHeading}\n\n`);
   if (appendixStart < 0) throw new CheckpointError("PUBLISHED_OUTPUT");
@@ -98,7 +113,8 @@ export function lessonChapterMarkdown(
   });
   const title = `# ${markdownText(chapter.title)}\n\n`;
   if (!body.startsWith(title)) throw new CheckpointError("PUBLISHED_OUTPUT");
-  const intro = readerSectionMarkdown(body.slice(title.length, spans[0].start));
+  const links: ChapterLink[] = [];
+  const intro = readerMarkdownWithChapterLinks(body.slice(title.length, spans[0].start), targets, links);
   const numbers = new Map<string, number>();
   const sections = chapter.sections.map(({ id, title, mastery }, i) => {
     const markdown = body.slice(spans[i].heading, spans[i + 1]?.start);
@@ -112,9 +128,12 @@ export function lessonChapterMarkdown(
       const { title, url, locator } = source;
       return { sourceId, title, url, locator, n: sourceNumber(numbers, sourceId) };
     });
-    return { id, title, markdown: readerSectionMarkdown(markdown), mastery, references };
+    const sectionMarkdown = hasObjectives
+      ? markdown.replace(/^(## [^\n]+\n\n\*\*학습 모드:\*\*[^\n]*)(?:\n\*\*목표:\*\*[^\n]*)+/, "$1")
+      : markdown;
+    return { id, title, markdown: readerMarkdownWithChapterLinks(sectionMarkdown, targets), mastery, references };
   });
-  return { intro, sections };
+  return { intro, ...(links.length > 0 && { links }), sections };
 }
 
 function referencedNotes(curriculum: TextbookManifest["chapters"], profile: LearnerProfile): TextbookManifest["referencedNotes"] {

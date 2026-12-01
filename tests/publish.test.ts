@@ -11,7 +11,7 @@ import {
   prepareStudyInput, runTextbookPipeline, TextbookManifestSchema, VerificationReportSchema,
 } from "@study-builder/core";
 import type { LearnerProfile, PracticeAdapter, PracticeSpec, Provider } from "@study-builder/core";
-import { renderBundle } from "../packages/core/src/pipeline/render.js";
+import { lessonChapterMarkdown, markdownText, renderBundle } from "../packages/core/src/pipeline/render.js";
 import { readTextbookLesson } from "../packages/core/src/pipeline/publish.js";
 
 const prefix = ["request", "profile", "curriculum", "drafts", "verification", "assessments"];
@@ -199,7 +199,7 @@ describe("textbook publication", () => {
       expect(content.markdown).toBe(await readFile(bundlePath(published.markdown.path), "utf8"));
       expect(content.sections.map(({ id }) => id)).toEqual(published.sections.map(({ id }) => id));
       for (const [j, section] of content.sections.entries()) {
-        const { id, title, mastery } = published.sections[j];
+        const { id, title, mastery, objectiveId } = published.sections[j];
         expect(section).toMatchObject({ id, title, mastery });
         expect(section.markdown.startsWith(`## ${title}\n\n`)).toBe(true);
         expect(section.markdown).toContain("**가상 예시·질문:**");
@@ -207,7 +207,11 @@ describe("textbook publication", () => {
         const next = published.sections[j + 1];
         const end = next ? `<a id="${next.id}"></a>` : "## 참고 자료";
         const bookSection = content.markdown.split(`<a id="${id}"></a>\n\n`)[1].split(`\n\n${end}`)[0];
-        expect(section.markdown).toBe(bookSection.replace(/\\([.:()])/g, "$1"));
+        const original = bookSection.replace(/\\([.:()])/g, "$1");
+        const outcome = chapter.objectives?.find((objective) => objective.id === objectiveId)?.outcome;
+        const goalLine = `\n**목표:** ${outcome}\n`;
+        expect(original).toContain(goalLine);
+        expect(section.markdown).toBe(original.replace(goalLine, "\n"));
         const cites = [...section.markdown.matchAll(/\[출처 (\d+)\]\(#source-([a-z0-9-]+)\)/gu)];
         const expected = new Map(cites.map(([, n, sourceId]) => {
           const { title, url, locator } = bibliography.sources.find(({ id }) => id === sourceId)!;
@@ -219,6 +223,43 @@ describe("textbook publication", () => {
     }
     // Chapter two shares the first cited source across both sections.
     expect(chapters[1].steps[0].sections.map(({ references }) => references.map(({ n }) => n))).toEqual([[1, 2], [1]]);
+  });
+
+  it("rewrites chapter-file links in reader Markdown and records only intro links in order", async () => {
+    const { manifest } = await run({ caps: { chapters: 2, sectionsPerChapter: 1 } });
+    const [first, second] = manifest.chapters;
+    const firstLink = { text: "서비스 [경계]\\", stepId: first.id + "/content" };
+    const secondLink = { text: second.title, stepId: second.id + "/content" };
+    const targets = new Map([[first.id, firstLink], [second.id, secondLink]]);
+    const firstFile = `[첫 장](./${first.id}.md)`;
+    const secondFile = `[다음 장](./${second.id}.md)`;
+    const firstFragment = `[서비스 &#91;경계&#93;&#92;](#step/${firstLink.stepId})`;
+    const secondFragment = `[${second.title}](#step/${secondLink.stepId})`;
+    const missing = "[자료 찾기](./missing.md)";
+    const otherLinks = "[출처 1](#source-example) [외부](https://example.com/file.md) [파일](./notes/file.md)";
+    const intro = `${secondFile}, ${missing}, ${firstFile}, ${secondFile}. ${otherLinks}`;
+    const section = second.sections[0];
+    const sectionStart = `## ${markdownText(section.title)}\n\n**학습 모드:** 핵심 복습`;
+    const activity = "**활동:** 다음 목표를 설명하세요.";
+    const bodyGoal = "**목표:** 활동에서 세운 목표";
+    const markdown = [
+      `# ${markdownText(second.title)}`, intro, `<a id="${section.id}"></a>`,
+      `${sectionStart}\n**목표:** 첫째\n**목표:** 둘째`, `${firstFile} / ${missing}`,
+      activity, bodyGoal, "## 참고 자료", otherLinks,
+    ].join("\n\n");
+
+    const projection = lessonChapterMarkdown(second, markdown, [], new Map(), targets, true);
+    expect(projection.intro).toBe(`${secondFragment}, 자료 찾기, ${firstFragment}, ${secondFragment}. ${otherLinks}`);
+    expect(projection.links).toEqual([secondLink, firstLink, secondLink]);
+    expect(projection.sections[0].markdown).toBe([
+      `## ${section.title}\n\n**학습 모드:** 핵심 복습`, `${firstFragment} / 자료 찾기`, activity, bodyGoal,
+    ].join("\n\n"));
+    expect(projection.sections[0]).not.toHaveProperty("links");
+
+    const unknownIntro = lessonChapterMarkdown(second, markdown.replace(intro, missing), [], new Map(), targets, false);
+    expect(unknownIntro.intro).toBe("자료 찾기");
+    expect(unknownIntro).not.toHaveProperty("links");
+    expect(unknownIntro.sections[0].markdown).toContain("**목표:** 첫째\n**목표:** 둘째");
   });
 
   it("renders titles and illustrations as literal text, not as new headings, HTML, or links", async () => {

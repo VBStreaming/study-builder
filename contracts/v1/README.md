@@ -11,7 +11,13 @@ The local HTTP API uses `generation-job` for job details and each entry in
 publish review. Both awaiting states include the last completed stage and
 fractional progress. Job failures and HTTP errors include a Korean message.
 Draft review and published lessons share the lesson contract, including
-ordered section Markdown, mastery evidence, and citation records. Quiz
+ordered section Markdown, mastery evidence, and citation records. A chapter
+intro uses the target chapter's title for prerequisite links and points to
+`#step/<chapter-id>/content`. When links are present, the chapter's `links`
+array lists their `text` and `stepId` in intro order. Sections omit the
+generated `**목표:**` line when the chapter includes structured `objectives`
+and keep it when those objectives are unavailable. The content step's full
+`markdown` preserves the published chapter text. Quiz
 attempt history includes each submitted selection and its `correct` flag,
 plus score, total, identity, and time. Progress includes mastery, marked
 step IDs, and timestamped exercise actions. Exercise run and submit share the

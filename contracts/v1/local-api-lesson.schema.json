@@ -23,6 +23,31 @@
           "intro": {
             "type": "string"
           },
+          "links": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "pattern": "\\S"
+                },
+                "stepId": {
+                  "type": "string",
+                  "maxLength": 72,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*\\/content(?![\\s\\S])"
+                }
+              },
+              "required": [
+                "text",
+                "stepId"
+              ],
+              "additionalProperties": false
+            }
+          },
           "objectives": {
             "minItems": 1,
             "maxItems": 2,
