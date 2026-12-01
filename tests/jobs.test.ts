@@ -220,7 +220,7 @@ describe("local generation jobs", () => {
     await waitForJob(service, id, "done");
 
     const { chapters } = await service.getLesson(id);
-    const { manifest } = await service.getTextbook(id);
+    const { manifest, quizzes } = await service.getTextbook(id);
     const outcomes = new Map(pack.objectives.map(({ id, outcome }) => [id, outcome]));
     expect(chapters.map(({ objectives }) => objectives)).toEqual(manifest.chapters.map(({ objectiveIds }) =>
       objectiveIds.map((id) => ({ id, outcome: outcomes.get(id) }))));
@@ -240,6 +240,12 @@ describe("local generation jobs", () => {
         expect(section.markdown).toContain(goalLine);
         section.markdown = section.markdown.replace(goalLine, "\n");
       }
+      for (const [j, item] of chapter.steps[1].items.entries()) {
+        expect(item.question).toBe(quizzes[i].items[j].question);
+        const goal = ` 목표: ${outcomes.get(item.objectiveId)}`;
+        expect(item.question).toContain(goal);
+        item.question = item.question.replace(goal, "");
+      }
     }
     expect(comparison.chapters).toStrictEqual(chapters.map(({ objectives, ...chapter }) => chapter));
     await rename(sources, sources + ".moved");
@@ -249,6 +255,41 @@ describe("local generation jobs", () => {
     const stages = join(root, id, ".study", "stages");
     await rename(stages, stages + ".moved");
     expect(await service.getLesson(id)).toStrictEqual(withoutObjectives);
+  });
+
+  it("projects only the quiz item's own repeated goal and preserves its review and scenario", async () => {
+    const sources = join(root, "colors.json");
+    const pack = SourcePackSchema.parse(JSON.parse(await readFile("fixtures/packs/colors.v1.json", "utf8")));
+    const outcome = "RGB(A)를 읽는다. [00]과 FF를 구별한다.";
+    pack.objectives[0].outcome = outcome;
+    await writeFile(sources, JSON.stringify(pack));
+
+    const prompt = "학습서에서 확인한 설명은 무엇인가요?";
+    const review = "이미 아는 내용을 짧게 복습합니다. 가상 프로젝트: 서비스 API.";
+    const questions = [
+      `${prompt} 목표: ${outcome} 목표: ${outcome}  ${review}`,
+      `${prompt} 목표: ${outcome}`,
+    ];
+    const mock = createMockProvider();
+    const provider: Provider = { async generate(request, signal) {
+      const result = await mock.generate(request, signal);
+      if (request.stage !== "assess") return result;
+      const proposal = JSON.parse(result);
+      for (const [i, question] of questions.entries()) proposal.items[i].question = question;
+      return JSON.stringify(proposal);
+    } };
+    const service = createJobService({ root, provider });
+    const { id } = await service.createJob({ topic: "colors", sources, requirePublishApproval: true });
+    await waitForJob(service, id, "awaiting_publish_approval");
+    const draft = await service.getDraft(id);
+    const items = draft.chapters[0].steps[1].items;
+    expect(items.map(({ objectiveId }) => objectiveId)).toEqual(pack.objectives.map(({ id }) => id));
+    expect(items.map(({ question }) => question)).toEqual([`${prompt} ${review}`, questions[1]]);
+
+    await service.approvePublish(id);
+    await waitForJob(service, id, "done");
+    expect(await service.getLesson(id)).toEqual(draft);
+    expect((await service.getTextbook(id)).quizzes[0].items.map(({ question }) => question)).toEqual(questions);
   });
 
   it("records a committed outline decision outside its pause and honors it when a retry reaches the gate", async () => {

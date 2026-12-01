@@ -193,8 +193,12 @@ When the reviewed outcomes are available, the chapter also has an `objectives`
 array of `{id,outcome}` entries in the chapter's curriculum `objectiveIds`
 order. In that case the section Markdown omits the leading `**목표:**` lines
 under `**학습 모드:**`. It keeps the heading, learning mode, and all body and
-activity text. When the outcomes cannot be resolved, the chapter omits
-`objectives` and the sections keep their published goal lines.
+activity text. In both `/lesson` and `/draft`, each quiz question also omits
+the `목표: <outcome>` sentence matching the item's `objectiveId`. The prompt
+and any review or scenario text stay together. When the outcomes cannot be
+resolved, the chapter omits `objectives` and both section goal lines and quiz
+goal sentences remain visible. Published quiz files, `/textbook` quiz items,
+and `export-preview` quizzes always carry the full question.
 
 Each chapter has three ordered steps. The `content` step supplies
 the full chapter Markdown and ordered `sections`. Each section has

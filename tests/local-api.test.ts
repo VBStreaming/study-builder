@@ -81,13 +81,23 @@ function expectReaderProjection({ chapters }: ReturnType<typeof LocalApiLessonSc
   expect(second.intro).not.toContain(`./${first.id}.md`);
   expect(second.steps[0].markdown).toContain(`**먼저 읽을 장:** [${first.id}](./${first.id}.md)`);
 
-  for (const { steps: [content] } of chapters) {
+  const body = second.steps[0].sections[0].markdown;
+  expect(body).toContain(`[${first.title}](#step/${stepId})에서 배운 예를 떠올리고 추가 연습에 쓸 질문을 적어 보세요.`);
+  expect(body).not.toMatch(/\.\/(?:chapter-1|missing)\.md/);
+  expect(second.steps[0].markdown).toContain("[리소스 복습](./chapter-1.md)");
+  expect(second.steps[0].markdown).toContain("[추가 연습](./missing.md)");
+
+  for (const { steps: [content, quiz] } of chapters) {
     expect(content.markdown.match(/^\*\*목표:\*\* .+$/gm)).toHaveLength(content.sections.length);
     for (const section of content.sections) {
       expect(section.markdown.split("\n").slice(0, 3)).toEqual([
         `## ${section.title}`, "", expect.stringMatching(/^\*\*학습 모드:\*\* .+/),
       ]);
       expect(section.markdown).not.toContain("**목표:**");
+    }
+    for (const { question } of quiz.items) {
+      expect(question).toMatch(/^다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요\?(?: \S|$)/);
+      expect(question).not.toContain("목표:");
     }
   }
 }
@@ -446,16 +456,23 @@ describe("local HTTP API", () => {
     expect(lesson.chapters.map(({ id }) => id)).toEqual(book.chapters.map(({ id }) => id));
     expect(lesson.chapters.map(({ objectives }) => objectives)).toEqual(await reviewedObjectives(book.manifest));
     expectReaderProjection(lesson);
-    for (const [i, { id, title, intro, steps }] of lesson.chapters.entries()) {
+    for (const [i, { id, title, intro, objectives, steps }] of lesson.chapters.entries()) {
       const { markdown, title: chapterTitle, sections } = book.chapters[i];
       const quiz = book.quizzes[i];
       const exercise = book.exercises[i];
       expect(title).toBe(chapterTitle);
       expect(intro).toContain("**적용 맥락:** 가상의 대출 서비스에서");
       expect(intro).not.toMatch(/^#{1,2} |<a id=|학습 모드|참고 자료|\\\./m);
+      const readerItems = quiz.items.map((item) => {
+        const outcome = objectives?.find(({ id }) => id === item.objectiveId)?.outcome;
+        expect(outcome).toBeDefined();
+        const goal = ` 목표: ${outcome}`;
+        expect(item.question).toContain(goal);
+        return { ...item, question: item.question.replace(goal, "") };
+      });
       expect(steps).toEqual([
         { type: "content", id: id + "/content", markdown, sections: steps[0].sections },
-        { type: "quiz", id: id + "/quiz", quizId: quiz.id, items: quiz.items },
+        { type: "quiz", id: id + "/quiz", quizId: quiz.id, items: readerItems },
         { type: "exercise", id: id + "/exercise", exerciseId: exercise.id, spec: exercise },
       ]);
       expect(steps[0].sections.map(({ id, title, mastery }) => ({ id, title, mastery }))).toEqual(

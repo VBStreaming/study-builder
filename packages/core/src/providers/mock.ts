@@ -60,14 +60,20 @@ function draft(input: DraftProviderInput, variant: 0 | 1): DraftProposal {
   const scenario = contextScenario(input.context);
   return {
     chapterId: input.chapterId,
-    sections: input.sections.map(({ id, conceptId, level, conceptLabel }) => {
+    sections: input.sections.map(({ id, conceptId, level, conceptLabel }, index) => {
       const fact = input.facts.find((candidate) => candidate.conceptId === conceptId);
+      const blocks: DraftProposal["sections"][number]["blocks"] = [
+        ...(fact ? [{ kind: "claim" as const, factId: fact.id, sourceId: fact.sourceId, statement: fact.statement }] : []),
+        { kind: "illustration", prompt: `${conceptLabel}: ${reviewPrompts[level][variant]}${scenario}` },
+      ];
+      if (input.chapterId === "chapter-2" && index === 0 && (conceptId === "shared-database" || conceptId === "data-boundary")) {
+        blocks.push({
+          kind: "illustration",
+          prompt: "[리소스 복습](./chapter-1.md)에서 배운 예를 떠올리고 [추가 연습](./missing.md)에 쓸 질문을 적어 보세요.",
+        });
+      }
       return {
-        id,
-        blocks: [
-          ...(fact ? [{ kind: "claim" as const, factId: fact.id, sourceId: fact.sourceId, statement: fact.statement }] : []),
-          { kind: "illustration", prompt: `${conceptLabel}: ${reviewPrompts[level][variant]}${scenario}` },
-        ],
+        id, blocks,
       };
     }),
   };

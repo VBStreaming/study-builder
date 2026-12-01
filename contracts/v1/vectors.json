@@ -3245,18 +3245,18 @@
             "chapterId": "chapter-1",
             "items": [
               {
-                "objectiveId": "describe-rest",
-                "question": "Which statement is supported?",
+                "objectiveId": "identify-data-owner",
+                "question": "다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요? 목표: 주어진 데이터의 소유 서비스를 정하고, 다른 서비스가 데이터를 직접 수정하지 않도록 요청 경로를 제안한다. 이전에 배운 개념에서 이어지는 점을 찾습니다.",
                 "options": [
-                  "A reviewed technical statement.",
-                  "Not enough information."
+                  "담당 서비스가 자기 데이터를 수정한다.",
+                  "모든 서비스가 같은 데이터를 직접 수정한다."
                 ],
                 "claimIds": [
                   "chapter-1-section-1-block-1"
                 ],
                 "id": "chapter-1-quiz-1",
                 "conceptIds": [
-                  "rest"
+                  "data-boundary"
                 ]
               }
             ],
@@ -3839,18 +3839,18 @@
                 "quizId": "chapter-1",
                 "items": [
                   {
-                    "objectiveId": "describe-rest",
-                    "question": "Which statement is supported?",
+                    "objectiveId": "identify-data-owner",
+                    "question": "다음 목표를 검토할 때, 학습서에서 확인한 설명은 무엇인가요? 이전에 배운 개념에서 이어지는 점을 찾습니다.",
                     "options": [
-                      "A reviewed technical statement.",
-                      "Not enough information."
+                      "담당 서비스가 자기 데이터를 수정한다.",
+                      "모든 서비스가 같은 데이터를 직접 수정한다."
                     ],
                     "claimIds": [
                       "chapter-1-section-1-block-1"
                     ],
                     "id": "chapter-1-quiz-1",
                     "conceptIds": [
-                      "rest"
+                      "data-boundary"
                     ]
                   }
                 ]
@@ -3935,12 +3935,12 @@
               {
                 "type": "content",
                 "id": "chapter-2/content",
-                "markdown": "# 서비스별 데이터베이스 권한\n\n**먼저 읽을 장:** [chapter-1](./chapter-1.md)\n\n<a id=\"chapter-2-section-1\"></a>\n\n## 계정별 접근 범위\n\n**학습 모드:** 기초부터 학습\n**목표:** 두 서비스에 서로 다른 DB 계정을 배정하고 각 계정이 접근할 수 있는 테이블의 범위를 정한다\\.\n\n서비스마다 별도 DB 계정을 쓰고 자기 데이터에만 권한을 줍니다\\. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 DB 계정이 접근할 수 있는 테이블을 정하세요\\.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
+                "markdown": "# 서비스별 데이터베이스 권한\n\n**먼저 읽을 장:** [chapter-1](./chapter-1.md)\n\n<a id=\"chapter-2-section-1\"></a>\n\n## 계정별 접근 범위\n\n**학습 모드:** 기초부터 학습\n**목표:** 두 서비스에 서로 다른 DB 계정을 배정하고 각 계정이 접근할 수 있는 테이블의 범위를 정한다\\.\n\n서비스마다 별도 DB 계정을 쓰고 자기 데이터에만 권한을 줍니다\\. [출처 1](#source-guide)\n\n**가상 예시·질문:** [리소스 복습](./chapter-1.md)에서 배운 예를 떠올리고 [추가 연습](./missing.md)에 쓸 질문을 적어 보세요\\.\n\n**활동:** 대출 서비스의 DB 계정이 접근할 수 있는 테이블을 정하세요\\.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
                 "sections": [
                   {
                     "id": "chapter-2-section-1",
                     "title": "계정별 접근 범위",
-                    "markdown": "## 계정별 접근 범위\n\n**학습 모드:** 기초부터 학습\n\n서비스마다 별도 DB 계정을 쓰고 자기 데이터에만 권한을 줍니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 DB 계정이 접근할 수 있는 테이블을 정하세요.",
+                    "markdown": "## 계정별 접근 범위\n\n**학습 모드:** 기초부터 학습\n\n서비스마다 별도 DB 계정을 쓰고 자기 데이터에만 권한을 줍니다. [출처 1](#source-guide)\n\n**가상 예시·질문:** [서비스 경계 살펴보기](#step/chapter-1/content)에서 배운 예를 떠올리고 추가 연습에 쓸 질문을 적어 보세요.\n\n**활동:** 대출 서비스의 DB 계정이 접근할 수 있는 테이블을 정하세요.",
                     "mastery": {
                       "level": "unknown",
                       "confidence": 0,

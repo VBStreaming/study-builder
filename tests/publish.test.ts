@@ -160,6 +160,7 @@ describe("textbook publication", () => {
         }
       }
       for (const item of quiz.items) {
+        expect(item.question).toContain("목표: ");
         expect(chapter.objectiveIds).toContain(item.objectiveId);
         expect(item.options[item.correctIndex]).toBeDefined();
         expect(item.claimIds.every((id) => claims.some((claim) => claim.id === id))).toBe(true);
@@ -211,7 +212,15 @@ describe("textbook publication", () => {
         const outcome = chapter.objectives?.find((objective) => objective.id === objectiveId)?.outcome;
         const goalLine = `\n**목표:** ${outcome}\n`;
         expect(original).toContain(goalLine);
-        expect(section.markdown).toBe(original.replace(goalLine, "\n"));
+        const knownLink = "[리소스 복습](./chapter-1.md)";
+        const missingLink = "[추가 연습](./missing.md)";
+        if (id === "chapter-2-section-1") {
+          expect(original).toContain(knownLink);
+          expect(original).toContain(missingLink);
+        }
+        expect(section.markdown).toBe(original.replace(goalLine, "\n")
+          .replace(knownLink, `[${chapters[0].title}](#step/chapter-1/content)`)
+          .replace(missingLink, "추가 연습"));
         const cites = [...section.markdown.matchAll(/\[출처 (\d+)\]\(#source-([a-z0-9-]+)\)/gu)];
         const expected = new Map(cites.map(([, n, sourceId]) => {
           const { title, url, locator } = bibliography.sources.find(({ id }) => id === sourceId)!;
@@ -260,6 +269,19 @@ describe("textbook publication", () => {
     expect(unknownIntro.intro).toBe("자료 찾기");
     expect(unknownIntro).not.toHaveProperty("links");
     expect(unknownIntro.sections[0].markdown).toContain("**목표:** 첫째\n**목표:** 둘째");
+  });
+
+  it("preserves only inline links to sibling chapter IDs in authored body text", () => {
+    const text = "*복습:* [예 <1> & 예 *2*](./chapter-1.md), [추가](./missing.md).";
+    expect(markdownText(text, true)).toBe(String.raw`\*복습\:\* [예 &lt;1&gt; &amp; 예 \*2\*](./chapter-1.md), [추가](./missing.md)\.`);
+    for (const literal of [
+      "[예](../chapter-1.md)", "[예](./dir/chapter-1.md)", "[예](./chapter-1.md#part)",
+      "[예](./chapter-1.md?x)", "[예](https://example.com/a.md)", "[예](./bad--id.md)",
+      "![예](./chapter-1.md)", "\\[예](./chapter-1.md)", "[한\n줄](./chapter-1.md)",
+      "[](./chapter-1.md)", "[ ](./chapter-1.md)",
+    ]) {
+      expect(markdownText(literal, true)).toBe(markdownText(literal));
+    }
   });
 
   it("renders titles and illustrations as literal text, not as new headings, HTML, or links", async () => {
@@ -368,6 +390,29 @@ describe("textbook publication", () => {
     await writeFile(intentPath(), canonicalJson({ ...intent, algorithmVersion: 2 }) + "\n");
     await writeFile(receiptPath(), canonicalJson({ ...receipt, algorithmVersion: 2 }) + "\n");
     await expect(run({ caps, resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
+  });
+
+  it("resumes an older version 2 book with literal chapter-file links and its original proof", async () => {
+    const fresh = await run();
+    const input = await prepareStudyInput({ topic: "MSA" });
+    const legacy = renderBundle(input, fresh.outputs, 2, { literalChapterLinks: true });
+    const legacyMarkdown = legacy.files.get("chapters/chapter-2.md")!.toString();
+    expect(legacyMarkdown).toContain(markdownText("[리소스 복습](./chapter-1.md)"));
+    const manifestDigest = createHash("sha256").update(legacy.files.get("manifest.json")!).digest("hex");
+    expect(manifestDigest).not.toBe(fresh.receipt.manifestDigest);
+    for (const [path, bytes] of legacy.files) await writeFile(bundlePath(path), bytes);
+    const receipt = { ...fresh.receipt, manifestDigest };
+    const { status: _status, ...intent } = receipt;
+    await writeFile(intentPath(), canonicalJson(intent) + "\n");
+    await writeFile(receiptPath(), canonicalJson(receipt) + "\n");
+    const before = await snapshot(bundlePath());
+    const provider = noReplay();
+    expect((await run({ resume: true }, provider)).receipt).toEqual(receipt);
+    expect(await snapshot(bundlePath())).toEqual(before);
+    expect(provider.generate).not.toHaveBeenCalled();
+
+    await writeFile(receiptPath(), canonicalJson(fresh.receipt) + "\n");
+    await expect(run({ resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
   });
 
   it("gives byte-identical fresh bundles and performs no generation on identical resume", async () => {

@@ -14,7 +14,7 @@ import {
 import type { Bibliography, ResourceRef, TextbookManifest } from "../domain/textbook.js";
 import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
 import type { SupportedClaim } from "../domain/verification.js";
-import { SCHEMA_VERSION } from "../domain/wire.js";
+import { IdSchema, SCHEMA_VERSION } from "../domain/wire.js";
 import type { JsonValue } from "../providers/port.js";
 import { canonicalJson, digestJson, sha256 } from "./canonical-json.js";
 import type { CheckpointPayload } from "./checkpoints.js";
@@ -38,15 +38,29 @@ function invalid(): never {
 const markdownPunctuation = /[\\`*_{}\[\]()#+\-.!|~:/@]/g;
 const escapedMarkdownPunctuation = new RegExp(`\\\\(${markdownPunctuation.source})`, "g");
 
-export function markdownText(text: string): string {
-  return normalizeReviewedText(text)
-    .replace(markdownPunctuation, "\\$&")
+function escapeMarkdownText(text: string): string {
+  return text.replace(markdownPunctuation, "\\$&")
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+export function markdownText(text: string, preserveChapterLinks = false): string {
+  if (!preserveChapterLinks) return escapeMarkdownText(normalizeReviewedText(text));
+  const source = text.normalize("NFC");
+  let result = "";
+  let start = 0;
+  // Match before folding whitespace so a malformed multiline label stays literal.
+  for (const match of source.matchAll(/(?<![!\\])\[([^\[\]\\\r\n]+)\]\(\.\/([a-z0-9-]{1,64})\.md\)/g)) {
+    const [link, label, id] = match;
+    if (!label.trim() || !IdSchema.safeParse(id).success) continue;
+    result += escapeMarkdownText(source.slice(start, match.index)) + `[${escapeMarkdownText(label)}](./${id}.md)`;
+    start = match.index + link.length;
+  }
+  return normalizeReviewedText(result + escapeMarkdownText(source.slice(start)));
 }
 
 function readerSectionMarkdown(markdown: string): string {
   // Only escaped characters came from authored text. Keep generated headings, labels
-  // and citations intact, and keep authored links/images, emphasis and lists literal.
+  // and citations intact while keeping escaped markup literal.
   return markdown.split("\n").map((line) => line.replace(escapedMarkdownPunctuation, (match, char: string, at: number) => {
     const next = line[at + match.length];
     const blockMarker = (at === 0 && "#-+".includes(char) && (!next || next === " " || next === "\\"))
@@ -63,8 +77,7 @@ function readerSectionMarkdown(markdown: string): string {
 type ChapterLink = { text: string; stepId: string };
 
 function readerMarkdownWithChapterLinks(markdown: string, targets: ReadonlyMap<string, ChapterLink>, links?: ChapterLink[]) {
-  // Rendered links have single-line labels. Authored brackets are already literal
-  // text after readerSectionMarkdown, so a link example in prose stays literal.
+  // Only published links retain literal brackets after readerSectionMarkdown.
   return readerSectionMarkdown(markdown).replace(/(?<!!)\[([^\[\]\n]*)\]\(\.\/([^/\\?#()\s]+)\.md\)/g,
     (_match, label: string, id: string) => {
       const target = targets.get(id);
@@ -151,6 +164,7 @@ function renderChapter(
   claims: ReadonlyMap<string, SupportedClaim>,
   context: ApplicationContextProjection | undefined,
   algorithmVersion: PublishIntent["algorithmVersion"],
+  preserveChapterLinks: boolean,
 ): Buffer {
   const sources = new Map(input.pack.sources.map((source) => [source.id, source]));
   const objectives = new Map(input.pack.objectives.map(({ id, outcome }) => [id, outcome]));
@@ -175,15 +189,15 @@ function renderChapter(
           if (activityShown) continue;
           activityShown = true;
         }
-        lines.push(`**가상 예시·질문:** ${markdownText(block.prompt)}`, "");
+        lines.push(`**가상 예시·질문:** ${markdownText(block.prompt, preserveChapterLinks)}`, "");
       } else {
         const checked = claims.get(block.id);
         if (!checked || checked.chapterId !== chapter.id || checked.sectionId !== id) return invalid();
         const n = sourceNumber(useOrder, checked.sourceId);
-        lines.push(`${markdownText(block.statement)} [출처 ${n}](#source-${checked.sourceId})`, "");
+        lines.push(`${markdownText(block.statement, preserveChapterLinks)} [출처 ${n}](#source-${checked.sourceId})`, "");
       }
     }
-    if (!activityShown) lines.push(`**활동:** ${markdownText(activity)}`, "");
+    if (!activityShown) lines.push(`**활동:** ${markdownText(activity, preserveChapterLinks)}`, "");
   }
 
   lines.push(referencesHeading, "");
@@ -207,6 +221,7 @@ export function renderBundle(
   input: StudyInput,
   outputs: ReadonlyMap<string, CheckpointPayload>,
   algorithmVersion: PublishIntent["algorithmVersion"] = PUBLISH_ALGORITHM_VERSION,
+  { literalChapterLinks = false } = {},
 ): {
   manifest: TextbookManifest;
   files: ReadonlyMap<string, Buffer>;
@@ -258,7 +273,8 @@ export function renderBundle(
           }))) return invalid();
     const paths = chapterResourcePaths(id);
     return { ...chapter,
-      markdown: add(paths.markdown, renderChapter(drafts.data.chapters[index], input, claims, context, algorithmVersion)),
+      markdown: add(paths.markdown, renderChapter(drafts.data.chapters[index], input, claims, context,
+        algorithmVersion, algorithmVersion >= 2 && !literalChapterLinks)),
       quiz: add(paths.quiz, jsonBytes(quiz)),
       exercise: add(paths.exercise, jsonBytes(exercise)),
     };

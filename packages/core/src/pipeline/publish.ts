@@ -161,6 +161,14 @@ export async function readTextbookLesson(out: string, expectedDigest?: string, s
   return projectLesson(bundle, await publishedPack(out, sources));
 }
 
+function lessonQuizQuestion(question: string, outcome: string): string {
+  const literal = outcome.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = question.split(new RegExp(`(?<!\\S)목표: ${literal}(?!\\S)`, "u"));
+  if (parts.length === 1) return question;
+  // A provider can submit a question consisting solely of the labeled goal.
+  return parts.map((part) => part.trim()).filter(Boolean).join(" ") || question;
+}
+
 function projectLesson({ content, sources, claims }: ReturnType<typeof decodeBundle>, pack?: SourcePack) {
   const byId = new Map(pack?.objectives.map(({ id, outcome }) => [id, { id, outcome }]));
   const targets = new Map(content.manifest.chapters.map(({ id, title }) => [id, { text: title, stepId: lessonStepIds(id).content }]));
@@ -173,12 +181,16 @@ function projectLesson({ content, sources, claims }: ReturnType<typeof decodeBun
       const objectives = chapter.objectiveIds.map((id) => byId.get(id));
       const hasObjectives = objectives.every((objective) => objective !== undefined);
       const { sections, ...introduction } = lessonChapterMarkdown(chapter, markdown, claims, sources, targets, hasObjectives);
+      const items = publicQuizItems(quiz);
+      if (hasObjectives) {
+        for (const item of items) item.question = lessonQuizQuestion(item.question, byId.get(item.objectiveId)!.outcome);
+      }
       return {
         id, title: chapter.title, ...introduction,
         ...(hasObjectives && { objectives }),
         steps: [
           { type: "content", id: steps.content, markdown, sections },
-          { type: "quiz", id: steps.quiz, quizId: quiz.chapterId, items: publicQuizItems(quiz) },
+          { type: "quiz", id: steps.quiz, quizId: quiz.chapterId, items },
           { type: "exercise", id: steps.exercise, exerciseId: spec.id, spec },
         ],
       };
@@ -323,21 +335,25 @@ async function prepareTextbookWork(
     const receiptPath = join(stagesDir, receiptName);
     const intentPath = join(study, "publish-intent.json");
     const recordedIntent = published ? await requiredArtifact(intentPath) : undefined;
-    let algorithmVersion: PublishIntent["algorithmVersion"] = PUBLISH_ALGORITHM_VERSION;
-    if (recordedIntent) {
-      // Reproduce the bytes of an immutable book with its original renderer.
-      const parsed = PublishIntentSchema.safeParse(parseArtifact(recordedIntent));
-      if (!parsed.success) refused();
-      algorithmVersion = parsed.data.algorithmVersion;
+    const previousIntent = recordedIntent && PublishIntentSchema.safeParse(parseArtifact(recordedIntent));
+    if (previousIntent && !previousIntent.success) refused();
+    const algorithmVersion = previousIntent?.data.algorithmVersion ?? PUBLISH_ALGORITHM_VERSION;
+    function render(literalChapterLinks = false) {
+      const book = renderBundle(input, outputs, algorithmVersion, { literalChapterLinks });
+      return { ...book, manifestDigest: sha256(book.files.get(manifestName) ?? refused()) };
     }
-    const { manifest, files } = renderBundle(input, outputs, algorithmVersion);
-    const manifestBytes = files.get(manifestName);
-    if (!manifestBytes) refused();
+    let book = render();
+    if (previousIntent?.data.algorithmVersion === 2 && book.manifestDigest !== previousIntent.data.manifestDigest) {
+      // Earlier v2 publications escaped file links in authored prose. The recorded
+      // intent must match the exact re-rendered bytes under the same upstream proof.
+      book = render(true);
+    }
+    const { manifest, files, manifestDigest } = book;
     const intent: PublishIntent = {
       schemaVersion: SCHEMA_VERSION,
       algorithmVersion,
       upstreamDigest: digestJson(identities),
-      manifestDigest: sha256(manifestBytes),
+      manifestDigest,
     };
     const receipt: PublishReceipt = { ...intent, status: "published" };
     const expectedReceipt = jsonBytes(receipt);
