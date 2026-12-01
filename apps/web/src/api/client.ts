@@ -109,7 +109,10 @@ function normLesson(v: unknown): Lesson {
   const l = isObj(v) ? v : {};
   return {
     chapters: arr(l.chapters).filter(isObj).map((c) => ({
-      id: str(c.id), title: str(c.title),
+      id: str(c.id), title: str(c.title), intro: str(c.intro),
+      ...(Array.isArray(c.objectives) ? {
+        objectives: c.objectives.filter(isObj).map((o) => ({ id: str(o.id), outcome: str(o.outcome) })),
+      } : {}),
       steps: arr(c.steps).filter(isObj).flatMap((s): LessonStep[] => {
         const id = str(s.id);
         if (s.type === "content") return [{

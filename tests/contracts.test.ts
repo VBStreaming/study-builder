@@ -53,6 +53,16 @@ describe("v1 wire contracts", () => {
     for (const value of bad) expect(schema.safeParse(value).success).toBe(false);
   });
 
+  it("requires a chapter intro, allows an empty intro and accepts omitted objectives", () => {
+    const schema = wireSchemas["local-api-lesson"];
+    const { id, title, steps } = schema.parse(vectors["local-api-lesson"].good[0]).chapters[0];
+    const accepts = (fields: Record<string, unknown>) =>
+      schema.safeParse({ chapters: [{ id, title, steps, ...fields }] }).success;
+    expect(accepts({})).toBe(false);
+    expect(accepts({ intro: "" })).toBe(true);
+    expect(accepts({ intro: "", objectives: [{ id: "identify-data-owner" }] })).toBe(false);
+  });
+
   it("serializes default mastery as unknown without inventing evidence", () => {
     const mastery = unknownMastery();
     expect(JSON.stringify(mastery)).toBe('{"level":"unknown","confidence":0,"evidence":[]}');

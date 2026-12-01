@@ -3793,11 +3793,18 @@
           {
             "id": "chapter-1",
             "title": "서비스 경계 살펴보기",
+            "intro": "**적용 맥락:** 가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다.",
+            "objectives": [
+              {
+                "id": "identify-data-owner",
+                "outcome": "주어진 데이터의 소유 서비스를 정하고, 다른 서비스가 데이터를 직접 수정하지 않도록 요청 경로를 제안한다."
+              }
+            ],
             "steps": [
               {
                 "type": "content",
                 "id": "chapter-1/content",
-                "markdown": "# 서비스 경계 살펴보기\n\n<a id=\"section-1\"></a>\n\n## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
+                "markdown": "# 서비스 경계 살펴보기\n\n**적용 맥락:** 가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다.\n\n<a id=\"section-1\"></a>\n\n## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
                 "sections": [
                   {
                     "id": "section-1",
@@ -3917,6 +3924,7 @@
           {
             "id": "chapter-1",
             "title": "서비스 경계 살펴보기",
+            "intro": "",
             "steps": [
               {
                 "type": "content",

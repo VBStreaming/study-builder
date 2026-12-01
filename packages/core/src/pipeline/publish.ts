@@ -11,6 +11,9 @@ import { LearnerProfileSchema } from "../domain/profile.js";
 import { PUBLISH_ALGORITHM_VERSION, PublishIntentSchema, PublishReceiptSchema } from "../domain/publish.js";
 import type { PublishIntent, PublishReceipt } from "../domain/publish.js";
 import { GenerateRequestSchema } from "../domain/request.js";
+import type { GenerateRequest } from "../domain/request.js";
+import { SourcePackError } from "../domain/source-pack.js";
+import type { SourcePack } from "../domain/source-pack.js";
 import { BibliographySchema, TextbookManifestSchema, textbookResources, validateTextbookManifest } from "../domain/textbook.js";
 import type { TextbookManifest } from "../domain/textbook.js";
 import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
@@ -27,7 +30,7 @@ import { createDraftStage } from "./drafts.js";
 import { prepareStudyInput } from "./intake.js";
 import { CheckpointError, validateOutputPaths, withPublicationLease } from "./output-lease.js";
 import type { OutputPaths } from "./output-lease.js";
-import { lessonSections, renderBundle } from "./render.js";
+import { lessonChapterMarkdown, renderBundle } from "./render.js";
 import { assertArtifact, entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "./stage-files.js";
 import { createVerificationStage } from "./verification.js";
 
@@ -133,21 +136,46 @@ export async function readTextbookContent(out: string, expectedDigest?: string):
   return (await readPublishedBundle(out, expectedDigest)).content;
 }
 
-export async function readTextbookLesson(out: string, expectedDigest?: string) {
-  return projectLesson(await readPublishedBundle(out, expectedDigest));
+async function resolveReviewedInput(request: GenerateRequest, sources?: string) {
+  const input = await prepareStudyInput({ ...request, sources });
+  return input.request.pack.digest === request.pack.digest ? input : undefined;
 }
 
-function projectLesson({ content, sources, claims }: ReturnType<typeof decodeBundle>) {
+async function publishedPack(out: string, sources?: string) {
+  const study = join(out, ".study");
+  const stages = join(study, "stages");
+  if (!await hasPrivateDirectory(study) || !await hasPrivateDirectory(stages)) return undefined;
+  const checkpoint = await readCommittedCheckpoint(stages, "request", 0, GenerateRequestSchema);
+  if (!checkpoint) return undefined;
+  try {
+    return (await resolveReviewedInput(checkpoint.payload, sources))?.pack;
+  } catch (error) {
+    // A published book remains readable if its source pack has been moved or replaced.
+    if (error instanceof SourcePackError) return undefined;
+    throw error;
+  }
+}
+
+export async function readTextbookLesson(out: string, expectedDigest?: string, sources?: string) {
+  const bundle = await readPublishedBundle(out, expectedDigest);
+  return projectLesson(bundle, await publishedPack(out, sources));
+}
+
+function projectLesson({ content, sources, claims }: ReturnType<typeof decodeBundle>, pack?: SourcePack) {
+  const byId = new Map(pack?.objectives.map(({ id, outcome }) => [id, { id, outcome }]));
   return LocalApiLessonSchema.parse({
     chapters: content.chapters.map(({ id, markdown }, i) => {
       const chapter = content.manifest.chapters[i];
       const quiz = content.quizzes[i];
       const spec = content.exercises[i];
       const steps = lessonStepIds(id);
+      const { intro, sections } = lessonChapterMarkdown(chapter, markdown, claims, sources);
+      const objectives = chapter.objectiveIds.map((id) => byId.get(id));
       return {
-        id, title: chapter.title,
+        id, title: chapter.title, intro,
+        ...(objectives.every((objective) => objective !== undefined) && { objectives }),
         steps: [
-          { type: "content", id: steps.content, markdown, sections: lessonSections(chapter, markdown, claims, sources) },
+          { type: "content", id: steps.content, markdown, sections },
           { type: "quiz", id: steps.quiz, quizId: quiz.chapterId, items: publicQuizItems(quiz) },
           { type: "exercise", id: steps.exercise, exerciseId: spec.id, spec },
         ],
@@ -177,10 +205,10 @@ export async function readDraftLesson(stagesDir: string, pendingDigest: string, 
   // The request checkpoint identifies the reviewed source pack by digest. Custom
   // selectors are resolved like the original intake, without re-reading a profile.
   const request = GenerateRequestSchema.parse(outputs.get("request"));
-  const input = await prepareStudyInput({ ...request, sources });
-  if (input.request.pack.digest !== request.pack.digest) return undefined;
+  const input = await resolveReviewedInput(request, sources);
+  if (!input) return undefined;
   const { manifest, files } = renderBundle(input, outputs);
-  return projectLesson(decodeBundle(manifest, files));
+  return projectLesson(decodeBundle(manifest, files), input.pack);
 }
 
 export async function readTextbook(out: string): Promise<TextbookManifest> {

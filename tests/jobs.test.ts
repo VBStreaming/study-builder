@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createJobService, createMockProvider, fixtureSelector, fixtureVaultPath, GenerationJobSchema, runTextbookPipeline,
-  TextbookContentSchema,
+  SourcePackSchema, TextbookContentSchema,
 } from "@study-builder/core";
 import type { GenerationJob, LocalJobService, Provider } from "@study-builder/core";
 
@@ -209,6 +209,36 @@ describe("local generation jobs", () => {
     await expect(service.getDraft(id)).rejects.toMatchObject({ code: "NOT_READY" });
     await rename(metadata, metadata + ".uncommitted");
     await expect(service.getDraft(id)).rejects.toMatchObject({ code: "NOT_READY" });
+  });
+
+  it("serves published lessons even when their reviewed objective outcomes become unavailable", async () => {
+    const sources = join(root, "colors.json");
+    const pack = SourcePackSchema.parse(JSON.parse(await readFile("fixtures/packs/colors.v1.json", "utf8")));
+    await writeFile(sources, JSON.stringify(pack));
+    const service = createJobService({ root });
+    const { id } = await service.createJob({ topic: "colors", sources });
+    await waitForJob(service, id, "done");
+
+    const { chapters } = await service.getLesson(id);
+    const { manifest } = await service.getTextbook(id);
+    const outcomes = new Map(pack.objectives.map(({ id, outcome }) => [id, outcome]));
+    expect(chapters.map(({ objectives }) => objectives)).toEqual(manifest.chapters.map(({ objectiveIds }) =>
+      objectiveIds.map((id) => ({ id, outcome: outcomes.get(id) }))));
+    expect(await service.getDraft(id)).toEqual({ chapters });
+
+    const withoutObjectives = { chapters: chapters.map(({ objectives, ...chapter }) => chapter) };
+    // A replacement pack can use the very same IDs for different outcomes.
+    const replacement = structuredClone(pack);
+    replacement.objectives[0].outcome = "새 팩에서 정한 다른 목표.";
+    await writeFile(sources, JSON.stringify(replacement));
+    expect(await service.getLesson(id)).toStrictEqual(withoutObjectives);
+    await rename(sources, sources + ".moved");
+    expect(await service.getDraft(id)).toStrictEqual(withoutObjectives);
+
+    await writeFile(sources, JSON.stringify(pack));
+    const stages = join(root, id, ".study", "stages");
+    await rename(stages, stages + ".moved");
+    expect(await service.getLesson(id)).toStrictEqual(withoutObjectives);
   });
 
   it("records a committed outline decision outside its pause and honors it when a retry reaches the gate", async () => {

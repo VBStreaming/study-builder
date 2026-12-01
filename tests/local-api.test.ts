@@ -12,9 +12,9 @@ import {
   CreatedJobSchema, createJobService, createMockProvider, fixtureSelector, fixtureVaultPath, GenerationJobSchema,
   LocalApiErrorSchema, LocalApiExerciseRunSchema, LocalApiHealthSchema, LocalApiJobsSchema, LocalApiLessonSchema,
   LocalApiOutlineSchema, LocalApiPacksSchema, LocalApiProgressSchema, LocalApiQuizAttemptsSchema, LocalApiQuizGradeSchema,
-  LocalApiTextbookSchema, ProviderFault, publicErrorMessage, SourcePackError,
+  LocalApiTextbookSchema, OutlineProposalSchema, prepareStudyInput, ProviderFault, publicErrorMessage, SourcePackError,
 } from "@study-builder/core";
-import type { LocalJobService } from "@study-builder/core";
+import type { Curriculum, LocalJobService } from "@study-builder/core";
 import { startLocalApi } from "../packages/cli/src/local-api.js";
 
 const browserOrigin = "http://localhost:5173";
@@ -64,6 +64,12 @@ async function getJob(url: string) {
   const response = await fetch(url);
   expect(response.status).toBe(200);
   return GenerationJobSchema.parse(await response.json());
+}
+
+async function reviewedObjectives(curriculum: Curriculum) {
+  const { pack } = await prepareStudyInput({ topic: curriculum.topic });
+  const outcomes = new Map(pack.objectives.map(({ id, outcome }) => [id, outcome]));
+  return curriculum.chapters.map(({ objectiveIds }) => objectiveIds.map((id) => ({ id, outcome: outcomes.get(id) })));
 }
 
 async function waitForJob(url: string, ...statuses: string[]) {
@@ -371,10 +377,15 @@ describe("local HTTP API", () => {
         await assertError(await fetch(url + "/" + resource), 409, "NOT_READY");
       }
       await assertError(await fetch(url + "/retry", { method: "POST" }), 409, "NOT_RETRYABLE");
-      expect(LocalApiOutlineSchema.parse(await (await fetch(url + "/outline")).json()).approved).toBe(true);
+      const approvedOutline = LocalApiOutlineSchema.parse(await (await fetch(url + "/outline")).json());
+      expect(approvedOutline.approved).toBe(true);
       const preview = await fetch(url + "/draft");
       expect(preview.status).toBe(200);
       const draft = LocalApiLessonSchema.parse(await preview.json());
+      expect(draft.chapters.map(({ objectives }) => objectives)).toEqual(await reviewedObjectives(approvedOutline.curriculum));
+      expect(draft.chapters[0].intro).toBe("");
+      expect(draft.chapters[1].intro).toContain("**먼저 읽을 장:** [chapter-1](./chapter-1.md)");
+      expect(draft.chapters[1].intro).not.toContain("적용 맥락");
       expect(JSON.stringify(draft)).not.toMatch(/"correctIndex"|"rationale"|"hiddenSet"|"cases"|"privateSetDigest"|"excerpt"/);
       expect(await readdir(join(root, id))).not.toContain("bundle");
       expect(await readdir(join(root, id, ".study/stages"))).not.toContain("06-publish.json");
@@ -388,7 +399,17 @@ describe("local HTTP API", () => {
   });
 
   it("serves an ordered lesson with scoped citations and validates inert run and submit requests", async () => {
-    const jobs = await start() + "/api/jobs";
+    const mock = createMockProvider();
+    const jobs = await start(createJobService({ root, provider: {
+      async generate(request, signal) {
+        const result = await mock.generate(request, signal);
+        if (request.stage !== "outline") return result;
+        const outline = OutlineProposalSchema.parse(JSON.parse(result));
+        // Distinguish the chapter's objective order from the reviewed pack's order.
+        outline.chapters[0].sections.reverse();
+        return JSON.stringify(outline);
+      },
+    } })) + "/api/jobs";
     const digest = await fixtureDigest(fixtureVaultPath);
     const { id } = CreatedJobSchema.parse(await (await post(jobs, {
       topic: "msa", vaultPath: fixtureSelector, requireOutlineApproval: false,
@@ -398,13 +419,20 @@ describe("local HTTP API", () => {
     const response = await fetch(job + "/lesson");
     expect(response.status).toBe(200);
     const lesson = LocalApiLessonSchema.parse(await response.json());
+    const draft = await fetch(job + "/draft");
+    expect(draft.status).toBe(200);
+    expect(await draft.json()).toEqual(lesson);
     const book = LocalApiTextbookSchema.parse(await (await fetch(job + "/textbook")).json());
     expect(lesson.chapters.map(({ id }) => id)).toEqual(book.chapters.map(({ id }) => id));
-    for (const [i, { id, title, steps }] of lesson.chapters.entries()) {
+    expect(lesson.chapters.map(({ objectives }) => objectives)).toEqual(await reviewedObjectives(book.manifest));
+    expect(lesson.chapters[1].intro).toContain("**먼저 읽을 장:** [chapter-1](./chapter-1.md)");
+    for (const [i, { id, title, intro, steps }] of lesson.chapters.entries()) {
       const { markdown, title: chapterTitle, sections } = book.chapters[i];
       const quiz = book.quizzes[i];
       const exercise = book.exercises[i];
       expect(title).toBe(chapterTitle);
+      expect(intro).toContain("**적용 맥락:** 가상의 대출 서비스에서");
+      expect(intro).not.toMatch(/^#{1,2} |<a id=|학습 모드|참고 자료|\\\./m);
       expect(steps).toEqual([
         { type: "content", id: id + "/content", markdown, sections: steps[0].sections },
         { type: "quiz", id: id + "/quiz", quizId: quiz.id, items: quiz.items },
@@ -426,9 +454,16 @@ describe("local HTTP API", () => {
     }
     expect(JSON.stringify(lesson)).not.toMatch(/"correctIndex"|"rationale"|"hiddenSet"|"cases"|"excerpt"/);
     const stepId = lesson.chapters[0].steps[0].id;
-    expect(await (await fetch(`${job}/steps/${encodeURIComponent(stepId)}/read`, { method: "POST" })).json()).toEqual({ stepId, read: true });
-    expect(await (await post(`${job}/steps/${stepId}/read`, {})).json()).toEqual({ stepId, read: true });
+    const encoded = await fetch(`${job}/steps/${encodeURIComponent(stepId)}/read`, { method: "POST" });
+    expect(encoded.status).toBe(200);
+    expect(await encoded.json()).toEqual({ stepId, read: true });
+    const raw = await fetch(`${job}/steps/${stepId}/read`, {
+      method: "POST", headers: { "Content-Type": "application/json", Origin: browserOrigin }, body: "{}",
+    });
+    expect(raw.status).toBe(200);
+    expect(await raw.json()).toEqual({ stepId, read: true });
     await assertError(await fetch(`${job}/steps/missing%2Fquiz/read`, { method: "POST" }), 404, "NOT_FOUND");
+    await assertError(await fetch(`${job}/steps/missing/quiz/read`, { method: "POST" }), 404, "NOT_FOUND");
     await assertError(await post(`${job}/steps/${stepId}/read`, { stepId: "missing/quiz" }), 400, "INVALID_REQUEST");
     const exercise = lesson.chapters[0].steps[2];
     for (const action of ["run", "submit"]) {

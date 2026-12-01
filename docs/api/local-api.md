@@ -50,8 +50,8 @@ resume an interrupted job.
 | GET `/api/jobs/:id/outline` | 200 `{curriculum,approved}` | `local-api-outline.schema.json` |
 | POST `/api/jobs/:id/outline/approve` | 200 `{curriculum,approved:true}` | `local-api-outline.schema.json` |
 | POST `/api/jobs/:id/publish/approve` | 200 `{"approved":true}` | `local-api-publish-approval.schema.json` |
-| GET `/api/jobs/:id/draft` | 200 `{chapters:[{id,title,steps}]}` at publish review or after publication | `local-api-lesson.schema.json` |
-| GET `/api/jobs/:id/lesson` | 200 `{chapters:[{id,title,steps}]}` | `local-api-lesson.schema.json` |
+| GET `/api/jobs/:id/draft` | 200 `{chapters:[{id,title,intro,steps}]}` with optional chapter `objectives` at publish review or after publication | `local-api-lesson.schema.json` |
+| GET `/api/jobs/:id/lesson` | 200 `{chapters:[{id,title,intro,steps}]}` with optional chapter `objectives` | `local-api-lesson.schema.json` |
 | GET `/api/jobs/:id/textbook` | 200 `{manifest,chapters,quizzes,exercises}` | `local-api-textbook.schema.json` |
 | POST `/api/jobs/:id/quiz/:quizId/answers` | 200 `{quizId,score,total,results,mastery}` | `local-api-quiz-answers.schema.json` → `local-api-quiz-grade.schema.json` |
 | GET `/api/jobs/:id/quiz-attempts` | 200 `{attempts:[…]}` | `local-api-quiz-attempts.schema.json` |
@@ -167,7 +167,18 @@ public exercise array has no private practice cases.
 ### Follow a lesson
 
 Use `GET /api/jobs/:id/lesson` to render the whole lesson in one request.
-Each chapter has a title and three ordered steps. The `content` step supplies
+Both `/draft` and `/lesson` return a required `intro` string on each chapter.
+It contains the Markdown between the chapter title and the first section, such
+as prerequisite links or an application context. Sentence punctuation uses the
+same reader-facing form as section Markdown. The title, section anchors and
+headings, section content, and reference appendix are excluded. A chapter with
+no introductory text has `"intro": ""`.
+
+When the reviewed outcomes are available, the chapter also has an `objectives`
+array of `{id,outcome}` entries in the chapter's curriculum `objectiveIds`
+order. The field is omitted when the outcomes cannot be resolved.
+
+Each chapter has three ordered steps. The `content` step supplies
 the full chapter Markdown and ordered `sections`. Each section has
 `id`, `title`, `markdown`, `mastery`, and `references`. Section Markdown
 runs from its heading through its blocks and activity, with sentence punctuation
@@ -247,10 +258,17 @@ oldest first, with ID ascending for equal timestamps. Each item contains
 `rationale`. New attempts persist the submission time. Older attempts use their stored file modification
 time. An unattempted published book returns `{"attempts":[]}`.
 
-To mark a published step read, take its exact `id` from `/lesson`, URL-encode
-it as one path segment, and POST with an empty body. For example, a step named
-`chapter-1/content` uses `/api/jobs/:id/steps/chapter-1%2Fcontent/read`.
-The operation is idempotent. An unknown step returns 404 `NOT_FOUND`.
+To mark a published step read, take its `id` from `/lesson` and POST with an
+empty body. For `chapter-1/content`, either of the following paths works.
+
+```text
+/api/jobs/:id/steps/chapter-1%2Fcontent/read
+/api/jobs/:id/steps/chapter-1/content/read
+```
+
+Both return `{"stepId":"chapter-1/content","read":true}` and persist the same
+canonical step ID once in `readSteps`, even if both paths are used. An unknown
+step returns 404 `NOT_FOUND`.
 
 `GET /api/jobs/:id/progress` returns `mastery`, `readSteps` in lesson order,
 and `runs` ordered oldest first. Each run has `exerciseId`, `action` (`run`

@@ -62,7 +62,14 @@ export type LessonStep =
   | { type: "content"; id: string; markdown: string; sections: LessonSection[] }
   | { type: "quiz"; id: string; quizId: string; items: QuizItem[] }
   | { type: "exercise"; id: string; exerciseId: string; spec: ExerciseSpec };
-export interface LessonChapter { id: string; title: string; steps: LessonStep[] }
+export interface LessonChapter {
+  id: string; title: string;
+  /** Reader Markdown between the chapter title and its first section. May be empty. */
+  intro: string;
+  /** Reviewed outcomes in the outline chapter's objectiveIds order. */
+  objectives?: { id: string; outcome: string }[];
+  steps: LessonStep[];
+}
 export interface Lesson { chapters: LessonChapter[] }
 
 /* Quiz grading and progress */

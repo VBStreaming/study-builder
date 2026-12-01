@@ -83,7 +83,7 @@ function sourceNumber(numbers: Map<string, number>, id: string) {
 }
 
 /** Project the receipt-bound Markdown using the same section boundaries and citation numbering as publication. */
-export function lessonSections(
+export function lessonChapterMarkdown(
   chapter: TextbookManifest["chapters"][number], markdown: string,
   claims: readonly SupportedClaim[], sources: ReadonlyMap<string, Bibliography["sources"][number]>,
 ) {
@@ -96,8 +96,11 @@ export function lessonSections(
     if (start < 0) throw new CheckpointError("PUBLISHED_OUTPUT");
     return { start, heading: start + marker.length };
   });
+  const title = `# ${markdownText(chapter.title)}\n\n`;
+  if (!body.startsWith(title)) throw new CheckpointError("PUBLISHED_OUTPUT");
+  const intro = readerSectionMarkdown(body.slice(title.length, spans[0].start));
   const numbers = new Map<string, number>();
-  return chapter.sections.map(({ id, title, mastery }, i) => {
+  const sections = chapter.sections.map(({ id, title, mastery }, i) => {
     const markdown = body.slice(spans[i].heading, spans[i + 1]?.start);
     if (!markdown.startsWith(`## ${markdownText(title)}\n\n`)) throw new CheckpointError("PUBLISHED_OUTPUT");
     // Verification visits factual blocks in their rendered order. Each source gets
@@ -111,6 +114,7 @@ export function lessonSections(
     });
     return { id, title, markdown: readerSectionMarkdown(markdown), mastery, references };
   });
+  return { intro, sections };
 }
 
 function referencedNotes(curriculum: TextbookManifest["chapters"], profile: LearnerProfile): TextbookManifest["referencedNotes"] {

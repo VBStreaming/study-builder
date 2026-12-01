@@ -144,6 +144,17 @@
    {
     "id": "chapter-1",
     "title": "REST API의 리소스",
+    "intro": "**적용 맥락:** 가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다. (학습 환경: homelab, java, spring)",
+    "objectives": [
+     {
+      "id": "design-resource-uri",
+      "outcome": "REST API 요청에서 리소스를 가리키는 URI와 조회에 쓰는 HTTP 메서드를 구분한다."
+     },
+     {
+      "id": "identify-data-owner",
+      "outcome": "주어진 데이터의 소유 서비스를 정하고, 다른 서비스가 데이터를 직접 수정하지 않도록 요청 경로를 제안한다."
+     }
+    ],
     "steps": [
      {
       "type": "content",
@@ -319,6 +330,17 @@
    {
     "id": "chapter-2",
     "title": "공유 DB 서버와 공유 테이블의 차이",
+    "intro": "**먼저 읽을 장:** [chapter-1](./chapter-1.md)\n\n**적용 맥락:** 가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다. (학습 환경: homelab, java, spring)",
+    "objectives": [
+     {
+      "id": "distinguish-database-sharing",
+      "outcome": "예시 DB 구성에서 서버만 공유하는 경우와 같은 테이블을 함께 읽고 쓰는 경우를 구별한다."
+     },
+     {
+      "id": "assign-database-privileges",
+      "outcome": "두 서비스에 서로 다른 DB 계정을 배정하고 각 계정이 접근할 수 있는 테이블의 범위를 정한다."
+     }
+    ],
     "steps": [
      {
       "type": "content",

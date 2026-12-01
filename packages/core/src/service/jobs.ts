@@ -449,14 +449,14 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
     },
 
     async getLesson(id) {
-      const { out, manifestDigest } = await publishedRecord(id);
-      return readTextbookLesson(out, manifestDigest);
+      const { out, manifestDigest, creation } = await publishedRecord(id);
+      return readTextbookLesson(out, manifestDigest, creation?.request.sources);
     },
 
     async getDraft(id) {
       const record = await lookup(id);
       const { status } = observableJob(record);
-      if (status === "done") return readTextbookLesson(record.out, record.manifestDigest);
+      if (status === "done") return readTextbookLesson(record.out, record.manifestDigest, record.creation?.request.sources);
       if (status !== "awaiting_publish_approval" || !record.pendingDigest) throw new JobServiceError("NOT_READY");
       const draft = await readDraftLesson(join(record.study, "stages"), record.pendingDigest, record.creation?.request.sources);
       if (!draft) throw new JobServiceError("NOT_READY");

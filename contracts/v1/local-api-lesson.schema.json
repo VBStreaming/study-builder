@@ -20,6 +20,35 @@
             "maxLength": 160,
             "pattern": "\\S"
           },
+          "intro": {
+            "type": "string"
+          },
+          "objectives": {
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?![\\s\\S])"
+                },
+                "outcome": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500,
+                  "pattern": "\\S"
+                }
+              },
+              "required": [
+                "id",
+                "outcome"
+              ],
+              "additionalProperties": false
+            }
+          },
           "steps": {
             "type": "array",
             "prefixItems": [
@@ -743,6 +772,7 @@
         "required": [
           "id",
           "title",
+          "intro",
           "steps"
         ],
         "additionalProperties": false
