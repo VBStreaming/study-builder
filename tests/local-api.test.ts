@@ -239,6 +239,10 @@ describe("local HTTP API", () => {
     await assertError(await post(jobs, { topic: "msa", vaultPath: root }), 400, "VAULT_NOT_ALLOWED");
     await assertError(await post(jobs, { topic: "msa", vaultPath: fixtureSelector, consent: false }),
       400, "VAULT_CONSENT_REQUIRED");
+    await assertError(await post(jobs, {
+      topic: "msa", vaultPath: fixtureSelector, consent: true, provider: "http", model: "fixture-model",
+    }), 400, "PROFILE_CONSENT_REQUIRED");
+    await assertError(await post(jobs, { topic: "msa", provider: "http" }), 400, "INVALID_REQUEST");
     expect(await readdir(root)).toEqual([]);
   });
 });

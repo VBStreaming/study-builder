@@ -29,6 +29,11 @@ npm run study-builder -- inspect "$DEMO/student"
 npm run study-builder -- generate --topic msa --out "$DEMO/student" --vault fixtures/vault-backend-student --resume
 ```
 
+The default `--provider mock` stays fully offline. `--provider http` or
+`--provider codex` needs `--model`, and a vault run also needs
+`--share-profile` or the command exits `2` with `PROFILE_CONSENT_REQUIRED`
+before any outbound call.
+
 Generation prints the absolute path to `OUT/bundle/manifest.json` on success.
 `inspect` checks the recorded publication receipt, bundle structure and resource hashes and prints each
 chapter’s title, mastery, quiz item count and exercise count, plus section

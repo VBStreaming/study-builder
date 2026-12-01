@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { QuizSchema } from "./assessment.js";
-import { JobLevelSchema, TextbookContentSchema } from "./job.js";
+import { JobLevelSchema, JobProviderKindSchema, TextbookContentSchema } from "./job.js";
 import { TextbookManifestSchema } from "./textbook.js";
 import { ConceptSchema, IdSchema, nonBlank } from "./wire.js";
 
@@ -19,6 +19,9 @@ export const LocalApiCreateJobSchema = z.strictObject({
   level: JobLevelSchema.optional(),
   vaultPath: nonBlank(4096).optional(),
   consent: z.boolean().optional(),
+  provider: JobProviderKindSchema.optional(),
+  model: nonBlank(120).optional(),
+  shareProfile: z.boolean().optional(),
 });
 
 const PublicQuizItemSchema = QuizSchema.shape.items.element.omit({ correctIndex: true, rationale: true });

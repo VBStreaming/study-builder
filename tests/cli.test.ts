@@ -124,9 +124,20 @@ describe("built offline CLI", () => {
     expect(err.mock.calls).toEqual([[expect.stringMatching(/^job=[\da-f-]+ stage=curriculum error=PROVIDER_TRANSPORT$/)]]);
   });
 
-  it("documents the offline entry points in the built help", () => {
+  it("defaults to the mock provider and refuses a live provider plus vault without --share-profile", () => {
+    const out = join(dir, "live");
+    expect(generate(out, "--provider", "mock")).toMatchObject({ status: 0, stderr: "" });
+    expect(generate(join(dir, "http-vault"), "--provider", "http", "--model", "fixture-model", "--vault", fixtureSelector))
+      .toMatchObject({ status: 2, stderr: "PROFILE_CONSENT_REQUIRED\n", stdout: "" });
+    expect(generate(join(dir, "http-model"), "--provider", "http"))
+      .toMatchObject({ status: 2, stderr: "INVALID_REQUEST\n", stdout: "" });
+    expect(cli("generate", "--topic", "msa", "--out", join(dir, "bad-kind"), "--provider", "other"))
+      .toMatchObject({ status: 2, stderr: "INVALID_ARGUMENTS\n" });
+  });
+
+    it("documents the offline entry points in the built help", () => {
     const help = cli("--help");
     expect(help.status).toBe(0);
-    for (const text of ["generate", "--vault", "--resume", "inspect", "serve", fixtureSelector]) expect(help.stdout).toContain(text);
+    for (const text of ["generate", "--vault", "--resume", "--provider", "--share-profile", "inspect", "serve", fixtureSelector]) expect(help.stdout).toContain(text);
   });
 });

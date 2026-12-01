@@ -16,14 +16,24 @@ function parseGenerate(args: string[]) {
       options: {
         topic: { type: "string" }, out: { type: "string" }, vault: { type: "string" },
         sources: { type: "string" }, resume: { type: "boolean" },
+        provider: { type: "string" }, model: { type: "string" },
+        "share-profile": { type: "boolean" },
       },
     });
     // A repeated option should not silently redirect a generation.
     const names = tokens.flatMap((t) => t.kind === "option" ? [t.name] : []);
     if (new Set(names).size !== names.length || !values.topic?.trim() || !values.out?.trim()
-        || values.vault?.trim() === "" || values.sources?.trim() === "") throw new UsageError();
-    return { topic: values.topic, out: values.out, sources: values.sources, resume: values.resume,
-      vault: values.vault === undefined ? undefined : selectFixtureVault(values.vault) };
+        || values.vault?.trim() === "" || values.sources?.trim() === ""
+        || values.model?.trim() === "") throw new UsageError();
+    const provider = values.provider ?? "mock";
+    if (provider !== "mock" && provider !== "codex" && provider !== "http") throw new UsageError();
+    if (provider === "mock" && values.model !== undefined) throw new UsageError();
+    return {
+      topic: values.topic, out: values.out, sources: values.sources, resume: values.resume,
+      provider: provider as "mock" | "codex" | "http",
+      model: values.model, shareProfile: values["share-profile"],
+      vault: values.vault === undefined ? undefined : selectFixtureVault(values.vault),
+    };
   } catch (error) {
     if (error instanceof FixtureSelectionError) throw error;
     throw new UsageError();
@@ -50,12 +60,15 @@ function handleError(error: unknown) {
 /** Provider injection belongs to the offline integration harness, not to command-line options. */
 export async function generateCommand(args: string[], provider?: Provider): Promise<number> {
   try {
-    const { out, ...request } = parseGenerate(args);
+    const { out, provider: kind, model, shareProfile, ...request } = parseGenerate(args);
     await validateFixtureOutput(out);
     // A missing/mismatched source catalog must not reserve an unusable OUT.
-    await prepareStudyInput(request);
+    await prepareStudyInput({
+      ...request,
+      ...(kind === "mock" || !model ? {} : { provider: { kind, model } }),
+    });
     const service = createJobService({ out, provider });
-    const { id } = await service.createJob(request);
+    const { id } = await service.createJob({ ...request, provider: kind, model, shareProfile });
     for (;;) {
       const job = await service.getJob(id);
       if (job.status === "failed") return failure(job.error.code, job);

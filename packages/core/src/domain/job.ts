@@ -6,6 +6,7 @@ import { IdSchema, nonBlank } from "./wire.js";
 
 export const JobIdSchema = z.uuid();
 export const JobLevelSchema = z.enum(["beginner", "intermediate", "advanced"]);
+export const JobProviderKindSchema = z.enum(["mock", "codex", "http"]);
 export const JobStageSchema = z.enum([
   "request", "profile", "curriculum", "drafts", "verification", "assessments", "publish",
 ]);
@@ -18,6 +19,9 @@ export const CreateJobRequestSchema = z.strictObject({
   resume: z.boolean().optional(),
   // Accepted as a client preference, not interpreted as evidence of mastery.
   level: JobLevelSchema.optional(),
+  provider: JobProviderKindSchema.optional(),
+  model: nonBlank(120).optional(),
+  shareProfile: z.boolean().optional(),
 });
 
 export const CreatedJobSchema = z.strictObject({ id: JobIdSchema, status: z.literal("queued") });

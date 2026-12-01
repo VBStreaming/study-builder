@@ -2749,6 +2749,12 @@
     "good": [
       {
         "topic": "msa"
+      },
+      {
+        "topic": "msa",
+        "provider": "http",
+        "model": "fixture-model",
+        "shareProfile": true
       }
     ],
     "bad": [
@@ -3019,12 +3025,20 @@
         "level": "beginner",
         "vaultPath": "fixtures/vault-backend-student",
         "consent": true
+      },
+      {
+        "topic": "msa",
+        "vaultPath": "fixtures/vault-backend-student",
+        "consent": true,
+        "provider": "http",
+        "model": "fixture-model",
+        "shareProfile": true
       }
     ],
     "bad": [
       {
         "topic": "msa",
-        "provider": "http"
+        "provider": "other"
       },
       {
         "topic": " "

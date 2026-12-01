@@ -6,6 +6,7 @@ export async function main(args: string[]): Promise<number> {
   if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
     console.log(`Usage: study-builder <command>
   generate --topic TOPIC --out DIR [--vault ${fixtureSelector}] [--sources FILE] [--resume]
+           [--provider mock|codex|http] [--model MODEL] [--share-profile]
   inspect OUT
   serve [--port ${DEFAULT_LOCAL_API_PORT}]
 

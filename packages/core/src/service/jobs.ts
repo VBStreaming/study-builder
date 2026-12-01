@@ -11,7 +11,9 @@ import type { OutputPaths } from "../pipeline/output-lease.js";
 import { readTextbookContent, runLeasedTextbookPipeline } from "../pipeline/publish.js";
 import type { PublishPhase, TextbookPipelineOptions } from "../pipeline/publish.js";
 import { entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "../pipeline/stage-files.js";
+import { ProviderFault } from "../providers/port.js";
 import type { Provider } from "../providers/port.js";
+import type { GenerateRequest } from "../domain/request.js";
 import { selectFixtureVault, validateFixtureOutput } from "../vault/fixture-profile.js";
 
 export interface JobQueue {
@@ -152,11 +154,21 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
     async createJob(request) {
       const parsed = CreateJobRequestSchema.safeParse(request);
       if (!parsed.success || (parsed.data.resume && !("out" in options))) throw new JobServiceError("INVALID_REQUEST");
-      const { topic, sources, resume } = parsed.data;
+      const { topic, sources, resume, shareProfile } = parsed.data;
       const vault = parsed.data.vault === undefined ? undefined : selectFixtureVault(parsed.data.vault);
+      const kind = parsed.data.provider ?? "mock";
+      if (kind !== "mock" && vault !== undefined && shareProfile !== true) {
+        throw new ProviderFault("PROFILE_CONSENT_REQUIRED");
+      }
+      if (kind !== "mock" && !parsed.data.model) throw new JobServiceError("INVALID_REQUEST");
+      const provider: GenerateRequest["provider"] = kind === "mock"
+        ? { kind: "mock" }
+        : { kind, model: parsed.data.model! };
       const id = randomUUID();
       const out = await validateFixtureOutput(await locate(id));
-      const work = { topic, sources, vault, resume, out, onPublishPhase: options.onPublishPhase };
+      const work = {
+        topic, sources, vault, resume, out, shareProfile, provider, onPublishPhase: options.onPublishPhase,
+      };
 
       return new Promise<CreatedJob>((accept, reject) => {
         let accepted = false;

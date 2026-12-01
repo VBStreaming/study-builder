@@ -15,13 +15,16 @@ POST requests require `Content-Type: application/json` and a UTF-8 body no
 larger than 16 KiB. Responses are JSON unless otherwise noted, and must not
 be cached.
 
-Jobs use the offline mock provider and store their artifacts under
+Jobs default to the offline mock provider and store their artifacts under
 `out/local-api-jobs` in the checkout. There is no third-party API traffic,
-learner-code execution or vault write-back. The accepted vault selector is
+learner-code execution or vault write-back unless you explicitly select
+`provider: "http"` or `"codex"`. The accepted vault selector is
 `fixtures/vault-backend-student` (or its exact absolute path in the checkout).
 Other paths are refused without inspecting the target. Omit `vaultPath` for
 no-vault generation. A vault selector is explicit local opt-in unless
-`consent: false`; the API never shares the profile externally. An optional
+`consent: false`. Live providers with a vault also require `shareProfile: true`
+or the job is refused with `PROFILE_CONSENT_REQUIRED` before any outbound call.
+An optional `model` is required for live providers. An optional
 `level` (`beginner`, `intermediate`, `advanced`) is reserved and does not
 change mastery or the mock lesson. Restarting the server does not automatically
 resume an interrupted job.
@@ -50,6 +53,17 @@ With the bundled synthetic vault:
 curl -X POST http://127.0.0.1:4317/api/jobs \
   -H 'Content-Type: application/json' \
   -d '{"topic":"msa","vaultPath":"fixtures/vault-backend-student","consent":true}'
+```
+
+A live provider (default remains `mock`) with a vault must also set
+`shareProfile`. HTTP uses `STUDY_BUILDER_BASE_URL` and optional
+`STUDY_BUILDER_API_KEY`; Codex uses `STUDY_BUILDER_CODEX_BIN`. Only the
+allowlisted mastery levels and application vocabulary may leave:
+
+```sh
+curl -X POST http://127.0.0.1:4317/api/jobs \
+  -H 'Content-Type: application/json' \
+  -d '{"topic":"msa","vaultPath":"fixtures/vault-backend-student","consent":true,"provider":"http","model":"gpt-4.1","shareProfile":true}'
 ```
 
 Poll `GET /api/jobs/:id` using the returned ID. Status progresses through

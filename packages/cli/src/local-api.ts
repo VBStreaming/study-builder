@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import {
-  CheckpointError, createJobService, FixtureSelectionError, JobServiceError,
+  CheckpointError, createJobService, FixtureSelectionError, IntakeError, JobServiceError, ProviderFault,
   LocalApiCreateJobSchema, LocalApiPacksSchema, LocalApiQuizAnswersSchema, LocalApiQuizGradeSchema, LocalApiTextbookSchema,
   listBundledPacks, selectFixtureVault,
 } from "@study-builder/core";
@@ -52,6 +52,12 @@ function publicError(error: unknown): ApiError {
   if (error instanceof CheckpointError) {
     if (error.code === "OUTPUT_BUSY") return new ApiError(409, "OUTPUT_BUSY", true);
     if (error.code === "VAULT_OUTPUT_OVERLAP") return new ApiError(400, "VAULT_OUTPUT_OVERLAP");
+  }
+  if ((error instanceof ProviderFault || error instanceof IntakeError) && error.code === "PROFILE_CONSENT_REQUIRED") {
+    return new ApiError(400, "PROFILE_CONSENT_REQUIRED");
+  }
+  if ((error instanceof ProviderFault || error instanceof IntakeError) && error.code === "INVALID_REQUEST") {
+    return new ApiError(400, "INVALID_REQUEST");
   }
   return new ApiError(500, "INTERNAL_ERROR");
 }
@@ -154,8 +160,10 @@ async function dispatch(
     case "create": {
       const parsed = LocalApiCreateJobSchema.safeParse(await readJson(req));
       if (!parsed.success) throw new ApiError(400, "INVALID_REQUEST");
-      const { topic, level, vaultPath, consent } = parsed.data;
-      return reply(res, 202, await service.createJob({ topic, level, vault: selectVault(vaultPath, consent) }));
+      const { topic, level, vaultPath, consent, provider, model, shareProfile } = parsed.data;
+      return reply(res, 202, await service.createJob({
+        topic, level, provider, model, shareProfile, vault: selectVault(vaultPath, consent),
+      }));
     }
     case "status": return reply(res, 200, await service.getJob(route.id));
     case "textbook": {

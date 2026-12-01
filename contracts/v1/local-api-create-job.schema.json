@@ -24,6 +24,23 @@
     },
     "consent": {
       "type": "boolean"
+    },
+    "provider": {
+      "type": "string",
+      "enum": [
+        "mock",
+        "codex",
+        "http"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "shareProfile": {
+      "type": "boolean"
     }
   },
   "required": [
