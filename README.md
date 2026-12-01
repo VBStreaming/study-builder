@@ -25,6 +25,9 @@ npm run study-builder -- inspect "$DEMO/beginner"
 npm run study-builder -- generate --topic msa --out "$DEMO/student" --vault fixtures/vault-backend-student
 npm run study-builder -- inspect "$DEMO/student"
 
+# Prepare a reader copy and check the proposed destination in the synthetic vault.
+npm run study-builder -- export-preview --out "$DEMO/student" --vault fixtures/vault-backend-student
+
 # Recheck and reuse the same book. Repeat the original topic and vault flags.
 npm run study-builder -- generate --topic msa --out "$DEMO/student" --vault fixtures/vault-backend-student --resume
 ```
@@ -39,6 +42,15 @@ Generation prints the absolute path to `OUT/bundle/manifest.json` on success.
 chapter’s title, mastery, quiz item count and exercise count, plus section
 mastery. Markdown, quizzes and public exercises are under `bundle/`; private
 job status, stage checkpoints and hidden practice cases are under `.study/`.
+
+`export-preview --out OUT` prints the path to `OUT/export-preview/index.md`.
+Copy the entire `export-preview/` folder to read the chapters, quizzes and public
+exercises offline. The pack omits note references, quiz keys and hidden practice
+cases. With the optional fixture selector, the CLI also lists the proposed vault
+directory, chapter filenames and collisions. The vault stays read-only.
+Repeated previews reuse an identical pack. Replacing an edited pack uses GNU
+`/usr/bin/mv --exchange` on a filesystem that supports atomic directory exchange.
+
 The synthetic fixture yields a brief REST recap, a review of data ownership,
 and full lessons for unknown concepts. The book and quizzes use a fictional
 loan-service scenario; filenames and note prose are not prompt inputs.

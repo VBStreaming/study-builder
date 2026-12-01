@@ -1,4 +1,4 @@
-import { generateCommand, inspectCommand } from "./book-commands.js";
+import { exportPreviewCommand, generateCommand, inspectCommand } from "./book-commands.js";
 import { fixtureSelector, SCHEMA_VERSION } from "@study-builder/core";
 import { DEFAULT_LOCAL_API_PORT, startLocalApi } from "./local-api.js";
 
@@ -8,12 +8,14 @@ export async function main(args: string[]): Promise<number> {
   generate --topic TOPIC --out DIR [--vault ${fixtureSelector}] [--sources FILE] [--resume]
            [--provider mock|codex|http] [--model MODEL] [--share-profile]
   inspect OUT
+  export-preview --out OUT [--vault ${fixtureSelector}]
   serve [--port ${DEFAULT_LOCAL_API_PORT}]
 
 Offline examples (use fresh output directories):
   npm run study-builder -- generate --topic msa --out out/beginner
   npm run study-builder -- generate --topic msa --out out/student --vault ${fixtureSelector}
   npm run study-builder -- inspect out/student
+  npm run study-builder -- export-preview --out out/student --vault ${fixtureSelector}
 
 Study Builder textbook format: v${SCHEMA_VERSION}`);
     return 0;
@@ -21,6 +23,7 @@ Study Builder textbook format: v${SCHEMA_VERSION}`);
 
   if (args[0] === "generate") return generateCommand(args.slice(1));
   if (args[0] === "inspect") return inspectCommand(args.slice(1));
+  if (args[0] === "export-preview") return exportPreviewCommand(args.slice(1));
 
   if (args[0] === "serve") {
     if (args.length !== 1 && (args.length !== 3 || args[1] !== "--port" || !/^\d{1,5}$/.test(args[2]) || Number(args[2]) > 65535)) {

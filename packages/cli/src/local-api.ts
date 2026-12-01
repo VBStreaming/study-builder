@@ -5,9 +5,9 @@ import { fileURLToPath } from "node:url";
 import {
   CheckpointError, createJobService, FixtureSelectionError, IntakeError, JobServiceError, ProviderFault,
   LocalApiCreateJobSchema, LocalApiExerciseRunSchema, LocalApiLessonSchema, LocalApiPacksSchema, LocalApiTextbookSchema,
-  listBundledPacks, runPractice, selectFixtureVault,
+  listBundledPacks, publicQuizItems, runPractice, selectFixtureVault,
 } from "@study-builder/core";
-import type { LocalJobService, Quiz } from "@study-builder/core";
+import type { LocalJobService } from "@study-builder/core";
 
 export const DEFAULT_LOCAL_API_PORT = 4317;
 const HOST = "127.0.0.1";
@@ -87,12 +87,6 @@ function selectVault(path: string | undefined, consent: boolean | undefined) {
   if (path === undefined) return undefined;
   if (consent === false) throw new ApiError(400, "VAULT_CONSENT_REQUIRED");
   return selectFixtureVault(path);
-}
-
-function publicQuizItems(quiz: Quiz) {
-  return quiz.items.map(({ id, objectiveId, conceptIds, claimIds, question, options }) => ({
-    id, objectiveId, conceptIds, claimIds, question, options,
-  }));
 }
 
 const idSegment = "([a-z0-9-]{1,64})";

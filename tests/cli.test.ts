@@ -135,9 +135,10 @@ describe("built offline CLI", () => {
       .toMatchObject({ status: 2, stderr: "INVALID_ARGUMENTS\n" });
   });
 
-    it("documents the offline entry points in the built help", () => {
+  it("documents the offline entry points in the built help", () => {
     const help = cli("--help");
     expect(help.status).toBe(0);
-    for (const text of ["generate", "--vault", "--resume", "--provider", "--share-profile", "inspect", "serve", fixtureSelector]) expect(help.stdout).toContain(text);
+    for (const text of ["generate", "--vault", "--resume", "--provider", "--share-profile", "inspect",
+      "export-preview --out OUT", "serve", fixtureSelector]) expect(help.stdout).toContain(text);
   });
 });

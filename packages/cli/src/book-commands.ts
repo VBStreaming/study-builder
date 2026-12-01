@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import {
   createJobService, FixtureSelectionError, JobErrorCodeSchema, prepareStudyInput,
-  inspectPublishedTextbook, selectFixtureVault, validateFixtureOutput,
+  exportPreview, inspectPublishedTextbook, selectFixtureVault, validateFixtureOutput,
 } from "@study-builder/core";
 import type { Provider } from "@study-builder/core";
 
@@ -93,6 +93,36 @@ export async function inspectCommand(args: string[]): Promise<number> {
       console.log(`${chapter.title} | mastery=${chapter.mastery.level} | quizItems=${quiz.items.length} | exercises=${exerciseCount}`);
       for (const section of chapter.sections) console.log(`  ${section.title} | mastery=${section.mastery.level}`);
     }
+    return 0;
+  } catch (error) { return handleError(error); }
+}
+
+function parsePreview(args: string[]) {
+  try {
+    const { values, tokens } = parseArgs({
+      args, tokens: true, strict: true, allowPositionals: false,
+      options: { out: { type: "string" }, vault: { type: "string" } },
+    });
+    const names = tokens.flatMap((token) => token.kind === "option" ? [token.name] : []);
+    if (new Set(names).size !== names.length || !values.out?.trim() || values.vault?.trim() === "") {
+      throw new UsageError();
+    }
+    return { out: values.out, vault: values.vault };
+  } catch {
+    throw new UsageError();
+  }
+}
+
+export async function exportPreviewCommand(args: string[]): Promise<number> {
+  try {
+    const { indexPath, proposal } = await exportPreview(parsePreview(args));
+    if (proposal) {
+      console.log(`destination=${proposal.destination}`);
+      for (const filename of proposal.filenames) console.log(`chapter=${filename}`);
+      console.log(`collisions=${proposal.collisions.length}`);
+      for (const path of proposal.collisions) console.log(`collision=${path}`);
+    }
+    console.log(indexPath);
     return 0;
   } catch (error) { return handleError(error); }
 }

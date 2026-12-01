@@ -34,7 +34,7 @@ function invalid(): never {
   throw new CheckpointError("INVALID_STAGE_OUTPUT");
 }
 
-function markdownText(text: string): string {
+export function markdownText(text: string): string {
   return normalizeReviewedText(text)
     .replace(/[\\`*_{}\[\]()#+\-.!|~:/@]/g, "\\$&")
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

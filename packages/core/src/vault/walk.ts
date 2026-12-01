@@ -8,7 +8,7 @@ import { RelativePathSchema } from "../domain/wire.js";
 const paraRoots = ["00-Inbox", "10-Projects", "20-Areas", "30-Knowledge"] as const;
 const maxNoteBytes = 64 * 1024;
 const maxNotes = 200;
-const maxEntries = 4096;
+export const maxEntries = 4096;
 const maxDepth = 16;
 
 const excludedName = /(?:^|-)(?:archives?|archived|templates?|attachments?|daily|textbooks|secrets?|credentials?|passwords?|passphrases?|private|sensitive|tokens?|api-?keys?|ssh-?keys?|private-?keys?)(?:-|$)/;
@@ -46,18 +46,18 @@ function sameEntry(before: BigIntStats, after: BigIntStats): boolean {
   return before.dev === after.dev && before.ino === after.ino;
 }
 
-function fdPath(handle: FileHandle): string {
+export function fdPath(handle: FileHandle): string {
   return `/proc/self/fd/${handle.fd}`;
 }
 
-function childPath(parent: FileHandle, raw: string): string {
+export function childPath(parent: FileHandle, raw: string): string {
   return `${fdPath(parent)}/${raw}`;
 }
 
 const directoryFlags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const fileFlags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
-async function openDirectory(path: string, expected: BigIntStats): Promise<FileHandle | undefined> {
+export async function openDirectory(path: string, expected: BigIntStats): Promise<FileHandle | undefined> {
   const handle = await open(path, directoryFlags);
   try {
     const found = await handle.stat({ bigint: true });
@@ -69,7 +69,7 @@ async function openDirectory(path: string, expected: BigIntStats): Promise<FileH
   await handle.close();
 }
 
-async function openVaultRoot(root: string): Promise<FileHandle> {
+export async function openVaultRoot(root: string): Promise<FileHandle> {
   if (typeof root !== "string" || !root.trim() || root.length > 4096 || /[\\\x00-\x1f\x7f]/.test(root)
       || root.split(sep).includes("..")) throw new VaultScanError("INVALID_VAULT_ROOT");
   const absolute = resolve(root);
@@ -117,9 +117,13 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+export function foldVaultName(raw: string): string {
+  return raw.normalize("NFC").toLowerCase().normalize("NFC");
+}
+
 function nameInfo(raw: string, directory: boolean): Name {
   const nfc = raw.normalize("NFC");
-  return { raw, nfc, folded: nfc.toLowerCase().normalize("NFC"), order: directory ? nfc + "/" : nfc };
+  return { raw, nfc, folded: foldVaultName(raw), order: directory ? nfc + "/" : nfc };
 }
 
 function isExcluded(name: Name): boolean {

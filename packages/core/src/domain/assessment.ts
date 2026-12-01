@@ -51,3 +51,9 @@ export type AssessmentProviderInput = z.infer<typeof AssessmentProviderInputSche
 export type AssessmentProposal = z.infer<typeof AssessmentProposalSchema>;
 export type Quiz = z.infer<typeof QuizSchema>;
 export type Assessments = z.infer<typeof AssessmentsSchema>;
+
+export function publicQuizItems(quiz: Quiz) {
+  return quiz.items.map(({ id, objectiveId, conceptIds, claimIds, question, options }) => ({
+    id, objectiveId, conceptIds, claimIds, question, options,
+  }));
+}

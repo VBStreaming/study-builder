@@ -27,6 +27,7 @@ export * from "./pipeline/assessment.js";
 export * from "./domain/textbook.js";
 export * from "./domain/publish.js";
 export { inspectPublishedTextbook, readTextbook, readTextbookContent, runTextbookPipeline } from "./pipeline/publish.js";
+export { exportPreview } from "./pipeline/export-preview.js";
 export type { PublishPhase, TextbookPipelineOptions } from "./pipeline/publish.js";
 export * from "./domain/job.js";
 export * from "./service/jobs.js";
