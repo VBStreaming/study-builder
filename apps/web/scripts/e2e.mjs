@@ -22,8 +22,8 @@ const log = (...a) => console.log("•", ...a);
 // 4xx the GUI is expected to see: 409 NOT_READY while it polls outline/lesson during generation.
 const expected4xx = (method, path, st) => st === 409 && method === "GET" && /\/api\/jobs\/[^/]+\/(outline|lesson)$/.test(path);
 
-async function newPage(viewport, touch) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: false, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+async function newPage(viewport, touch, storageState) {
+  const ctx = await browser.newContext({ storageState, viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: false, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   // Keepalive requests sent while a page unloads are not reported to Playwright; log them in sessionStorage (survives reloads).
   await ctx.addInitScript(() => {
     const f = window.fetch.bind(window);
@@ -208,6 +208,8 @@ async function scenario(name, viewport, touch) {
   const items = page.locator(".qz");
   const n = await items.count();
   assert.ok(n >= 2);
+  // objectives exist, so the API drops each item's "목표: …" sentence
+  for (const q of await page.locator(".qz-q").allInnerTexts()) assert.doesNotMatch(q, /목표:/, "quiz goal sentence dropped");
   // first attempt all right (index 0 in the synthetic set)
   for (let i = 0; i < n; i++) await items.nth(i).locator(".qz-opt").nth(0).click();
   await page.getByRole("button", { name: "제출" }).click();
@@ -325,6 +327,16 @@ async function scenario(name, viewport, touch) {
   assert.doesNotMatch(await page.locator(".reading").innerText(), /목표:/);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, `${name}-4d-chapter-intro`);
+  // fixture section 1 of chapter 2: a #step link with the chapter title, and "추가 연습" left as plain text by the API
+  const secLink = page.locator('.r-section a[href="#step/chapter-1/content"]');
+  assert.equal(await secLink.count(), 1, "one section step link");
+  assert.equal(await secLink.innerText(), "REST API의 리소스");
+  const plain = page.locator(".r-section p", { hasText: "추가 연습" });
+  assert.equal(await plain.count(), 1, "추가 연습 paragraph");
+  assert.equal(await plain.locator("a").filter({ hasText: "추가 연습" }).count(), 0, "추가 연습 is not a link");
+  assert.match(await plain.innerText(), /추가 연습에 쓸 질문/);
+  await plain.scrollIntoViewIfNeeded();
+  await shot(page, `${name}-4e-section-link-plain`);
   await page.locator(".lhead").getByRole("button", { name: "이전" }).click();
   await waitStep(page, "exercise");
   await page.waitForTimeout(400);
@@ -335,6 +347,12 @@ async function scenario(name, viewport, touch) {
   await page.locator('.r-intro a[href="#step/chapter-1/content"]').click();
   await waitStep(page, "content");
   assert.equal(idFromUrl(page), `${ch1}/content`, "intro link opens chapter 1");
+  // the section body's link does the same
+  await page.goto(url(`/learn/${encodeURIComponent(jobId)}/${encodeURIComponent(ch2)}`));
+  await waitStep(page, "content");
+  await page.locator('.r-section a[href="#step/chapter-1/content"]').click();
+  await waitStep(page, "content");
+  assert.equal(idFromUrl(page), `${ch1}/content`, "section link opens chapter 1");
 
   /* knowledge level from GET /progress */
   await page.goto(url(`/knowledge/${encodeURIComponent(jobId)}`));
@@ -355,27 +373,47 @@ async function scenario(name, viewport, touch) {
   assert.equal(await page.locator(".r-objectives li").count(), 2);
   await shot(page, `${name}-7b-lesson-no-intro`);
 
-  /* closing/reloading the tab: one keepalive read for the content step on screen (no navigation inside the app) */
-  await page.evaluate(() => sessionStorage.removeItem("e2e.keepalive"));
+  /* tab hidden / closed: keepalive read only after 10 s visible in total (fixed fake clock; hidden time does not count) */
   const firstId = idFromUrl(page);
-  await page.reload();
-  await waitStep(page, "content");
-  await page.reload();
-  await waitStep(page, "content");
-  const exitReads = await page.evaluate(() => JSON.parse(sessionStorage.getItem("e2e.keepalive") ?? "[]"));
-  const readNow = await page.evaluate(async ({ jid, api }) => api === "http"
-    ? (await (await fetch(`/api/jobs/${encodeURIComponent(jid)}/progress`)).json()).readSteps
-    : JSON.parse(localStorage.getItem("sb.mock.jobs.v5") ?? "[]").find((j) => j.id === jid)?.readSteps, { jid: r, api: API });
-  assert.deepEqual(readNow, [firstId], "pagehide recorded the step read");
-  if (API === "http") assert.deepEqual(exitReads, [`POST /api/jobs/${encodeURIComponent(r)}/steps/${encodeURIComponent(firstId)}/read`], "one keepalive read request");
-  else assert.deepEqual(exitReads, [], "mock records the read without a request");
-  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
-  await page.locator(`a.tree-step[data-step="${firstId}"]`).waitFor();
-  await page.goto(url(`/learn/${encodeURIComponent(r)}/${encodeURIComponent(firstId.replace("/content", "/quiz"))}`));
-  await waitStep(page, "quiz");
-  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
-  await page.locator(`a.tree-step.is-done[data-step="${firstId}"]`).waitFor();
-  await shot(page, `${name}-7c-pagehide-read`);
+  // own context: the fake clock is per context; the mock store comes along in storageState
+  const tab = await newPage(viewport, touch, await page.context().storageState());
+  const T0 = Date.now();
+  await tab.clock.setFixedTime(T0);
+  await tab.goto(url(`/learn/${encodeURIComponent(r)}/${encodeURIComponent(firstId)}`));
+  await waitStep(tab, "content");
+  await tab.waitForTimeout(300);
+  const setVisible = (v) => tab.evaluate((v) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => v === "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, v);
+  const at = async (ms, v) => { await tab.clock.setFixedTime(T0 + ms); await setVisible(v); await tab.waitForTimeout(150); };
+  const exitState = () => tab.evaluate(async ({ jid, api }) => ({
+    log: JSON.parse(sessionStorage.getItem("e2e.keepalive") ?? "[]"),
+    read: api === "http"
+      ? (await (await fetch(`/api/jobs/${encodeURIComponent(jid)}/progress`)).json()).readSteps
+      : JSON.parse(localStorage.getItem("sb.mock.jobs.v5") ?? "[]").find((j) => j.id === jid)?.readSteps ?? [],
+  }), { jid: r, api: API });
+  const one = API === "http" ? [`POST /api/jobs/${encodeURIComponent(r)}/steps/${encodeURIComponent(firstId)}/read`] : [];
+  await at(5000, "hidden");                       // 5 s visible
+  assert.deepEqual(await exitState(), { log: [], read: [] }, "hidden before 10 s: no read");
+  await at(60000, "visible");                     // 55 s hidden: not counted
+  await at(64000, "hidden");                      // 9 s visible
+  assert.deepEqual(await exitState(), { log: [], read: [] }, "hidden time is not counted");
+  await at(70000, "visible");
+  await at(72000, "hidden");                      // 11 s visible -> one keepalive read
+  assert.deepEqual(await exitState(), { log: one, read: [firstId] }, "10 s visible: one read");
+  await at(80000, "visible");
+  await at(95000, "hidden");
+  await tab.reload();                             // pagehide as well
+  await waitStep(tab, "content");
+  assert.deepEqual(await exitState(), { log: one, read: [firstId] }, "sent once per step");
+  await tab.goto(url(`/learn/${encodeURIComponent(r)}/${encodeURIComponent(firstId.replace("/content", "/quiz"))}`));
+  await waitStep(tab, "quiz");
+  if (!(await tab.locator(".tree-col").count())) { await tab.locator(".lhead .icon-btn").first().click(); await tab.locator(".drawer .tree").waitFor(); }
+  await tab.locator(`a.tree-step.is-done[data-step="${firstId}"]`).waitFor();
+  await shot(tab, `${name}-7c-hidden-10s-read`);
+  await tab.context().close();
   assert.ok(page.url().includes(`/learn/${encodeURIComponent(r)}/`), "same job id after retry");
   if (API === "http") assert.equal(posted(`/api/jobs/${r}/retry`).at(-1)?.st, 202, "retry 202");
 
@@ -426,22 +464,6 @@ if (rejection) {
   const response = await rejection;
   assert.equal(response.status(), 400);
   assert.deepEqual((await response.json()).error, { code: "SOURCE_PACK_REQUIRED", retryable: false, message: await alert.innerText() });
-}
-
-/* an unresolved ./x.md link is plain text (http: the lesson response is patched in the browser only) */
-if (API === "http") {
-  await desk.route("**/api/jobs/*/lesson", async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    const sec = body.chapters[0].steps[0].sections.at(-1);
-    sec.markdown += "\n\n[모르는 장](./chapter-9.md)";
-    await route.fulfill({ response: res, json: body });
-  });
-  await desk.goto(url(`/learn/${encodeURIComponent(deskJob)}/chapter-1%2Fcontent`));
-  await waitStep(desk, "content");
-  await desk.getByText("모르는 장").first().waitFor({ state: "attached" });
-  assert.equal(await desk.locator('.reading a[href$=".md"]').count(), 0, "unknown chapter link is plain text");
-  await desk.unroute("**/api/jobs/*/lesson");
 }
 
 /* viewer settings + dark mode on desktop */

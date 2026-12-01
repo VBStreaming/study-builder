@@ -4,10 +4,13 @@
  *
  * - quizGate: what opens the step after a quiz. "submitted" = any stored attempt
  *   (GET /quiz-attempts has one for the quiz); "perfect" = an attempt with score === total.
+ * - exitReadMs: a content step left by closing/reloading/hiding the tab counts as read only after
+ *   this much time with the page visible (moving to another step records it at once).
  * - viewer: the reader settings panel (Figma v3): text size stepper, text width, light/dark.
  */
 export const SETTINGS = {
   quizGate: "submitted" as "submitted" | "perfect",
+  exitReadMs: 10_000,
   viewer: {
     themes: ["paper", "dark"] as const,
     fontSize: { min: 15, max: 22, step: 1, ipad: 17, desktop: 18 },

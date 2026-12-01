@@ -99,19 +99,33 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
     sent.current.add(s.id);
     api.markStepRead(jobId, s.id).then(refresh, (e: unknown) => { sent.current.delete(s.id); setSrvError(errorText(e)); });
   };
-  // Closing or reloading the tab (pagehide) or hiding it: one keepalive read for the content step on screen; failures are ignored.
+  /*
+   * Closing or reloading the tab (pagehide) or hiding it: one keepalive read for the content step on
+   * screen, only once it has been visible for SETTINGS.exitReadMs in total (time stops while hidden).
+   * Failures are ignored.
+   */
+  const seen = useRef<{ stepId: string | null; ms: number; since: number | null }>({ stepId: null, ms: 0, since: null });
+  const settle = () => { const v = seen.current; if (v.since !== null) { v.ms += Date.now() - v.since; v.since = null; } };
+  useEffect(() => {
+    seen.current = { stepId: step?.id ?? null, ms: 0, since: document.visibilityState === "visible" ? Date.now() : null };
+  }, [step?.id]);
   const exitRead = useRef<() => void>(() => {});
   exitRead.current = () => {
-    if (!step || step.type !== "content" || sent.current.has(step.id) || srv?.progress.readSteps.includes(step.id)) return;
+    settle();
+    if (!step || step.type !== "content" || seen.current.stepId !== step.id || seen.current.ms < SETTINGS.exitReadMs) return;
+    if (sent.current.has(step.id) || srv?.progress.readSteps.includes(step.id)) return;
     sent.current.add(step.id);
     api.markStepReadOnExit(jobId, step.id);
   };
   useEffect(() => {
-    const onHide = () => { if (document.visibilityState === "hidden") exitRead.current(); };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") exitRead.current();
+      else if (seen.current.since === null) seen.current.since = Date.now();
+    };
     const onPageHide = () => exitRead.current();
     window.addEventListener("pagehide", onPageHide);
-    document.addEventListener("visibilitychange", onHide);
-    return () => { window.removeEventListener("pagehide", onPageHide); document.removeEventListener("visibilitychange", onHide); };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => { window.removeEventListener("pagehide", onPageHide); document.removeEventListener("visibilitychange", onVisibility); };
   }, []);
   const shown = useRef<string | null>(null);
   useEffect(() => {

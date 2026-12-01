@@ -69,6 +69,7 @@ for (const d of DEMOS) {
     const reader = [ch.intro, ...ch.steps[0].sections.map((x) => x.markdown)];
     if (reader.some((m) => /\]\(\.\/[^)]*\.md\)/.test(m))) throw new Error(`${d.name}: ${ch.id} has a ./x.md link`);
     if (ch.objectives && ch.steps[0].sections.some((x) => x.markdown.includes("**목표:**"))) throw new Error(`${d.name}: ${ch.id} keeps goal lines`);
+    if (ch.objectives && ch.steps[1].items.some((it) => ch.objectives.some((o) => o.id === it.objectiveId && it.question.includes(`목표: ${o.outcome}`)))) throw new Error(`${d.name}: ${ch.id} quiz keeps goal sentences`);
   }
   // MockApi serves the lesson as the draft; check the recorded draft really is the published lesson.
   if (JSON.stringify(draft) !== JSON.stringify(lesson)) throw new Error(`${d.name}: draft differs from lesson`);
