@@ -3,17 +3,18 @@ import { useEffect, useState } from "react";
 export type Route =
   | { name: "home" }
   | { name: "job"; jobId: string }
-  | { name: "read"; jobId: string; chapterId?: string }
-  | { name: "quiz"; jobId: string; chapterId: string }
-  | { name: "practice"; jobId: string; chapterId: string };
+  | { name: "learn"; jobId: string; stepId?: string }
+  /** Placeholders for screens Corvis attaches after S10c (outline approval, knowledge level). */
+  | { name: "slot"; slot: "approve" | "knowledge"; jobId: string };
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  const [head, jobId, chapterId] = parts;
+  const [head, jobId, rest] = parts;
   if (head === "jobs" && jobId) return { name: "job", jobId };
-  if (head === "read" && jobId) return { name: "read", jobId, chapterId };
-  if (head === "quiz" && jobId && chapterId) return { name: "quiz", jobId, chapterId };
-  if (head === "practice" && jobId && chapterId) return { name: "practice", jobId, chapterId };
+  if (head === "learn" && jobId) return { name: "learn", jobId, stepId: rest };
+  if ((head === "approve" || head === "knowledge") && jobId) return { name: "slot", slot: head, jobId };
+  // v2 links (#/read|quiz|practice/:job/:chapter) open the lesson player at that chapter.
+  if ((head === "read" || head === "quiz" || head === "practice") && jobId) return { name: "learn", jobId, stepId: rest ? (head === "practice" ? `${rest}-practice` : `${rest}-section-1`) : undefined };
   return { name: "home" };
 }
 
@@ -22,17 +23,17 @@ export function href(r: Route): string {
   switch (r.name) {
     case "home": return "#/";
     case "job": return `#/jobs/${e(r.jobId)}`;
-    case "read": return `#/read/${e(r.jobId)}${r.chapterId ? `/${e(r.chapterId)}` : ""}`;
-    case "quiz": return `#/quiz/${e(r.jobId)}/${e(r.chapterId)}`;
-    case "practice": return `#/practice/${e(r.jobId)}/${e(r.chapterId)}`;
+    case "learn": return `#/learn/${e(r.jobId)}${r.stepId ? `/${e(r.stepId)}` : ""}`;
+    case "slot": return `#/${r.slot}/${e(r.jobId)}`;
   }
 }
 
 export function go(r: Route, replace = false) {
   const h = href(r);
-  if (replace) history.replaceState(null, "", `${location.pathname}${location.search}${h}`);
-  else location.hash = h;
-  if (replace) window.dispatchEvent(new HashChangeEvent("hashchange"));
+  if (replace) {
+    history.replaceState(null, "", `${location.pathname}${location.search}${h}`);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  } else location.hash = h;
 }
 
 export function useRoute(): Route {

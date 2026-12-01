@@ -5,9 +5,9 @@ export const MASTERY_CLASS: Record<MasteryLevel, string> = { known: "chip-succes
 export const STATUS_LABEL: Record<JobStatus, string> = { queued: "대기", running: "생성 중", succeeded: "완료", failed: "실패" };
 export const STATUS_CLASS: Record<JobStatus, string> = { queued: "chip-neutral", running: "chip-accent", succeeded: "chip-success", failed: "chip-danger" };
 export const LEVELS = [
-  { id: "beginner", label: "처음 배움", hint: "개념부터 차근차근" },
-  { id: "intermediate", label: "기초 있음", hint: "아는 건 짧게" },
-  { id: "advanced", label: "실무 경험", hint: "프로젝트에 적용" },
+  { id: "beginner", label: "입문" },
+  { id: "intermediate", label: "기초" },
+  { id: "advanced", label: "실무" },
 ];
 export const levelLabel = (id?: string | null) => LEVELS.find((l) => l.id === id)?.label ?? id ?? "";
 export const noteTitle = (p: string) => (p.split("/").pop() ?? p).replace(/\.md$/i, "");

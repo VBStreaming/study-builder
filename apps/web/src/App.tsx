@@ -5,9 +5,9 @@ import { ErrorState, Loading } from "./components/ui";
 import { useRoute } from "./lib/router";
 import Home from "./screens/Home";
 import JobProgress from "./screens/JobProgress";
-import PracticeView from "./screens/Practice";
-import QuizView from "./screens/Quiz";
-import Reader from "./screens/Reader";
+import Learn from "./screens/Learn";
+import SlotScreen from "./screens/Slot";
+import { ViewerContext, useViewerState } from "./lib/viewer";
 
 const ApiContext = createContext<StudyApi | null>(null);
 export function useApi(): StudyApi {
@@ -35,20 +35,21 @@ export function useTextbook(jobId: string) {
 
 export default function App() {
   const [api, setApi] = useState<StudyApi | null>(null);
+  const viewer = useViewerState();
   const route = useRoute();
   useEffect(() => { void createApi().then(setApi); }, []);
-  useEffect(() => { window.scrollTo(0, 0); }, [route]);
-  if (!api) return <div className="app"><Loading label="로컬 API 확인 중" /></div>;
+  if (!api) return <div className="app"><Loading /></div>;
   return (
-    <ApiContext.Provider value={api}>
-      <div className="app" data-mode={api.mode}>
-        {route.name === "home" && <Home />}
-        {route.name === "job" && <JobProgress key={route.jobId} jobId={route.jobId} />}
-        {route.name === "read" && <Reader key={route.jobId} jobId={route.jobId} chapterId={route.chapterId} />}
-        {route.name === "quiz" && <QuizView key={`${route.jobId}/${route.chapterId}`} jobId={route.jobId} chapterId={route.chapterId} />}
-        {route.name === "practice" && <PracticeView key={`${route.jobId}/${route.chapterId}`} jobId={route.jobId} chapterId={route.chapterId} />}
-        {!["home", "job", "read", "quiz", "practice"].includes(route.name) && <ErrorState message="페이지를 찾을 수 없습니다." />}
-      </div>
-    </ApiContext.Provider>
+    <ViewerContext.Provider value={viewer}>
+      <ApiContext.Provider value={api}>
+        <div className="app" data-mode={api.mode}>
+          {route.name === "home" && <Home />}
+          {route.name === "job" && <JobProgress key={route.jobId} jobId={route.jobId} />}
+          {route.name === "learn" && <Learn key={route.jobId} jobId={route.jobId} stepId={route.stepId} />}
+          {route.name === "slot" && <SlotScreen slot={route.slot} jobId={route.jobId} />}
+          {!["home", "job", "learn", "slot"].includes(route.name) && <ErrorState message="페이지를 찾을 수 없습니다." />}
+        </div>
+      </ApiContext.Provider>
+    </ViewerContext.Provider>
   );
 }

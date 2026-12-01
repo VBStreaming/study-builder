@@ -125,9 +125,23 @@ export interface Practice {
   adapter: string | null;
 }
 
+export type RunKind = "run" | "test" | "submit";
+
+/** Mirrors practice-spec v1 `RunResult`, plus where it came from. */
 export interface RunResult {
-  status: "not_implemented" | "passed" | "failed" | "error";
-  message: string;
+  status: "not_implemented" | "queued" | "running" | "accepted" | "wrong_answer" | "compile_error" | "runtime_error" | "time_limit" | "memory_limit" | "output_limit" | "internal_error";
+  cases?: { caseId: string; passed: boolean; timeMs?: number; memoryKb?: number; stdoutPreview?: string }[];
+  message?: string;
+  /** server = returned by the local API; client = synthesised because the API has no run endpoint yet. */
+  source: "server" | "client";
+  kind: RunKind;
+}
+
+export interface ItemGrade {
+  itemId: string;
+  correct: boolean;
+  correctIndex?: number;
+  rationale?: string;
 }
 
 export interface Chapter {
@@ -171,6 +185,7 @@ export interface LibraryEntry {
   subtitle: string;
   status: JobStatus;
   personalized: boolean;
+  level?: string;
 }
 
 export type ApiMode = "mock" | "http";
@@ -184,7 +199,9 @@ export interface StudyApi {
   /** Resolves null while the textbook is not ready (HTTP 409). */
   getTextbook(jobId: string): Promise<Textbook | null>;
   submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]): Promise<QuizResult>;
-  runPractice(jobId: string, practiceId: string, files: { path: string; text: string }[]): Promise<RunResult>;
+  /** Grades one inline quiz item (see client.ts for how the HTTP mode does this with a whole-quiz endpoint). */
+  gradeItem(jobId: string, quiz: Quiz, itemId: string, selectedIndex: number, selections: Record<string, number>): Promise<ItemGrade>;
+  runPractice(jobId: string, practiceId: string, files: { path: string; text: string }[], kind: RunKind): Promise<RunResult>;
   listLibrary(): Promise<LibraryEntry[]>;
 }
 

@@ -17,6 +17,8 @@ import {
   type Chapter,
   type CreateJobInput,
   type Evidence,
+  type ItemGrade,
+  type RunKind,
   type Job,
   type JobStatus,
   type LibraryEntry,
@@ -302,6 +304,21 @@ function normPack(v: unknown): Pack | null {
   };
 }
 
+const RUN_STATUSES = ["not_implemented", "queued", "running", "accepted", "wrong_answer", "compile_error", "runtime_error", "time_limit", "memory_limit", "output_limit", "internal_error"] as const;
+function runResultFromApi(body: unknown, kind: RunKind, source: "server" | "client"): RunResult {
+  const b = isObj(body) && isObj(body.result) ? body.result : isObj(body) ? body : {};
+  const st = str(b.status);
+  return {
+    status: (RUN_STATUSES as readonly string[]).includes(st) ? (st as RunResult["status"]) : "internal_error",
+    cases: arr(b.cases).filter(isObj).map((c) => ({ caseId: str(c.caseId), passed: c.passed === true, timeMs: typeof c.timeMs === "number" ? c.timeMs : undefined, stdoutPreview: typeof c.stdoutPreview === "string" ? c.stdoutPreview : undefined })),
+    message: typeof b.message === "string" ? b.message : undefined,
+    source, kind,
+  };
+}
+export function clientNotImplemented(kind: RunKind): RunResult {
+  return { status: "not_implemented", message: "runner not connected", source: "client", kind };
+}
+
 /* ------------------------------------------------------------------ */
 /* HTTP implementation                                                 */
 /* ------------------------------------------------------------------ */
@@ -390,9 +407,47 @@ class HttpApi implements StudyApi {
     }
     return result;
   }
-  async runPractice(): Promise<RunResult> {
-    // No run endpoint yet (S08 runner returns not_implemented).
-    return { status: "not_implemented", message: "실행기가 아직 연결되지 않았습니다 (not_implemented)." };
+  private gradeCache = new Map<string, ItemGrade>();
+  /**
+   * The API grades a whole quiz (exactly one answer per item). Inline steps need one item at a time:
+   *  1. answer already known from an earlier grade -> grade locally;
+   *  2. else try a partial POST with only this item (accepted once S10c allows partial answers);
+   *  3. else (400 INVALID_ANSWERS) send one whole-quiz probe: this item's choice plus the learner's other
+   *     choices, unanswered items as 0. The response carries every item's correctIndex, which is cached so
+   *     each quiz is probed at most once. Stateless today; if S10c stores results, the probe must not be stored
+   *     (see README).
+   */
+  async gradeItem(jobId: string, quiz: Quiz, itemId: string, selectedIndex: number, selections: Record<string, number>): Promise<ItemGrade> {
+    const key = (id: string) => `${jobId}/${quiz.id}/${id}`;
+    const hit = this.gradeCache.get(key(itemId));
+    if (hit?.correctIndex !== undefined) return { ...hit, correct: hit.correctIndex === selectedIndex };
+    const path = `/api/jobs/${encodeURIComponent(jobId)}/quiz/${encodeURIComponent(quiz.id)}/answers`;
+    let body: unknown;
+    try {
+      body = await http(path, { method: "POST", body: JSON.stringify({ answers: [{ itemId, selectedIndex }] }) });
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 400)) throw e;
+      const answers = quiz.items.map((i) => ({ itemId: i.id, selectedIndex: i.id === itemId ? selectedIndex : selections[i.id] ?? 0 }));
+      body = await http(path, { method: "POST", body: JSON.stringify({ answers, }) });
+    }
+    const res = quizResultFromApi(quiz.id, [{ itemId, selectedIndex }], body);
+    for (const r of res.items) this.gradeCache.set(key(r.itemId), { itemId: r.itemId, correct: r.correct, correctIndex: r.correctIndex, rationale: r.rationale });
+    const mine = res.items.find((r) => r.itemId === itemId);
+    if (!mine) throw new Error("채점 결과에 이 문항이 없습니다.");
+    return { itemId, correct: mine.correctIndex !== undefined ? mine.correctIndex === selectedIndex : mine.correct, correctIndex: mine.correctIndex, rationale: mine.rationale };
+  }
+  async runPractice(jobId: string, practiceId: string, files: { path: string; text: string }[], kind: RunKind): Promise<RunResult> {
+    // S10c adds a run endpoint that answers not_implemented. Until it exists (404/405), show the same shape client-side.
+    try {
+      const body = await http(`/api/jobs/${encodeURIComponent(jobId)}/practice/${encodeURIComponent(practiceId)}/${kind}`, {
+        method: "POST", body: JSON.stringify({ files: files.map((f) => ({ path: f.path, content: f.text })) }),
+      });
+      return runResultFromApi(body, kind, "server");
+    } catch (e) {
+      if (e instanceof HttpError && (e.status === 404 || e.status === 405)) return clientNotImplemented(kind);
+      if (e instanceof HttpError && isObj(e.body) && isObj(e.body.error) && e.body.error.code === "NOT_IMPLEMENTED") return { ...clientNotImplemented(kind), source: "server" };
+      throw e;
+    }
   }
   async listLibrary(): Promise<LibraryEntry[]> {
     const list = readList<{ id: string; topic: string; createdAt: string }>(HTTP_JOBS_KEY);
@@ -400,7 +455,7 @@ class HttpApi implements StudyApi {
     for (const j of list) {
       try {
         const job = await this.getJob(j.id);
-        out.push({ jobId: j.id, title: j.topic.toUpperCase(), topic: j.topic, subtitle: new Date(j.createdAt).toLocaleString("ko-KR"), status: job.status, personalized: Boolean(job.vaultPath) });
+        out.push({ jobId: j.id, title: j.topic.toUpperCase(), topic: j.topic, subtitle: new Date(j.createdAt).toLocaleString("ko-KR"), status: job.status, personalized: Boolean(job.vaultPath), level: job.level ?? undefined });
       } catch { /* job no longer known to the server */ }
     }
     return out;
@@ -491,7 +546,7 @@ class MockApi implements StudyApi {
       failAt: null,
     };
     if (!pack) Object.assign(rec, { failAt: "request", failCode: "SOURCE_PACK_REQUIRED", failMessage: `'${topic}'에 맞는 검토된 주제 팩이 없습니다. 지금은 MSA 팩만 있습니다.` });
-    else if (failNext) Object.assign(rec, { failAt: "verification", failCode: "PROVIDER_TIMEOUT", failMessage: "인용 검증 중 응답이 끊겼습니다. (목 모드 시뮬레이션)" });
+    else if (failNext) Object.assign(rec, { failAt: "verification", failCode: "PROVIDER_TIMEOUT", failMessage: "응답 시간 초과" });
     failNext = false;
     this.save([rec, ...this.jobs()]);
     return { id: rec.id, status: "queued" as const };
@@ -528,16 +583,22 @@ class MockApi implements StudyApi {
     await new Promise((r) => setTimeout(r, 250));
     return gradeLocally(quiz, answers);
   }
-  async runPractice(): Promise<RunResult> {
+  async gradeItem(_jobId: string, quiz: Quiz, itemId: string, selectedIndex: number): Promise<ItemGrade> {
+    await new Promise((r) => setTimeout(r, 150));
+    const it = quiz.items.find((i) => i.id === itemId);
+    if (!it) throw new Error("문항을 찾을 수 없습니다.");
+    return { itemId, correct: it.correctIndex === selectedIndex, correctIndex: it.correctIndex, rationale: it.rationale };
+  }
+  async runPractice(_jobId: string, _practiceId: string, _files: { path: string; text: string }[], kind: RunKind): Promise<RunResult> {
     await new Promise((r) => setTimeout(r, 300));
-    return { status: "not_implemented", message: "실행기가 아직 연결되지 않았습니다 (not_implemented)." };
+    return clientNotImplemented(kind);
   }
   async listLibrary(): Promise<LibraryEntry[]> {
-    const demos: LibraryEntry[] = DEMO_JOBS.map((d) => ({ jobId: d.id, title: "MSA", topic: "MSA", subtitle: d.subtitle, status: "succeeded", personalized: d.personalized }));
+    const demos: LibraryEntry[] = DEMO_JOBS.map((d) => ({ jobId: d.id, title: "MSA", topic: "MSA", subtitle: d.subtitle, status: "succeeded", personalized: d.personalized, level: d.level }));
     const mine: LibraryEntry[] = [];
     for (const rec of this.jobs()) {
       const job = await this.getJob(rec.id);
-      mine.push({ jobId: rec.id, title: rec.topic.toUpperCase(), topic: rec.topic, subtitle: rec.vaultPath ? "볼트 연결 · 목 작업" : "목 작업", status: job.status, personalized: Boolean(rec.vaultPath) });
+      mine.push({ jobId: rec.id, title: rec.topic.toUpperCase(), topic: rec.topic, subtitle: rec.vaultPath ? "볼트 연결 · 목 작업" : "목 작업", status: job.status, personalized: Boolean(rec.vaultPath), level: rec.level });
     }
     return [...mine, ...demos];
   }
