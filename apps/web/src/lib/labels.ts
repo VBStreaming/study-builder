@@ -27,3 +27,10 @@ const REASON_LABEL: Record<string, string> = {
   "synthetic-note": "합성 노트",
 };
 export const reasonLabel = (r: string) => REASON_LABEL[r] ?? r;
+
+/** Local time, e.g. 12.1 12:17 (the browser's zone). */
+export function fmtDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getMonth() + 1}.${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}

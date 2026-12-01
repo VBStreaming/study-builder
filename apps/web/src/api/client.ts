@@ -4,7 +4,7 @@
  * - `HttpApi` talks to the local API v1 (docs/api/local-api.md), by default through the
  *   Vite dev proxy at /api -> http://127.0.0.1:4317.
  * - `MockApi` serves responses recorded from that API (src/mock/fixtures, see
- *   scripts/sync-fixtures.mjs) and simulates jobs, failure/retry, outline approval,
+ *   scripts/sync-fixtures.mjs) and simulates jobs, both approval gates, failure/retry,
  *   quiz attempts and mastery in localStorage with the same rules as the server.
  *
  * Mode (first match wins): `?api=mock|http`, `VITE_API_MODE=mock|http|auto`,
@@ -12,13 +12,14 @@
  */
 import {
   PIPELINE_STAGES,
-  type ApiMode, type ConceptProgress, type CreateJobInput, type Evidence, type ExerciseRunInput, type ExerciseSpec, type Job, type JobLevel, type JobStatus,
-  type Lesson, type LessonStep, type Mastery, type MasteryLevel, type Outline, type Pack, type QuizAnswer,
-  type QuizGrade, type QuizItem, type RunResponse, type StudyApi,
+  type ApiMode, type ConceptProgress, type CreateJobInput, type Evidence, type ExerciseAction, type ExerciseSpec, type ExerciseSubmission,
+  type Job, type JobLevel, type JobStatus, type Lesson, type LessonStep, type Mastery, type MasteryLevel, type Outline, type Pack,
+  type QuizAnswer, type QuizAttempt, type QuizGrade, type QuizItem, type RunResponse, type StudyApi,
 } from "./types";
 import packsFixture from "../mock/fixtures/packs.json";
 import beginnerFixture from "../mock/fixtures/msa-beginner.json";
 import backendFixture from "../mock/fixtures/msa-backend.json";
+import errorsFixture from "../mock/fixtures/errors.json";
 
 /* ---------- normalisers (defensive; the API is the source of truth) ---------- */
 
@@ -120,6 +121,13 @@ function normGrade(v: unknown, quizId: string): QuizGrade {
     mastery: normProgress(g.mastery),
   };
 }
+function normAttempt(v: unknown): QuizAttempt | null {
+  if (!isObj(v)) return null;
+  return {
+    id: str(v.id), quizId: str(v.quizId), submittedAt: str(v.submittedAt), score: num(v.score), total: num(v.total),
+    answers: arr(v.answers).filter(isObj).map((a) => ({ itemId: str(a.itemId), selectedIndex: num(a.selectedIndex, -1) })),
+  };
+}
 function normPack(v: unknown): Pack | null {
   if (!isObj(v)) return null;
   return { id: str(v.id), topics: strs(v.topics), concepts: arr(v.concepts).filter(isObj).map((c) => ({ id: str(c.id), label: str(c.label, str(c.id)), aliases: strs(c.aliases) })) };
@@ -127,27 +135,37 @@ function normPack(v: unknown): Pack | null {
 
 /* ---------- errors ---------- */
 
+/** Fallback only: the server's `error.message` (Korean) wins whenever it is present. */
 const ERROR_TEXT: Record<string, string> = {
   NOT_READY: "아직 준비되지 않았습니다.",
   NOT_RETRYABLE: "다시 시도할 수 없는 작업입니다.",
   OUTPUT_BUSY: "다른 작업이 쓰는 중입니다.",
   INVALID_ANSWERS: "답안이 올바르지 않습니다.",
+  INVALID_REQUEST: "요청 형식 오류",
   INTERNAL_ERROR: "서버 내부 오류",
   SOURCE_PACK_REQUIRED: "이 주제에 맞는 학습 자료 묶음이 필요합니다.",
   PROVIDER_TIMEOUT: "생성 서비스의 응답 시간이 초과되었습니다.",
-  INVALID_REQUEST: "요청 형식 오류",
+  PROVIDER_TRANSPORT: "생성 서비스에 연결할 수 없습니다.",
   FORBIDDEN_ORIGIN: "요청 출처 거부",
   NOT_FOUND: "찾을 수 없습니다.",
+  QUIZ_NOT_FOUND: "퀴즈를 찾을 수 없습니다.",
+  EXERCISE_NOT_FOUND: "실습 문제를 찾을 수 없습니다.",
+  NETWORK: "서버에 연결할 수 없습니다.",
 };
-export function errorMessage(code: string): string {
-  return ERROR_TEXT[code] ?? code ?? "ERROR";
+export function errorMessage(code: string, message?: string | null): string {
+  return message || ERROR_TEXT[code] || code || "ERROR";
 }
 
+/** `message` is what the user sees (server Korean text first); `code` stays available for a small mono tag. */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string, readonly retryable = false, message?: string) {
-    super(`${message || errorMessage(code)} (${status} ${code})`);
+  constructor(readonly status: number, readonly code: string, readonly retryable = false, readonly serverMessage?: string) {
+    super(errorMessage(code, serverMessage));
   }
+  /** The error envelope as the server sent it (`{"error":{code,retryable,message}}`), for the console. */
+  get body() { return { error: { code: this.code, retryable: this.retryable, ...(this.serverMessage ? { message: this.serverMessage } : {}) } }; }
 }
+export const errorCode = (e: unknown) => (e instanceof ApiError ? e.code : null);
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /* ---------- HTTP ---------- */
 
@@ -157,11 +175,16 @@ async function http(path: string, init?: RequestInit & { timeoutMs?: number }): 
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), init?.timeoutMs ?? 10000);
   try {
-    const res = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      signal: ctl.signal,
-      headers: { accept: "application/json", ...(init?.body ? { "content-type": "application/json" } : {}), ...init?.headers },
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        signal: ctl.signal,
+        headers: { accept: "application/json", ...(init?.body ? { "content-type": "application/json" } : {}), ...init?.headers },
+      });
+    } catch {
+      throw new ApiError(0, "NETWORK");
+    }
     const text = await res.text();
     let body: unknown = null;
     try { body = text ? JSON.parse(text) : null; } catch { body = text; }
@@ -219,8 +242,12 @@ class HttpApi implements StudyApi {
   async submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]) {
     return normGrade(await post(`${J(jobId)}/quiz/${encodeURIComponent(quizId)}/answers`, { answers }), quizId);
   }
-  async runExercise(jobId: string, exerciseId: string, input?: ExerciseRunInput) {
-    const r = await http(`${J(jobId)}/exercises/${encodeURIComponent(exerciseId)}/run`, { method: "POST", body: JSON.stringify(input) });
+  async listQuizAttempts(jobId: string) {
+    const b = await get(`${J(jobId)}/quiz-attempts`);
+    return arr(isObj(b) ? b.attempts : null).map(normAttempt).filter((a): a is QuizAttempt => a !== null);
+  }
+  async exercise(jobId: string, exerciseId: string, action: ExerciseAction, body: ExerciseSubmission) {
+    const r = await http(`${J(jobId)}/exercises/${encodeURIComponent(exerciseId)}/${action}`, { method: "POST", body: JSON.stringify(body) });
     return { httpStatus: r.status, body: isObj(r.body) ? r.body : { value: r.body } };
   }
 }
@@ -235,35 +262,60 @@ interface Fixture {
   key: Record<string, { correctIndex: number; rationale: string }>;
 }
 const FIXTURES: Record<string, Fixture> = { "msa-beginner": beginnerFixture as Fixture, "msa-backend": backendFixture as Fixture };
+/** Error bodies recorded from the API (scripts/sync-fixtures.mjs), keyed by code. */
+const ERRORS = errorsFixture as Record<string, { status: number; error: { code: string; retryable: boolean; message: string } }>;
+const mockError = (code: string) => {
+  const e = ERRORS[code];
+  return new ApiError(e?.status ?? 400, code, e?.error.retryable ?? false, e?.error.message);
+};
 
+export type MockFailure = "none" | "retryable" | "fatal";
+/** Where and how the simulated failures happen; recorded from the API with an injected provider fault. */
+const FAILURES: Record<Exclude<MockFailure, "none">, { stage: string; code: string }> = {
+  retryable: { stage: "drafts", code: "PROVIDER_TIMEOUT" },
+  fatal: { stage: "drafts", code: "UNSUPPORTED_CLAIM" },
+};
+
+interface MockAttempt extends QuizAttempt {}
 interface MockJob {
   id: string; topic: string; level?: JobLevel; vaultPath?: string; createdAt: string;
-  /** ms epoch the (re)run started */
+  /** ms epoch the (re)run started; 0 = already published */
   startedAt: number;
   fixture: string;
-  fail?: { stage: string; code: string; retryable: boolean } | null;
+  fail?: { stage: string; code: string } | null;
   requireOutlineApproval?: boolean;
   requirePublishApproval?: boolean;
   approved?: boolean;
   publishApproved?: boolean;
-  attempts?: { quizId: string; answers: QuizAnswer[] }[];
+  attempts?: MockAttempt[];
 }
 
 export const DEMO_JOBS: MockJob[] = [
-  { id: "demo-msa-beginner", topic: "msa", level: "beginner", createdAt: "2026-11-30T01:00:00.000Z", startedAt: 0, fixture: "msa-beginner" },
-  { id: "demo-msa-backend", topic: "msa", level: "intermediate", vaultPath: "fixtures/vault-backend-student", createdAt: "2026-11-30T02:00:00.000Z", startedAt: 0, fixture: "msa-backend" },
+  { id: "demo-msa-beginner", topic: "msa", level: "beginner", createdAt: "2026-11-30T01:00:00.000Z", startedAt: 0, fixture: "msa-beginner", approved: true },
+  { id: "demo-msa-backend", topic: "msa", level: "intermediate", vaultPath: "fixtures/vault-backend-student", createdAt: "2026-11-30T02:00:00.000Z", startedAt: 0, fixture: "msa-backend", approved: true },
 ];
-const MOCK_KEY = "sb.mock.jobs";
+const MOCK_KEY = "sb.mock.jobs.v5";
 const STAGE_MS = 650;
-const OUTLINE_COMPLETE = PIPELINE_STAGES.findIndex((s) => s.id === "curriculum") + 1;
-const PUBLISH_START = PIPELINE_STAGES.findIndex((s) => s.id === "publish");
-let failNext = false;
-export const setMockFailNext = (v: boolean) => { failNext = v; };
+const N_STAGES = PIPELINE_STAGES.length;
+const stageIndex = (id: string) => PIPELINE_STAGES.findIndex((s) => s.id === id);
+const OUTLINE_GATE = stageIndex("curriculum") + 1; // paused at curriculum, 3/7
+const PUBLISH_GATE = stageIndex("publish"); // paused at assessments, 6/7
+let failNext: MockFailure = "none";
+export const setMockFailNext = (v: MockFailure) => { failNext = v; };
 export const getMockFailNext = () => failNext;
 
 const mockPacks = (packsFixture as unknown[]).map(normPack).filter((p): p is Pack => p !== null);
 const known = (topic: string) => mockPacks.some((p) => p.id === topic.toLowerCase() || p.topics.some((t) => t.toLowerCase() === topic.toLowerCase()));
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+const utf8 = (v: string) => new TextEncoder().encode(v).length;
+/** Mirrors the server's submission rules (docs/api/local-api.md "Send an exercise submission"). */
+function validSubmission(b: ExerciseSubmission): boolean {
+  if (!Array.isArray(b.files) || b.files.length < 1 || b.files.length > 8) return false;
+  const badPath = (p: string) => !p || p.length > 200 || p.startsWith("/") || /\\|^[A-Za-z]:|[\x00-\x1f\x7f]/.test(p) || p.split("/").some((x) => x === "" || x === "." || x === "..");
+  if (b.files.some((f) => typeof f.path !== "string" || typeof f.content !== "string" || badPath(f.path) || utf8(f.content) > 8192)) return false;
+  if (b.stdin !== undefined && (typeof b.stdin !== "string" || utf8(b.stdin) > 2048)) return false;
+  return b.files.reduce((n, f) => n + utf8(f.content), 0) + utf8(b.stdin ?? "") <= 12288;
+}
 
 class MockApi implements StudyApi {
   readonly mode = "mock" as const;
@@ -279,37 +331,40 @@ class MockApi implements StudyApi {
   }
   private find(id: string): MockJob {
     const j = this.read().find((x) => x.id === id);
-    if (!j) throw new ApiError(404, "NOT_FOUND");
+    if (!j) throw mockError("NOT_FOUND");
     return j;
   }
   private state(j: MockJob): Job {
-    const n = PIPELINE_STAGES.length;
-    const done = j.startedAt === 0 ? n : Math.min(n, Math.floor((Date.now() - j.startedAt) / STAGE_MS));
+    const done = j.startedAt === 0 ? N_STAGES : Math.min(N_STAGES, Math.floor((Date.now() - j.startedAt) / STAGE_MS));
     const meta = { id: j.id, topic: j.topic, ...(isJobLevel(j.level) ? { level: j.level } : {}), usesVault: Boolean(j.vaultPath), createdAt: j.createdAt };
-    const gate = j.requireOutlineApproval && !j.approved ? OUTLINE_COMPLETE
-      : j.requirePublishApproval && !j.publishApproved ? PUBLISH_START : n;
-    const failAt = PIPELINE_STAGES.findIndex((s) => s.id === j.fail?.stage);
+    const gate = j.requireOutlineApproval && !j.approved ? OUTLINE_GATE : j.requirePublishApproval && !j.publishApproved ? PUBLISH_GATE : N_STAGES;
+    const failAt = j.fail ? stageIndex(j.fail.stage) : -1;
     if (j.fail && failAt < gate && done >= failAt) {
-      return { ...meta, status: "failed", stage: j.fail.stage, progress: failAt / n,
-        error: { code: j.fail.code, retryable: j.fail.retryable, message: errorMessage(j.fail.code) } };
+      const e = ERRORS[j.fail.code]?.error;
+      return { ...meta, status: "failed", stage: j.fail.stage, progress: failAt / N_STAGES,
+        error: { code: j.fail.code, retryable: e?.retryable ?? false, message: e?.message ?? "" } };
     }
-    if (done >= gate && gate < n) {
-      return gate === OUTLINE_COMPLETE
-        ? { ...meta, status: "awaiting_outline_approval", stage: "curriculum", progress: gate / n }
-        : { ...meta, status: "awaiting_publish_approval", stage: "assessments", progress: gate / n };
+    if (done >= gate && gate < N_STAGES) {
+      return gate === OUTLINE_GATE
+        ? { ...meta, status: "awaiting_outline_approval", stage: "curriculum", progress: gate / N_STAGES }
+        : { ...meta, status: "awaiting_publish_approval", stage: "assessments", progress: gate / N_STAGES };
     }
-    if (done >= n) return { ...meta, status: "done", stage: "publish", progress: 1 };
+    if (done >= N_STAGES) return { ...meta, status: "done", stage: "publish", progress: 1 };
     if (j.startedAt > Date.now() - 300) return { ...meta, status: "queued", stage: null, progress: 0 };
-    return { ...meta, status: "running", stage: PIPELINE_STAGES[done]!.id, progress: done / n };
+    return { ...meta, status: "running", stage: PIPELINE_STAGES[done]!.id, progress: done / N_STAGES };
   }
+  /** Outline once the curriculum checkpoint exists; everything else only for done jobs (409 NOT_READY). */
   private ready(id: string, after: "curriculum" | "publish") {
     const j = this.find(id);
     const s = this.state(j);
-    const need = PIPELINE_STAGES.findIndex((x) => x.id === after);
-    const at = s.status === "done" ? PIPELINE_STAGES.length : s.stage ? PIPELINE_STAGES.findIndex((x) => x.id === s.stage) : -1;
-    const ok = after === "publish" ? s.status === "done" : s.status === "awaiting_outline_approval" || at > need;
-    if (!ok) throw new ApiError(409, "NOT_READY", true);
+    const at = s.status === "done" ? N_STAGES : s.stage ? stageIndex(s.stage) : -1;
+    const ok = after === "publish" ? s.status === "done" : s.status === "awaiting_outline_approval" || at > stageIndex("curriculum");
+    if (!ok) throw mockError("NOT_READY");
     return j;
+  }
+  private quiz(j: MockJob, quizId: string) {
+    const quiz = normLesson(FIXTURES[j.fixture]!.lesson).chapters.flatMap((c) => c.steps).find((s) => s.type === "quiz" && s.quizId === quizId);
+    return quiz && quiz.type === "quiz" ? quiz : null;
   }
 
   async health() { return { ok: true }; }
@@ -321,12 +376,12 @@ class MockApi implements StudyApi {
   }
   async createJob(input: CreateJobInput) {
     await delay();
-    if (!input.topic.trim()) throw new ApiError(400, "INVALID_REQUEST");
-    if (input.vaultPath && input.vaultPath !== "fixtures/vault-backend-student") throw new ApiError(400, "INVALID_REQUEST");
+    if (!input.topic.trim()) throw mockError("INVALID_REQUEST");
+    if (input.vaultPath && input.vaultPath !== "fixtures/vault-backend-student") throw mockError("VAULT_NOT_ALLOWED");
     const id = `mock-${Math.random().toString(36).slice(2, 10)}`;
-    const fail = !known(input.topic) ? { stage: "request", code: "SOURCE_PACK_REQUIRED", retryable: false }
-      : failNext ? { stage: "verification", code: "PROVIDER_TIMEOUT", retryable: true } : null;
-    failNext = false;
+    // Unknown topics are accepted (202) and fail at the request stage, as on the server.
+    const fail = !known(input.topic) ? { stage: "request", code: "SOURCE_PACK_REQUIRED" } : failNext === "none" ? null : FAILURES[failNext];
+    failNext = "none";
     this.write({
       id, topic: input.topic.trim(), level: input.level, vaultPath: input.vaultPath, createdAt: new Date().toISOString(),
       startedAt: Date.now(), fixture: input.vaultPath ? "msa-backend" : "msa-beginner", fail,
@@ -338,9 +393,10 @@ class MockApi implements StudyApi {
   async retryJob(id: string) {
     await delay();
     const j = this.find(id);
-    const state = this.state(j);
-    if (state.status !== "failed" || !state.error?.retryable) throw new ApiError(409, "NOT_RETRYABLE");
-    this.write({ ...j, startedAt: Date.now(), fail: null });
+    const s = this.state(j);
+    if (s.status !== "failed" || !s.error?.retryable) throw mockError("NOT_RETRYABLE");
+    // Same id and createdAt; valid checkpoints (up to the failed stage) are reused.
+    this.write({ ...j, startedAt: Date.now() - STAGE_MS * stageIndex(s.stage ?? "request"), fail: null });
     return { id, status: "queued" as const };
   }
   async getOutline(jobId: string) {
@@ -353,15 +409,15 @@ class MockApi implements StudyApi {
     await delay();
     const j = this.ready(jobId, "curriculum");
     const waiting = this.state(j).status === "awaiting_outline_approval";
-    this.write({ ...j, approved: true, startedAt: waiting ? Date.now() - STAGE_MS * OUTLINE_COMPLETE : j.startedAt });
+    this.write({ ...j, approved: true, startedAt: waiting ? Date.now() - STAGE_MS * OUTLINE_GATE : j.startedAt });
     return { ...normOutline(FIXTURES[j.fixture]!.outline), approved: true };
   }
   async approvePublish(jobId: string) {
     await delay();
     const j = this.find(jobId);
     if (j.requirePublishApproval && j.publishApproved) return { approved: true };
-    if (this.state(j).status !== "awaiting_publish_approval") throw new ApiError(409, "NOT_READY", true);
-    this.write({ ...j, publishApproved: true, startedAt: Date.now() - STAGE_MS * PUBLISH_START });
+    if (!j.requirePublishApproval || this.state(j).status !== "awaiting_publish_approval") throw mockError("NOT_READY");
+    this.write({ ...j, publishApproved: true, startedAt: Date.now() - STAGE_MS * PUBLISH_GATE });
     return { approved: true };
   }
   async getLesson(jobId: string) {
@@ -374,10 +430,9 @@ class MockApi implements StudyApi {
   private mastery(j: MockJob): ConceptProgress[] {
     const f = FIXTURES[j.fixture]!;
     const concepts = new Map(normProgress(f.baseline.mastery).map((c) => [c.conceptId, { ...c, level: c.baseline.level, answered: 0, correct: 0 }]));
-    const lesson = normLesson(f.lesson);
     for (const a of j.attempts ?? []) {
-      const quiz = lesson.chapters.flatMap((c) => c.steps).find((s) => s.type === "quiz" && s.quizId === a.quizId);
-      if (!quiz || quiz.type !== "quiz") continue;
+      const quiz = this.quiz(j, a.quizId);
+      if (!quiz) continue;
       for (const it of quiz.items) {
         const correct = a.answers.find((x) => x.itemId === it.id)?.selectedIndex === f.key[it.id]?.correctIndex;
         for (const cid of it.conceptIds) {
@@ -396,25 +451,36 @@ class MockApi implements StudyApi {
     await delay(160);
     const j = this.ready(jobId, "publish");
     const f = FIXTURES[j.fixture]!;
-    const quiz = normLesson(f.lesson).chapters.flatMap((c) => c.steps).find((s) => s.type === "quiz" && s.quizId === quizId);
-    if (!quiz || quiz.type !== "quiz") throw new ApiError(404, "QUIZ_NOT_FOUND");
+    const quiz = this.quiz(j, quizId);
+    if (!quiz) throw mockError("QUIZ_NOT_FOUND");
     const sel = new Map(answers.map((a) => [a.itemId, a.selectedIndex]));
-    if (sel.size !== answers.length || answers.length !== quiz.items.length) throw new ApiError(400, "INVALID_ANSWERS");
+    if (sel.size !== answers.length || answers.length !== quiz.items.length) throw mockError("INVALID_ANSWERS");
     const results = quiz.items.map((it) => {
       const s = sel.get(it.id);
-      if (s === undefined || s < 0 || s >= it.options.length) throw new ApiError(400, "INVALID_ANSWERS");
+      if (s === undefined || s < 0 || s >= it.options.length) throw mockError("INVALID_ANSWERS");
       const k = f.key[it.id]!;
       return { itemId: it.id, selectedIndex: s, correctIndex: k.correctIndex, correct: s === k.correctIndex, rationale: k.rationale };
     });
-    const next = { ...j, attempts: [...(j.attempts ?? []), { quizId, answers }] };
+    const score = results.filter((r) => r.correct).length;
+    const attempt: MockAttempt = {
+      id: crypto.randomUUID(), quizId, submittedAt: new Date().toISOString(), score, total: results.length,
+      answers: quiz.items.map((it) => ({ itemId: it.id, selectedIndex: sel.get(it.id)! })),
+    };
+    const next = { ...j, attempts: [...(j.attempts ?? []), attempt] };
     this.write(next);
-    return { quizId, score: results.filter((r) => r.correct).length, total: results.length, results, mastery: this.mastery(next) };
+    return { quizId, score, total: results.length, results, mastery: this.mastery(next) };
   }
-  async runExercise(jobId: string, exerciseId: string, _input?: ExerciseRunInput): Promise<RunResponse> {
+  async listQuizAttempts(jobId: string) {
+    await delay(60);
+    const j = this.ready(jobId, "publish");
+    return [...(j.attempts ?? [])].sort((a, b) => (a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id.localeCompare(b.id)));
+  }
+  async exercise(jobId: string, exerciseId: string, _action: ExerciseAction, body: ExerciseSubmission): Promise<RunResponse> {
     await delay(200);
     const j = this.ready(jobId, "publish");
+    if (!validSubmission(body)) throw mockError("INVALID_REQUEST");
     const ok = normLesson(FIXTURES[j.fixture]!.lesson).chapters.some((c) => c.steps.some((s) => s.type === "exercise" && s.exerciseId === exerciseId));
-    if (!ok) throw new ApiError(404, "EXERCISE_NOT_FOUND");
+    if (!ok) throw mockError("EXERCISE_NOT_FOUND");
     return { httpStatus: 200, body: { status: "not_implemented" } };
   }
 }

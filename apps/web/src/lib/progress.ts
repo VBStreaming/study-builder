@@ -1,22 +1,23 @@
 import { useCallback, useState } from "react";
-import type { QuizGrade } from "../api/types";
 
 /**
- * Per-job UI state in localStorage. Quiz attempts and mastery live on the server
- * (POST /quiz/:id/answers, GET /progress); only the last grade is kept here so a
- * reload can show it without re-submitting.
+ * Per-job reading state in localStorage: which content/exercise steps were visited or run,
+ * and the last step. Quiz attempts, scores and mastery are NOT stored here; they come from
+ * the server (GET /quiz-attempts, GET /progress).
  */
 export interface Progress {
   done: Record<string, boolean>;
-  grades: Record<string, QuizGrade>;
   runs: Record<string, number>;
   last?: string;
 }
-const empty = (): Progress => ({ done: {}, grades: {}, runs: {} });
-const key = (jobId: string) => `sb.progress.v4.${jobId}`;
+const empty = (): Progress => ({ done: {}, runs: {} });
+const key = (jobId: string) => `sb.progress.v5.${jobId}`;
 
 export function loadProgress(jobId: string): Progress {
-  try { return { ...empty(), ...(JSON.parse(localStorage.getItem(key(jobId)) ?? "{}") as Partial<Progress>) }; } catch { return empty(); }
+  try {
+    const v = JSON.parse(localStorage.getItem(key(jobId)) ?? "{}") as Partial<Progress>;
+    return { done: v.done ?? {}, runs: v.runs ?? {}, ...(v.last ? { last: v.last } : {}) };
+  } catch { return empty(); }
 }
 
 export function useProgress(jobId: string) {
@@ -24,6 +25,5 @@ export function useProgress(jobId: string) {
   const update = useCallback((fn: (p: Progress) => Progress) => {
     setP((prev) => { const next = fn(prev); localStorage.setItem(key(jobId), JSON.stringify(next)); return next; });
   }, [jobId]);
-  const reset = useCallback(() => { localStorage.removeItem(key(jobId)); setP(empty()); }, [jobId]);
-  return { progress: p, update, reset };
+  return { progress: p, update };
 }

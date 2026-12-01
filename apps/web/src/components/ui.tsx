@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FONT_MAX, FONT_MIN, useViewer, type Theme, type ViewerSettings } from "../lib/viewer";
 import { useApi } from "../App";
-import type { Evidence, MasteryLevel } from "../api/types";
-import { MASTERY_CLASS, MASTERY_LABEL, reasonLabel } from "../lib/labels";
+import type { Evidence, Job, MasteryLevel } from "../api/types";
+import { fmtDate, levelLabel, MASTERY_CLASS, MASTERY_LABEL, reasonLabel } from "../lib/labels";
+import { SETTINGS } from "../lib/settings";
 
 export function Chip({ kind = "chip-neutral", children, dot = true }: { kind?: string; children: ReactNode; dot?: boolean }) {
   return <span className={`chip ${kind}`}>{dot && <i className="dot" aria-hidden />}{children}</span>;
@@ -91,8 +92,19 @@ export function Loading({ label }: { label?: string }) {
   return <div className="center-state" aria-busy><span className="spinner" aria-hidden />{label}</div>;
 }
 
-export function ErrorState({ message, action }: { message: string; action?: ReactNode }) {
-  return <div className="center-state error"><Icon name="alert" /><p>{message}</p>{action}</div>;
+export function ErrorState({ message, code, action }: { message: string; code?: string | null; action?: ReactNode }) {
+  return <div className="center-state error"><Icon name="alert" /><p>{message}</p>{code ? <p className="mono small muted">{code}</p> : null}{action}</div>;
+}
+
+/** level · 볼트 chips and the creation time, so books on the same topic can be told apart. */
+export function JobMeta({ job, date = true }: { job: Pick<Job, "level" | "usesVault" | "createdAt">; date?: boolean }) {
+  return (
+    <span className="job-meta">
+      {job.level ? <span className="tag" data-level={job.level}>{levelLabel(job.level)}</span> : null}
+      {job.usesVault ? <span className="tag tag-vault" data-vault><Icon name="folder" size={13} />볼트</span> : null}
+      {date && job.createdAt ? <time className="job-date" dateTime={job.createdAt}>{fmtDate(job.createdAt)}</time> : null}
+    </span>
+  );
 }
 
 const THEMES: { id: Theme; label: string; icon: IconName }[] = [{ id: "paper", label: "라이트", icon: "sun" }, { id: "dark", label: "다크", icon: "moon" }];
@@ -118,9 +130,9 @@ export function ViewerButton() {
         <div className="viewer-panel" role="dialog" aria-label="보기 설정">
           <div className="vp-row"><span className="vp-label">글자 크기</span>
             <div className="vp-stepper">
-              <button aria-label="글자 작게" disabled={viewer.fontSize <= FONT_MIN} onClick={() => setViewer({ fontSize: viewer.fontSize - 1 })}><small>가</small></button>
+              <button aria-label="글자 작게" disabled={viewer.fontSize <= FONT_MIN} onClick={() => setViewer({ fontSize: viewer.fontSize - SETTINGS.viewer.fontSize.step })}><small>가</small></button>
               <output aria-live="polite">{viewer.fontSize}</output>
-              <button aria-label="글자 크게" disabled={viewer.fontSize >= FONT_MAX} onClick={() => setViewer({ fontSize: viewer.fontSize + 1 })}><b>가</b></button>
+              <button aria-label="글자 크게" disabled={viewer.fontSize >= FONT_MAX} onClick={() => setViewer({ fontSize: viewer.fontSize + SETTINGS.viewer.fontSize.step })}><b>가</b></button>
             </div>
           </div>
           <div className="vp-row"><span className="vp-label">글 폭</span>

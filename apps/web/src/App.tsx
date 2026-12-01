@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { createApi } from "./api/client";
-import type { Lesson, Outline, Pack, StudyApi } from "./api/types";
+import { errorText } from "./api/client";
+import type { Job, Lesson, Pack, StudyApi } from "./api/types";
 import { ErrorState, Loading } from "./components/ui";
 import { useRoute } from "./lib/router";
 import { ViewerContext, useViewerState } from "./lib/viewer";
@@ -17,8 +18,8 @@ export function useApi(): StudyApi {
   return api;
 }
 
-/** Lesson (GET /lesson) + outline (mastery per section) + pack concept labels, cached per job. */
-export interface Book { lesson: Lesson; outline: Outline | null; packs: Pack[] }
+/** Lesson (GET /lesson: steps, sections with mastery/evidence/references) + job meta + pack concept labels, cached per job. */
+export interface Book { lesson: Lesson; job: Job; packs: Pack[] }
 const cache = new Map<string, Book>();
 export function useBook(jobId: string) {
   const api = useApi();
@@ -26,15 +27,15 @@ export function useBook(jobId: string) {
   useEffect(() => {
     if (cache.has(jobId)) return;
     let live = true;
-    Promise.all([api.getLesson(jobId), api.getOutline(jobId), api.listPacks().catch(() => [])]).then(
-      ([lesson, outline, packs]) => {
+    Promise.all([api.getLesson(jobId), api.getJob(jobId), api.listPacks().catch(() => [])]).then(
+      ([lesson, job, packs]) => {
         if (!live) return;
         if (!lesson) return setState({ book: null, error: null, notReady: true });
-        const book = { lesson, outline, packs };
+        const book = { lesson, job, packs };
         cache.set(jobId, book);
         setState({ book, error: null, notReady: false });
       },
-      (e: unknown) => live && setState({ book: null, error: e instanceof Error ? e.message : String(e), notReady: false }),
+      (e: unknown) => live && setState({ book: null, error: errorText(e), notReady: false }),
     );
     return () => { live = false; };
   }, [api, jobId]);
@@ -59,10 +60,11 @@ export default function App() {
         <div className="app" data-mode={api.mode}>
           {route.name === "home" && <Home />}
           {route.name === "job" && <JobProgress key={route.jobId} jobId={route.jobId} />}
-          {route.name === "approve" && <OutlineScreen key={route.jobId} jobId={route.jobId} />}
+          {route.name === "approve" && <OutlineScreen key={`a-${route.jobId}`} jobId={route.jobId} gate="outline" />}
+          {route.name === "review" && <OutlineScreen key={`r-${route.jobId}`} jobId={route.jobId} gate="publish" />}
           {route.name === "knowledge" && <Knowledge key={route.jobId} jobId={route.jobId} />}
           {route.name === "learn" && <Learn key={route.jobId} jobId={route.jobId} stepId={route.stepId} />}
-          {!["home", "job", "approve", "knowledge", "learn"].includes(route.name) && <ErrorState message="404" />}
+          {!["home", "job", "approve", "review", "knowledge", "learn"].includes(route.name) && <ErrorState message="404" />}
         </div>
       </ApiContext.Provider>
     </ViewerContext.Provider>

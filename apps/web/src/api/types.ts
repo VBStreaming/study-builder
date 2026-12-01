@@ -1,4 +1,4 @@
-// View model = the local API v1 shapes (docs/api/local-api.md, S10c). HttpApi passes them
+// View model = the local API v1 shapes (docs/api/local-api.md, S10d). HttpApi passes them
 // through after light normalisation; MockApi serves recorded responses of the same shape.
 
 export type MasteryLevel = "known" | "partial" | "unknown";
@@ -11,13 +11,21 @@ export interface Pack { id: string; topics: string[]; concepts: { id: string; la
 
 export type JobStatus = "queued" | "running" | "awaiting_outline_approval" | "awaiting_publish_approval" | "done" | "failed";
 export type JobLevel = "beginner" | "intermediate" | "advanced";
+/** `message` is the server's short Korean text; `code` is the stable identifier. */
 export interface JobError { code: string; retryable: boolean; message: string }
+/** GET /api/jobs/:id and each entry of GET /api/jobs (same fields). `level` is omitted when unset. */
 export interface Job {
-  id: string; status: JobStatus; topic: string; level?: JobLevel; usesVault: boolean; createdAt: string;
-  stage: string | null; progress: number; error?: JobError | null;
+  id: string; status: JobStatus; topic: string; level?: JobLevel; usesVault: boolean;
+  /** ISO-8601 UTC; preserved by retry. */
+  createdAt: string;
+  /** null while queued. */
+  stage: string | null;
+  /** completed generation stages / 7 */
+  progress: number;
+  error?: JobError | null;
 }
-export type JobSummary = Job;
 
+/** POST /api/jobs. HTTP defaults: requireOutlineApproval true, requirePublishApproval false (the GUI sends both true). */
 export interface CreateJobInput {
   topic: string; level?: JobLevel; vaultPath?: string; consent?: boolean;
   requireOutlineApproval?: boolean; requirePublishApproval?: boolean;
@@ -40,10 +48,10 @@ export interface ExerciseSpec {
   conceptIds: string[];
   hiddenCaseCount: number | null;
 }
-export interface LessonSection {
-  id: string; title: string; markdown: string; mastery: Mastery;
-  references: { sourceId: string; title: string; url: string; locator: string; n: number }[];
-}
+/** `n` is the chapter's 출처 number; each source appears once per section, in order of first citation. */
+export interface Reference { sourceId: string; title: string; url: string; locator: string; n: number }
+/** One section of the content step: its Markdown runs from its `##` heading through its activity. */
+export interface LessonSection { id: string; title: string; markdown: string; mastery: Mastery; references: Reference[] }
 export type LessonStep =
   | { type: "content"; id: string; markdown: string; sections: LessonSection[] }
   | { type: "quiz"; id: string; quizId: string; items: QuizItem[] }
@@ -56,10 +64,14 @@ export interface QuizAnswer { itemId: string; selectedIndex: number }
 export interface QuizItemResult { itemId: string; selectedIndex: number; correctIndex: number; correct: boolean; rationale: string }
 export interface ConceptProgress { conceptId: string; baseline: Mastery; level: MasteryLevel; answered: number; correct: number }
 export interface QuizGrade { quizId: string; score: number; total: number; results: QuizItemResult[]; mastery: ConceptProgress[] }
+/** GET /quiz-attempts entry, oldest first. No per-item correctness: only the submitted answers and the score. */
+export interface QuizAttempt { id: string; quizId: string; submittedAt: string; answers: QuizAnswer[]; score: number; total: number }
 
-/** Raw body of POST /exercises/:id/run, shown as-is in the console. */
+/** POST /exercises/:id/run|submit body: 1–8 relative files (8 KiB each), optional stdin (2 KiB). */
+export interface ExerciseSubmission { files: { path: string; content: string }[]; stdin?: string }
+export type ExerciseAction = "run" | "submit";
+/** Raw response of run/submit (currently 200 {"status":"not_implemented"}), shown as-is in the console. */
 export interface RunResponse { httpStatus: number; body: Record<string, unknown> }
-export interface ExerciseRunInput { files: { path: string; content: string }[]; stdin?: string }
 
 export type ApiMode = "mock" | "http";
 
@@ -67,7 +79,7 @@ export interface StudyApi {
   readonly mode: ApiMode;
   health(): Promise<{ ok: boolean; detail?: string }>;
   listPacks(): Promise<Pack[]>;
-  listJobs(): Promise<JobSummary[]>;
+  listJobs(): Promise<Job[]>;
   createJob(input: CreateJobInput): Promise<{ id: string; status: JobStatus }>;
   getJob(id: string): Promise<Job>;
   retryJob(id: string): Promise<{ id: string; status: JobStatus }>;
@@ -80,7 +92,10 @@ export interface StudyApi {
   getProgress(jobId: string): Promise<ConceptProgress[]>;
   /** One answer per item, whole quiz at once. Each call is one stored attempt. */
   submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]): Promise<QuizGrade>;
-  runExercise(jobId: string, exerciseId: string, input?: ExerciseRunInput): Promise<RunResponse>;
+  /** Server-side attempt history (all quizzes of the job), oldest first. */
+  listQuizAttempts(jobId: string): Promise<QuizAttempt[]>;
+  /** POST /exercises/:id/run or /submit. A 200 body is returned as-is; 4xx throws ApiError. */
+  exercise(jobId: string, exerciseId: string, action: ExerciseAction, body: ExerciseSubmission): Promise<RunResponse>;
 }
 
 export const PIPELINE_STAGES: { id: string; label: string }[] = [

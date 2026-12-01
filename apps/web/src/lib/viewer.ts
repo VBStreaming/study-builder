@@ -1,23 +1,29 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { SETTINGS } from "./settings";
 
-// Figma v3 viewer settings: text size (stepper), measure (640/680/720), theme (light/dark).
-export type Theme = "paper" | "dark";
-export interface ViewerSettings { theme: Theme; fontSize: number; width: "narrow" | "normal" | "wide"; treeOpen: boolean }
+// Figma v3 viewer settings: text size (stepper), measure, theme (light/dark). Values live in SETTINGS.viewer.
+const V = SETTINGS.viewer;
+export type Theme = (typeof V.themes)[number];
+export type Width = keyof typeof V.widths;
+export interface ViewerSettings { theme: Theme; fontSize: number; width: Width; treeOpen: boolean }
 
-export const WIDTH_PX = { narrow: 640, normal: 680, wide: 720 } as const;
-export const FONT_MIN = 15;
-export const FONT_MAX = 22;
+export const WIDTH_PX = V.widths;
+export const FONT_MIN = V.fontSize.min;
+export const FONT_MAX = V.fontSize.max;
 const KEY = "sb.viewer.v4";
 
-// iPad: 17px / 640px / 30px leading; desktop: 18px / 680px / 32px leading.
-const ipad = () => window.innerWidth < 1280;
-const defaults = (): ViewerSettings => ({ theme: "paper", fontSize: ipad() ? 17 : 18, width: ipad() ? "narrow" : "normal", treeOpen: true });
+const ipad = () => window.innerWidth < V.ipadMaxWidth;
+const defaults = (): ViewerSettings => ({
+  theme: "paper", fontSize: ipad() ? V.fontSize.ipad : V.fontSize.desktop, width: ipad() ? V.defaultWidth.ipad : V.defaultWidth.desktop, treeOpen: true,
+});
 
 function load(): ViewerSettings {
   const q = new URLSearchParams(location.search).get("theme");
   let v = defaults();
   try { v = { ...v, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<ViewerSettings>) }; } catch { /* defaults */ }
-  if (v.theme !== "dark") v.theme = "paper";
+  if (!V.themes.includes(v.theme)) v.theme = "paper";
+  if (!(v.width in V.widths)) v.width = defaults().width;
+  v.fontSize = Math.min(FONT_MAX, Math.max(FONT_MIN, Number(v.fontSize) || defaults().fontSize));
   return q === "dark" || q === "paper" ? { ...v, theme: q } : v;
 }
 
@@ -26,8 +32,8 @@ export function applyViewer(v: ViewerSettings) {
   r.dataset.theme = v.theme;
   r.style.setProperty("--read-size", `${v.fontSize}px`);
   r.style.setProperty("--read-width", `${WIDTH_PX[v.width]}px`);
-  r.style.setProperty("--read-lh", v.fontSize >= 18 ? "1.78" : "1.76");
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", v.theme === "dark" ? "#16181A" : "#FFFEFB");
+  r.style.setProperty("--read-lh", String(V.lineHeight(v.fontSize)));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", V.themeColor[v.theme]);
 }
 
 export function useViewerState() {

@@ -4,6 +4,7 @@ export type Route =
   | { name: "home" }
   | { name: "job"; jobId: string }
   | { name: "approve"; jobId: string }
+  | { name: "review"; jobId: string }
   | { name: "knowledge"; jobId: string }
   | { name: "learn"; jobId: string; stepId?: string };
 
@@ -13,6 +14,7 @@ export function parseRoute(hash: string): Route {
   if (head === "jobs" && jobId) return { name: "job", jobId };
   if (head === "learn" && jobId) return { name: "learn", jobId, stepId: rest };
   if (head === "approve" && jobId) return { name: "approve", jobId };
+  if (head === "review" && jobId) return { name: "review", jobId };
   if (head === "knowledge" && jobId) return { name: "knowledge", jobId };
   // Older links (#/read|quiz|practice/:job/:chapter) open the lesson at that chapter step.
   if ((head === "read" || head === "quiz" || head === "practice") && jobId)
@@ -26,6 +28,7 @@ export function href(r: Route): string {
     case "home": return "#/";
     case "job": return `#/jobs/${e(r.jobId)}`;
     case "approve": return `#/approve/${e(r.jobId)}`;
+    case "review": return `#/review/${e(r.jobId)}`;
     case "knowledge": return `#/knowledge/${e(r.jobId)}`;
     case "learn": return `#/learn/${e(r.jobId)}${r.stepId ? `/${e(r.stepId)}` : ""}`;
   }

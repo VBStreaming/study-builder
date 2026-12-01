@@ -4,9 +4,9 @@ import { stepLabel, type Step } from "../lib/steps";
 import { Icon } from "./ui";
 
 /** goorm EDU-style curriculum: chapters with done/total, steps marked done · current · open · locked (Figma TreeStep). */
-export default function CurriculumTree({ jobId, steps, currentId, isDone, isOpen, onNavigate, onReset }: {
+export default function CurriculumTree({ jobId, steps, currentId, isDone, isOpen, onNavigate }: {
   jobId: string; steps: Step[]; currentId: string; isDone: (s: Step) => boolean; isOpen: (i: number) => boolean;
-  onNavigate?: () => void; onReset: () => void;
+  onNavigate?: () => void;
 }) {
   const current = steps.find((s) => s.id === currentId);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -51,7 +51,6 @@ export default function CurriculumTree({ jobId, steps, currentId, isDone, isOpen
       <div className="tree-tools">
         <a className="tree-tool" href={href({ name: "approve", jobId })}><Icon name="list" size={16} />목차</a>
         <a className="tree-tool" href={href({ name: "knowledge", jobId })}><Icon name="chart" size={16} />지식 수준</a>
-        <button className="tree-tool" onClick={() => { if (confirm("진도 초기화?")) onReset(); }}><Icon name="reset" size={16} />초기화</button>
       </div>
     </nav>
   );

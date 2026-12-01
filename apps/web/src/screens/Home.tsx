@@ -1,27 +1,37 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "../App";
-import { getMockFailNext, setMockFailNext } from "../api/client";
-import type { JobLevel, JobSummary, Pack } from "../api/types";
-import { Chip, Header, Icon } from "../components/ui";
+import { errorText, getMockFailNext, setMockFailNext, type MockFailure } from "../api/client";
+import type { Job, JobLevel, Pack } from "../api/types";
+import { Chip, Header, Icon, JobMeta } from "../components/ui";
 import { LEVELS, STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
-import { go, href } from "../lib/router";
+import { go, href, type Route } from "../lib/router";
+
+/** Where a library row opens: the screen that matches the job's status. */
+export function jobRoute(j: Pick<Job, "id" | "status">): Route {
+  const jobId = j.id;
+  return j.status === "done" ? { name: "learn", jobId }
+    : j.status === "awaiting_outline_approval" ? { name: "approve", jobId }
+    : j.status === "awaiting_publish_approval" ? { name: "review", jobId }
+    : { name: "job", jobId };
+}
+const FAILS: { id: MockFailure; label: string }[] = [{ id: "none", label: "없음" }, { id: "retryable", label: "재시도 가능" }, { id: "fatal", label: "재시도 불가" }];
 
 export default function Home() {
   const api = useApi();
   const [packs, setPacks] = useState<Pack[] | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
-  const [library, setLibrary] = useState<JobSummary[] | null>(null);
+  const [library, setLibrary] = useState<Job[] | null>(null);
   const [topic, setTopic] = useState("");
   const [level, setLevel] = useState<JobLevel>("beginner");
   const [useVault, setUseVault] = useState(false);
   const [vaultPath, setVaultPath] = useState("");
   const [consent, setConsent] = useState(false);
-  const [simulateFail, setSimulateFail] = useState(getMockFailNext());
+  const [simulateFail, setSimulateFail] = useState<MockFailure>(getMockFailNext());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.listPacks().then(setPacks, (e: unknown) => setPackError(String(e)));
+    api.listPacks().then(setPacks, (e: unknown) => setPackError(errorText(e)));
     api.listJobs().then(setLibrary, () => setLibrary([]));
   }, [api]);
 
@@ -39,10 +49,13 @@ export default function Home() {
         topic: topic.trim(),
         level,
         ...(useVault ? { vaultPath: vaultPath.trim(), consent } : {}),
+        // Two draft approvals: the outline, then the book before publication.
+        requireOutlineApproval: true,
+        requirePublishApproval: true,
       });
       go({ name: "job", jobId: id });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
       setBusy(false);
     }
   }
@@ -98,10 +111,14 @@ export default function Home() {
             </div>
 
             {api.mode === "mock" ? (
-              <label className="check sim">
-                <input type="checkbox" name="simulateFail" checked={simulateFail} onChange={(e) => setSimulateFail(e.target.checked)} />
-                <span>실패 시뮬레이션</span>
-              </label>
+              <fieldset className="field sim">
+                <legend className="field-label">실패</legend>
+                <div className="vp-seg sim-seg" role="radiogroup">
+                  {FAILS.map((f) => (
+                    <button type="button" key={f.id} role="radio" aria-checked={simulateFail === f.id} data-fail={f.id} className={simulateFail === f.id ? "is-on" : ""} onClick={() => setSimulateFail(f.id)}>{f.label}</button>
+                  ))}
+                </div>
+              </fieldset>
             ) : null}
 
             {error ? <p className="form-error" role="alert">{error}</p> : null}
@@ -117,11 +134,11 @@ export default function Home() {
             {library === null ? <li className="pad"><span className="spinner" /></li> : null}
             {library?.map((b) => (
               <li key={b.id}>
-                <a className="library-row" data-job={b.id} href={b.status === "done" ? href({ name: "learn", jobId: b.id }) : href({ name: "job", jobId: b.id })}>
+                <a className="library-row" data-job={b.id} data-status={b.status} href={href(jobRoute(b))}>
                   <span className="book-mark" aria-hidden><Icon name="book" size={18} /></span>
                   <span className="library-text">
                     <span className="library-title">{b.topic.toUpperCase()} 학습서</span>
-                    <span className="library-sub">{fmtDate(b.createdAt)}</span>
+                    <span className="library-sub"><JobMeta job={b} /></span>
                   </span>
                   {b.status !== "done" ? <Chip kind={STATUS_CLASS[b.status]}>{STATUS_LABEL[b.status]}</Chip> : null}
                 </a>
@@ -132,11 +149,4 @@ export default function Home() {
       </main>
     </>
   );
-}
-
-function fmtDate(iso: string) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getMonth() + 1}.${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
