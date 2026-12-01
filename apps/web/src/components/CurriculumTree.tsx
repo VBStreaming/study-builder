@@ -1,50 +1,44 @@
 import { useState } from "react";
-import type { Textbook } from "../api/types";
-import { pad2 } from "../lib/labels";
 import { href } from "../lib/router";
-import type { Step } from "../lib/steps";
+import { stepLabel, type Step } from "../lib/steps";
 import { Icon } from "./ui";
 
-export default function CurriculumTree({ tb, steps, currentId, isDone, isOpen, onNavigate, onReset }: {
-  tb: Textbook; steps: Step[]; currentId: string; isDone: (s: Step) => boolean; isOpen: (i: number) => boolean;
+/** goorm EDU-style curriculum: chapters with done/total, steps marked done · current · open · locked (Figma TreeStep). */
+export default function CurriculumTree({ jobId, steps, currentId, isDone, isOpen, onNavigate, onReset }: {
+  jobId: string; steps: Step[]; currentId: string; isDone: (s: Step) => boolean; isOpen: (i: number) => boolean;
   onNavigate?: () => void; onReset: () => void;
 }) {
   const current = steps.find((s) => s.id === currentId);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const chapters = [...new Map(steps.map((s) => [s.chapter.id, s.chapter])).values()];
   return (
     <nav className="tree" aria-label="커리큘럼">
-      {tb.chapters.map((c, ci) => {
+      {chapters.map((c, ci) => {
         const chSteps = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.chapter.id === c.id);
-        const chDone = chSteps.every(({ s }) => isDone(s));
-        const isCollapsed = collapsed[c.id] ?? (current ? current.chapter.id !== c.id && chDone : false);
+        const open = collapsed[c.id] === undefined ? current?.chapter.id === c.id || ci === 0 || chSteps.some(({ i }) => isOpen(i)) : !collapsed[c.id];
+        const done = chSteps.filter(({ s }) => isDone(s)).length;
         return (
-          <div className="tree-ch" key={c.id}>
-            <button className="tree-ch-head" aria-expanded={!isCollapsed} onClick={() => setCollapsed((m) => ({ ...m, [c.id]: !isCollapsed }))}>
-              <span className={`tree-ch-chev ${isCollapsed ? "" : "is-open"}`}><Icon name="chevR" size={16} /></span>
-              <span className="tree-ch-num">{pad2(ci + 1)}</span>
+          <div className={`tree-ch ${open ? "is-open" : ""}`} key={c.id}>
+            <button className="tree-ch-head" onClick={() => setCollapsed((m) => ({ ...m, [c.id]: open }))} aria-expanded={open}>
+              <Icon name={open ? "chevD" : "chevR"} size={16} />
+              <span className="tree-ch-n">{ci + 1}</span>
               <span className="tree-ch-title">{c.title}</span>
-              {chDone ? <span className="tree-ok" aria-label="챕터 완료"><Icon name="check" size={16} /></span> : null}
+              <span className="tree-ch-count">{done}/{chSteps.length}</span>
             </button>
-            {!isCollapsed ? (
+            {open ? (
               <ol className="tree-steps">
                 {chSteps.map(({ s, i }) => {
-                  const open = isOpen(i);
-                  const done = isDone(s);
                   const on = s.id === currentId;
-                  const label = s.kind === "lesson" ? s.section.title : s.practice.title || "실습";
-                  const inner = (
-                    <>
-                      <span className="tree-ic" aria-hidden><Icon name={s.kind === "lesson" ? "doc" : "code"} size={16} /></span>
-                      <span className="tree-label">{label}</span>
-                      <span className="tree-state">{done ? <span className="tree-check" aria-label="완료"><Icon name="check" size={14} /></span> : !open ? <Icon name="lock" size={14} /> : null}</span>
-                    </>
-                  );
+                  const fin = isDone(s);
+                  const reachable = isOpen(i);
+                  const state = on ? "current" : fin ? "done" : reachable ? "todo" : "locked";
+                  const icon = <span className={`ts-icon ts-${state}`} aria-hidden>{state === "done" ? <Icon name="check" size={16} /> : state === "locked" ? <Icon name="lock" size={15} /> : <i />}</span>;
                   return (
                     <li key={s.id}>
-                      {open ? (
-                        <a className={`tree-step ${on ? "is-on" : ""} ${done ? "is-done" : ""}`} href={href({ name: "learn", jobId: tb.jobId, stepId: s.id })} aria-current={on ? "step" : undefined} onClick={onNavigate} data-step={s.id}>{inner}</a>
+                      {reachable ? (
+                        <a className={`tree-step is-${state}`} href={href({ name: "learn", jobId, stepId: s.id })} aria-current={on ? "step" : undefined} onClick={onNavigate} data-step={s.id}>{icon}<span>{stepLabel(s)}</span></a>
                       ) : (
-                        <span className="tree-step is-locked" aria-disabled data-step={s.id}>{inner}</span>
+                        <span className="tree-step is-locked" aria-disabled data-step={s.id}>{icon}<span>{stepLabel(s)}</span></span>
                       )}
                     </li>
                   );
@@ -55,9 +49,9 @@ export default function CurriculumTree({ tb, steps, currentId, isDone, isOpen, o
         );
       })}
       <div className="tree-tools">
-        <a className="tree-tool" href={href({ name: "slot", slot: "approve", jobId: tb.jobId })}>목차 승인</a>
-        <a className="tree-tool" href={href({ name: "slot", slot: "knowledge", jobId: tb.jobId })}>지식 수준</a>
-        <button className="tree-tool" onClick={() => { if (confirm("진도 초기화?")) onReset(); }}>진도 초기화</button>
+        <a className="tree-tool" href={href({ name: "approve", jobId })}><Icon name="list" size={16} />목차</a>
+        <a className="tree-tool" href={href({ name: "knowledge", jobId })}><Icon name="chart" size={16} />지식 수준</a>
+        <button className="tree-tool" onClick={() => { if (confirm("진도 초기화?")) onReset(); }}><Icon name="reset" size={16} />초기화</button>
       </div>
     </nav>
   );

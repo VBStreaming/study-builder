@@ -1,16 +1,16 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "../App";
 import { getMockFailNext, setMockFailNext } from "../api/client";
-import type { LibraryEntry, Pack } from "../api/types";
+import type { JobSummary, Pack } from "../api/types";
 import { Chip, Header, Icon } from "../components/ui";
-import { levelLabel, LEVELS, STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
+import { LEVELS, STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
 import { go, href } from "../lib/router";
 
 export default function Home() {
   const api = useApi();
   const [packs, setPacks] = useState<Pack[] | null>(null);
   const [packError, setPackError] = useState<string | null>(null);
-  const [library, setLibrary] = useState<LibraryEntry[] | null>(null);
+  const [library, setLibrary] = useState<JobSummary[] | null>(null);
   const [topic, setTopic] = useState("");
   const [level, setLevel] = useState("beginner");
   const [useVault, setUseVault] = useState(false);
@@ -22,7 +22,7 @@ export default function Home() {
 
   useEffect(() => {
     api.listPacks().then(setPacks, (e: unknown) => setPackError(String(e)));
-    api.listLibrary().then(setLibrary, () => setLibrary([]));
+    api.listJobs().then(setLibrary, () => setLibrary([]));
   }, [api]);
 
   const vaultOk = !useVault || (vaultPath.trim() !== "" && consent);
@@ -61,7 +61,7 @@ export default function Home() {
             </label>
             <div className="pack-suggest" aria-label="사용 가능한 주제 팩">
               {packError ? <span className="form-error">{packError}</span> : null}
-              {packs?.flatMap((p) => p.topicAliases.slice(0, 3).map((a) => (
+              {packs?.flatMap((p) => p.topics.slice(0, 3).map((a) => (
                 <button type="button" key={`${p.id}-${a}`} className={`suggest ${topic === a ? "is-on" : ""}`} onClick={() => setTopic(a)}>{a}</button>
               )))}
             </div>
@@ -116,15 +116,14 @@ export default function Home() {
           <ul className="library" aria-label="내 학습서">
             {library === null ? <li className="pad"><span className="spinner" /></li> : null}
             {library?.map((b) => (
-              <li key={b.jobId}>
-                <a className="library-row" href={b.status === "succeeded" ? href({ name: "learn", jobId: b.jobId }) : href({ name: "job", jobId: b.jobId })}>
+              <li key={b.id}>
+                <a className="library-row" data-job={b.id} href={b.status === "done" ? href({ name: "learn", jobId: b.id }) : href({ name: "job", jobId: b.id })}>
                   <span className="book-mark" aria-hidden><Icon name="book" size={18} /></span>
                   <span className="library-text">
-                    <span className="library-title">{b.title} 학습서</span>
+                    <span className="library-title">{b.topic.toUpperCase()} 학습서</span>
+                    <span className="library-sub">{fmtDate(b.createdAt)}</span>
                   </span>
-                  {b.level ? <Chip dot={false}>{levelLabel(b.level)}</Chip> : null}
-                  {b.personalized ? <Chip kind="chip-success" dot={false}>볼트</Chip> : null}
-                  {b.status !== "succeeded" ? <Chip kind={STATUS_CLASS[b.status]}>{STATUS_LABEL[b.status]}</Chip> : null}
+                  {b.status !== "done" ? <Chip kind={STATUS_CLASS[b.status]}>{STATUS_LABEL[b.status]}</Chip> : null}
                 </a>
               </li>
             ))}
@@ -133,4 +132,11 @@ export default function Home() {
       </main>
     </>
   );
+}
+
+function fmtDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getMonth() + 1}.${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }

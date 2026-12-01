@@ -1,46 +1,66 @@
-// Click-through check of the GUI in mock mode, plus the review screenshots.
-// Usage: npm run dev (in another shell), then: npm run e2e
-//   BASE=http://127.0.0.1:5173  SHOTS=<dir>  CHROME=/usr/bin/google-chrome
+// Click-through check of the GUI against MockApi (default) or the real local API (E2E_API=http),
+// plus the review screenshots. Usage: npm run dev, then npm run e2e
+//   BASE=http://127.0.0.1:5173  SHOTS=<dir>  CHROME=/usr/bin/google-chrome  E2E_API=mock|http
 import { chromium } from "playwright-core";
 import { mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:5173";
-const SHOTS = process.env.SHOTS ?? new URL("../e2e-out/", import.meta.url).pathname;
 const API = process.env.E2E_API ?? "mock";
+const SHOTS = process.env.SHOTS ?? new URL(`../e2e-out/${API}/`, import.meta.url).pathname;
 await mkdir(SHOTS, { recursive: true });
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
 const errors = [];
+const calls = [];
 const log = (...a) => console.log("•", ...a);
 
+// The only 4xx the GUI should ever see: 409 NOT_READY while it polls outline/lesson during generation.
+const expected4xx = (method, path, st) => st === 409 && method === "GET" && /\/api\/jobs\/[^/]+\/(outline|lesson)$/.test(path);
+
 async function newPage(viewport, touch) {
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: false, locale: "ko-KR" });
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: false, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  // HTTP mode has two expected 4xx: partial quiz answers (400, client falls back to full submission)
-  // and the practice run endpoint that the API does not have yet (404 -> client not_implemented).
-  const expected = (path, st) => (st === 400 && /\/quiz\/[^/]+\/answers$/.test(path)) || (st === 404 && /\/practice\/[^/]+\/(run|test|submit)$/.test(path));
-  page.on("response", (r) => { const path = new URL(r.url()).pathname; if (r.status() >= 400 && !expected(path, r.status())) errors.push(`http ${r.status()} ${path}`); });
-  page.on("console", (m) => { if (m.type() === "error" && !(API === "http" && /Failed to load resource/.test(m.text()))) errors.push(`console: ${m.text()}`); });
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource: the server responded with a status of 409/.test(m.text())) errors.push(`console: ${m.text()}`); });
+  page.on("response", (r) => {
+    const u = new URL(r.url());
+    if (!u.pathname.startsWith("/api/")) return;
+    const m = r.request().method();
+    calls.push({ m, path: u.pathname, st: r.status() });
+    if (r.status() >= 400 && !expected4xx(m, u.pathname, r.status())) errors.push(`http ${r.status()} ${m} ${u.pathname}`);
+  });
   return page;
 }
-const shot = async (page, name) => { await page.waitForTimeout(250); await page.screenshot({ path: `${SHOTS}/${name}.png` }); log("shot", name); };
-const url = (hash, q = "") => `${BASE}/?api=${API}${q}#${hash}`;
+const shot = async (page, name) => { await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/${name}.png` }); log("shot", name); };
+const url = (hash) => `${BASE}/?api=${API}#${hash}`;
 
 async function tapTargets(page) {
-  // Every visible interactive control must be at least 44px in its smaller hit dimension (inline text links excluded).
-  return page.$$eval("button, .btn, .library-row, .iq-opt, .level, .check, .icon-btn, .ide-file, .tree-step, .tree-tool", (els) =>
+  return page.$$eval("button, .btn, .library-row, .qz-opt, .level, .check, .icon-btn, .ide-file, a.tree-step, .tree-tool, .tree-ch-head, .fold > summary", (els) =>
     els.filter((e) => e.offsetParent !== null && !e.closest(".prose")).map((e) => {
       const r = e.getBoundingClientRect();
       return { t: (e.textContent || e.getAttribute("aria-label") || "").trim().slice(0, 24), h: Math.round(r.height), w: Math.round(r.width) };
     }).filter((x) => x.h < 44 || x.w < 44));
 }
+const assertTaps = async (page, where) => { const s = await tapTargets(page); assert.deepEqual(s, [], `tap targets < 44px on ${where}: ${JSON.stringify(s)}`); };
 
+async function waitStep(page, type) {
+  await page.waitForURL(/#\/learn\/[^/]+\/.+/, { timeout: 30000 });
+  const id = decodeURIComponent(page.url().split("/").pop());
+  await page.locator(`.learn[data-step="${id}"] :is(.r-title, .p-problem)`).first().waitFor({ timeout: 30000 });
+  if (type) assert.ok(id.endsWith(`/${type}`), `expected ${type} step, got ${id}`);
+  return id;
+}
+async function next(page) {
+  const before = page.url();
+  await page.locator(".lhead .btn-primary").click();
+  await page.waitForURL((u) => u.href !== before);
+}
 
-async function startBook(page, { vault = false, fail = false } = {}) {
+async function createBook(page, { topic = "MSA", vault = true, fail = false } = {}) {
   await page.goto(url("/"));
-  await page.getByRole("button", { name: "MSA", exact: true }).click();
+  if (topic === "MSA") await page.getByRole("button", { name: "MSA", exact: true }).click();
+  else await page.fill("input[name=topic]", topic);
   if (vault) {
     await page.locator(".level", { hasText: "기초" }).click();
     await page.getByText("Obsidian 볼트").click();
@@ -49,209 +69,126 @@ async function startBook(page, { vault = false, fail = false } = {}) {
     await page.locator("input[name=consent]").check();
   }
   if (fail) await page.locator("input[name=simulateFail]").check();
-}
-
-/** Answer every unsolved inline check question on the current step by trying options in order. */
-async function solveQuizzes(page) {
-  const ids = await page.locator(".iq:not(.is-solved)").evaluateAll((els) => els.map((e) => e.dataset.item));
-  for (const id of ids) {
-    const q = page.locator(`.iq[data-item="${id}"]`);
-    const opts = q.locator("button[role=radio]");
-    const n = await opts.count();
-    for (let i = 0; i < n; i++) {
-      if (await q.evaluate((el) => el.classList.contains("is-solved"))) break;
-      await opts.nth(i).click();
-      const ok = q.getByRole("button", { name: "확인", exact: true });
-      if (await ok.isDisabled()) continue; // this option was already tried
-      await ok.click();
-      await page.waitForFunction((sel) => { const el = document.querySelector(sel); return el && (el.classList.contains("is-solved") || el.classList.contains("is-wrong")); }, `.iq[data-item="${id}"]`);
-    }
-    assert.ok(await q.evaluate((el) => el.classList.contains("is-solved")), `solved ${id}`);
-  }
-}
-const next = (page) => page.locator(".lhead-nav .btn-primary");
-async function advance(page) {
-  const before = page.url();
-  if (await next(page).isDisabled()) { await page.screenshot({ path: "/tmp/stuck.png", fullPage: true }); throw new Error(`next disabled at ${before}`); }
-  await next(page).click();
-  await page.waitForURL((u) => u.href !== before);
-  await waitStep(page);
-}
-async function toPractice(page) {
-  for (let guard = 0; guard < 30 && !(await page.locator(".p-problem").count()); guard++) {
-    await solveQuizzes(page);
-    await advance(page);
-  }
-  await page.locator(".cm-editor").waitFor();
-}
-async function waitStep(page) {
-  await page.waitForURL(/#\/learn\/[^/]+\/.+/, { timeout: 60000 });
-  const id = decodeURIComponent(page.url().split("/").pop());
-  await page.locator(`.learn[data-step="${id}"] :is(.r-title, .p-problem)`).first().waitFor({ timeout: 60000 });
-}
-
-/* ---------- HTTP mode (local API on 127.0.0.1:4317) ---------- */
-if (API === "http") {
-  const page = await newPage({ width: 1194, height: 834 }, true);
-  for (const vault of [false, true]) {
-    await page.evaluate(() => localStorage.clear()).catch(() => {});
-    await startBook(page, { vault });
-    await page.getByRole("button", { name: /생성/ }).click();
-    await page.waitForURL(/#\/learn\//, { timeout: 60000 });
-    await waitStep(page);
-    assert.equal(await page.locator(".r-folded").count() > 0, vault, `http vault=${vault} folded`);
-    // Walk lessons until the first practice step, answering check questions through the API.
-    for (let guard = 0; guard < 30 && !(await page.locator(".p-problem").count()); guard++) {
-      await solveQuizzes(page);
-      if (vault && guard === 0) await shot(page, "http-landscape-lesson");
-      await next(page).click();
-      await waitStep(page);
-    }
-    await page.locator(".cm-editor").waitFor();
-    assert.ok(await page.locator(".p-criteria li, .p-problem li").count() >= 1, "criteria rendered");
-    await page.getByRole("button", { name: "실행", exact: true }).click();
-    await page.locator(".term .t-status").waitFor();
-    if (vault) await shot(page, "http-landscape-practice");
-    log(`http vault=${vault} ok`);
-  }
-  await page.goto(url("/"));
-  await page.fill("input[name=topic]", "양자역학");
-  await page.getByRole("button", { name: /생성/ }).click();
-  await page.locator(".fail-card").waitFor({ timeout: 20000 });
-  assert.match(await page.locator(".fail-card").innerText(), /SOURCE_PACK_REQUIRED/);
-  log("http failure ok");
-  await browser.close();
-  if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
-  console.log("E2E OK (http)");
-  process.exit(0);
-}
-
-/* ---------- iPad portrait: input -> progress -> lesson -> practice (stacked) ---------- */
-{
-  const page = await newPage({ width: 834, height: 1194 }, true);
-  await page.goto(url("/"));
-  await page.evaluate(() => localStorage.clear());
-  await startBook(page, { vault: true });
-  await shot(page, "ipad-portrait-1-input");
-  let small = await tapTargets(page);
-  assert.deepEqual(small, [], `tap targets < 44px on input: ${JSON.stringify(small)}`);
   await page.getByRole("button", { name: /생성/ }).click();
   await page.waitForURL(/#\/jobs\//);
-  await page.locator('.stage.is-current[data-stage="drafts"]').waitFor({ timeout: 15000 });
-  await shot(page, "ipad-portrait-2-progress");
-  await page.waitForURL(/#\/learn\//, { timeout: 20000 });
-  await waitStep(page);
-  assert.ok(await page.locator(".r-folded").count() >= 1, "known section folded");
-  assert.equal(await next(page).isDisabled(), true, "next locked until quiz solved");
-  await solveQuizzes(page);
-  assert.equal(await next(page).isDisabled(), false, "next unlocked");
-  await page.getByRole("button", { name: "커리큘럼 펼치기" }).click();
-  await page.locator(".drawer .tree-step").first().waitFor();
-  await shot(page, "ipad-portrait-3-tree");
-  await page.keyboard.press("Escape");
-  await page.locator(".drawer-backdrop").click({ position: { x: 820, y: 1100 } }).catch(() => {});
-  await page.goto(url("/learn/demo-msa-beginner"));
-  await page.evaluate(() => localStorage.clear());
-  await page.goto(url("/learn/demo-msa-beginner"));
-  await waitStep(page);
-  await toPractice(page);
-  const pb = await page.locator(".p-problem").boundingBox(), ib = await page.locator(".p-ide").boundingBox();
-  assert.ok(ib.y >= pb.y + pb.height - 2, "portrait: editor stacked below problem");
-  await shot(page, "ipad-portrait-4-practice");
-  log("portrait flow ok");
+  return decodeURIComponent(page.url().split("/").pop());
+}
 
-  /* failure + retry */
-  await startBook(page, { fail: true });
-  await page.getByRole("button", { name: /생성/ }).click();
-  await page.locator(".fail-card").waitFor({ timeout: 20000 });
-  assert.match(await page.locator(".fail-card").innerText(), /PROVIDER_TIMEOUT/);
-  await shot(page, "ipad-portrait-5-failed");
+async function scenario(name, viewport, touch) {
+  const page = await newPage(viewport, touch);
+  await page.goto(url("/"));
+  await page.evaluate(() => localStorage.clear());
+
+  /* generate -> outline approval (generation flow) */
+  const jobId = await createBook(page);
+  await page.waitForURL(/#\/approve\//, { timeout: 30000 });
+  await page.locator(".ol-chapter").first().waitFor();
+  assert.equal(await page.getByRole("button", { name: "승인" }).count(), 1, "not approved yet");
+  assert.ok(await page.locator(".ol-sections li").count() >= 4, "sections listed");
+  await shot(page, `${name}-2-outline`);
+  await assertTaps(page, `${name} outline`);
+  await page.getByRole("button", { name: "승인" }).click();
+  await waitStep(page, "content");
+  if (API === "http") assert.ok(calls.some((c) => c.m === "POST" && c.path === `/api/jobs/${jobId}/outline/approve` && c.st === 200), "approve POST");
+
+  /* content (vault book: a known section is folded) */
+  assert.ok(await page.locator(".fold-known").count() >= 1, "known section folded");
+  await assertTaps(page, `${name} content`);
+  await next(page);
+
+  /* quiz: one submission with every item, stored as an attempt, mastery back */
+  await waitStep(page, "quiz");
+  assert.equal(await page.locator(".lhead .btn-primary").isDisabled(), true, "next locked before quiz submit");
+  const items = page.locator(".qz");
+  const n = await items.count();
+  assert.ok(n >= 2);
+  // first item right (index 0 in the synthetic set), the rest wrong -> mixed mastery
+  for (let i = 0; i < n; i++) await items.nth(i).locator(".qz-opt").nth(i === 0 ? 0 : 1).click();
+  await page.getByRole("button", { name: "제출" }).click();
+  await page.locator(".qz-score").waitFor();
+  assert.match(await page.locator(".qz-score").innerText(), new RegExp(`1/${n}`));
+  assert.ok(await page.locator(".qz-mastery li").count() >= 1, "mastery returned");
+  assert.equal(await page.locator(".qz-opt.is-correct").count(), n, "correct option shown per item");
+  if (API === "http") {
+    const posts = calls.filter((c) => c.m === "POST" && c.path.startsWith(`/api/jobs/${jobId}/quiz/`) && c.path.endsWith("/answers"));
+    assert.equal(posts.length, 1, "exactly one answers POST");
+    assert.equal(posts[0].st, 200, "answers accepted");
+  }
+  assert.equal(await page.locator(".lhead .btn-primary").isDisabled(), false, "next unlocked");
+  await page.locator(".qz-foot").scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 220));
+  await shot(page, `${name}-4-lesson-quiz-saved`);
+  await assertTaps(page, `${name} quiz`);
+
+  /* exercise: run -> real response in the console */
+  await next(page);
+  await waitStep(page, "exercise");
+  await page.locator(".cm-editor").waitFor();
+  const pb = await page.locator(".p-problem").boundingBox(), ib = await page.locator(".p-ide").boundingBox();
+  if (viewport.width > viewport.height) assert.ok(ib.x >= pb.x + pb.width - 2, "landscape: split");
+  else assert.ok(ib.y >= pb.y + pb.height - 2, "portrait: editor below problem");
+  await page.getByRole("button", { name: "실행", exact: true }).click();
+  await page.locator(".term .t-body").waitFor();
+  assert.match(await page.locator(".term").innerText(), /"status": "not_implemented"/);
+  if (API === "http") assert.ok(calls.some((c) => c.m === "POST" && /\/exercises\/[^/]+\/run$/.test(c.path) && c.st === 200), "run endpoint 200");
+  if (viewport.width < viewport.height) await page.locator(".console").scrollIntoViewIfNeeded();
+  await shot(page, `${name}-5-exercise-run`);
+  await assertTaps(page, `${name} exercise`);
+
+  /* knowledge level from GET /progress */
+  await page.goto(url(`/knowledge/${encodeURIComponent(jobId)}`));
+  await page.locator(".kn-table tbody tr").first().waitFor();
+  const answered = await page.locator(".kn-table td.num").allInnerTexts();
+  assert.ok(answered.some((t) => /\d+\/\d+/.test(t)), "attempt counted");
+  assert.ok(await page.locator('.kn-table tr[data-concept="data-boundary"]').innerText().then((t) => /새 내용|복습|아는 내용/.test(t)));
+  await shot(page, `${name}-3-knowledge`);
+
+  /* library = GET /api/jobs */
+  await page.goto(url("/"));
+  await page.locator(`.library-row[data-job="${jobId}"]`).waitFor();
+  await shot(page, `${name}-1-library`);
+  await assertTaps(page, `${name} home`);
+
+  /* failure -> retry (POST /retry keeps the id) */
+  const failId = API === "mock" ? await createBook(page, { vault: false, fail: true }) : await createBook(page, { topic: "양자역학", vault: false });
+  await page.locator(".fail-card").waitFor({ timeout: 30000 });
+  assert.match(await page.locator(".fail-card").innerText(), API === "mock" ? /PROVIDER_TIMEOUT/ : /SOURCE_PACK_REQUIRED/);
+  await shot(page, `${name}-6-retry`);
   await page.getByRole("button", { name: /다시 시도/ }).click();
-  await page.waitForURL(/#\/learn\//, { timeout: 25000 });
-  await waitStep(page);
-  assert.equal(await page.locator(".r-folded").count(), 0, "beginner run has nothing folded");
-  log("failure/retry ok");
-
-  await page.goto(url("/"));
-  await page.fill("input[name=topic]", "양자역학");
-  await page.getByRole("button", { name: /생성/ }).click();
-  await page.locator(".fail-card").waitFor({ timeout: 10000 });
-  assert.match(await page.locator(".fail-card").innerText(), /SOURCE_PACK_REQUIRED/);
-  log("unknown topic ok");
-  await page.context().close();
+  if (API === "mock") {
+    await page.waitForURL(/#\/approve\//, { timeout: 30000 });
+    assert.equal(decodeURIComponent(page.url().split("/").pop()), failId, "same job id after retry");
+  } else {
+    await page.waitForTimeout(800);
+    await page.locator(".fail-card").waitFor({ timeout: 15000 });
+    assert.ok(calls.some((c) => c.m === "POST" && c.path === `/api/jobs/${failId}/retry` && c.st === 202), "retry 202");
+  }
+  log(name, "ok");
+  return { page, jobId };
 }
 
-/* ---------- iPad landscape: lesson with inline quiz, split practice ---------- */
-{
-  const page = await newPage({ width: 1194, height: 834 }, true);
-  await page.goto(url("/"));
-  await page.evaluate(() => localStorage.clear());
-  await page.goto(url("/learn/demo-msa-backend"));
-  await waitStep(page);
-  await page.getByRole("button", { name: "펼치기" }).click();
-  // Pick a wrong option first so the shot shows both states of the inline check.
-  const q = page.locator(".iq").first();
-  await q.scrollIntoViewIfNeeded();
-  await solveQuizzes(page);
-  await advance(page);
-  const q2 = page.locator(".iq").first();
-  await q2.locator("button[role=radio]").nth(0).click();
-  await q2.getByRole("button", { name: "확인", exact: true }).click();
-  await page.waitForTimeout(300);
-  await q2.scrollIntoViewIfNeeded();
-  await page.evaluate(() => window.scrollBy(0, -260));
-  await shot(page, "ipad-landscape-1-lesson-quiz");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await shot(page, "ipad-landscape-2-lesson-top");
-  const small = await tapTargets(page);
-  assert.deepEqual(small, [], `tap targets < 44px on lesson: ${JSON.stringify(small)}`);
-  await toPractice(page);
-  const pb = await page.locator(".p-problem").boundingBox(), ib = await page.locator(".p-ide").boundingBox();
-  assert.ok(ib.x >= pb.x + pb.width - 2, "landscape: split");
-  await page.getByRole("button", { name: "실행", exact: true }).click();
-  await page.locator(".term .t-status").waitFor();
-  assert.match(await page.locator(".term").innerText(), /not_implemented/);
-  await shot(page, "ipad-landscape-3-practice");
-  await page.context().close();
-}
+await (await scenario("ipad-landscape", { width: 1194, height: 834 }, true)).page.context().close();
+await (await scenario("ipad-portrait", { width: 834, height: 1194 }, true)).page.context().close();
+const { page: desk, jobId: deskJob } = await scenario("desktop", { width: 1440, height: 900 }, false);
 
-/* ---------- Desktop: home, lesson, viewer settings, dark mode practice ---------- */
-{
-  const page = await newPage({ width: 1440, height: 900 }, false);
-  await page.goto(url("/"));
-  await page.evaluate(() => localStorage.clear());
-  await page.goto(url("/"));
-  await page.locator(".library-row").first().waitFor();
-  await shot(page, "desktop-0-home");
-  await page.locator('a.library-row[href*="demo-msa-beginner"]').click();
-  await waitStep(page);
-  await shot(page, "desktop-1-lesson");
-  await page.getByRole("button", { name: "보기 설정" }).click();
-  await page.locator(".viewer-panel").waitFor();
-  await shot(page, "desktop-2-viewer");
-  await page.locator(".viewer-panel .sw-dark").click();
-  await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
-  await shot(page, "desktop-3-dark-lesson");
-  await toPractice(page);
-  await page.locator(".cm-content").click();
-  await page.keyboard.press("Control+End");
-  await page.keyboard.type("\n// TODO\n");
-  await page.getByRole("button", { name: "실행", exact: true }).click();
-  await page.locator(".term .t-status").waitFor();
-  await shot(page, "desktop-4-dark-practice");
-  // Width of the reading column stays within the e-book range.
-  await page.getByRole("button", { name: "보기 설정" }).click();
-  await page.locator(".viewer-panel .sw-paper").click();
-  await page.keyboard.press("Escape");
-  await page.goto(url("/learn/demo-msa-beginner/chapter-1-section-2"));
-  await waitStep(page);
-  const w = await page.locator(".r-body").evaluate((el) => el.getBoundingClientRect().width);
-  assert.ok(w >= 600 && w <= 720, `reading width ${w}`);
-  log("desktop ok");
-  await page.context().close();
-}
+/* viewer settings + dark mode on desktop */
+await desk.goto(url(`/learn/${encodeURIComponent(deskJob)}/chapter-1%2Fcontent`));
+await waitStep(desk, "content");
+await desk.locator(".r-evidence summary").first().click();
+await desk.getByRole("button", { name: "보기 설정" }).click();
+await desk.locator(".viewer-panel").waitFor();
+await shot(desk, "desktop-7-viewer");
+await desk.locator(".viewer-panel .sw-dark").click();
+await desk.keyboard.press("Escape");
+assert.equal(await desk.evaluate(() => document.documentElement.dataset.theme), "dark");
+await shot(desk, "desktop-8-dark-content");
+const w = await desk.locator(".r-section .prose").first().evaluate((el) => el.getBoundingClientRect().width);
+assert.ok(w >= 630 && w <= 720, `reading width ${w}`);
+await desk.locator(".viewer-panel .sw-paper").click().catch(() => {});
+await desk.context().close();
 
 await browser.close();
+const x = calls.filter((c) => c.st >= 400);
+log(`api calls: ${calls.length}, expected 409 NOT_READY polls: ${x.length}`);
 if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
-console.log("E2E OK");
+console.log(`E2E OK (${API})`);

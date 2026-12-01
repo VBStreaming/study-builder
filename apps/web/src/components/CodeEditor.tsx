@@ -10,7 +10,7 @@ import { python } from "@codemirror/lang-python";
 import { tags as t } from "@lezer/highlight";
 
 // CodeMirror 6 instead of Monaco: it handles iPad touch selection and the soft keyboard, and is ~10x smaller.
-// Colours come from CSS variables so the editor follows the paper / sepia / dark themes.
+// Colours come from CSS variables so the editor follows the light / dark themes.
 const theme = EditorView.theme({
   "&": { height: "100%", fontSize: "14px", backgroundColor: "var(--code-bg)", color: "var(--ink)" },
   ".cm-scroller": { fontFamily: "var(--mono)", lineHeight: "1.7" },

@@ -1,30 +1,49 @@
 [
-  {
-    "id": "msa",
-    "version": 1,
-    "topicAliases": [
-      "MSA",
-      "microservices",
-      "마이크로서비스",
-      "마이크로서비스 아키텍처"
-    ],
-    "concepts": [
-      {
-        "id": "rest",
-        "title": "REST API의 리소스"
-      },
-      {
-        "id": "data-boundary",
-        "title": "서비스의 데이터 소유권"
-      },
-      {
-        "id": "shared-database",
-        "title": "공유 DB 서버와 공유 테이블의 차이"
-      },
-      {
-        "id": "db-access-control",
-        "title": "데이터베이스 권한으로 지키는 서비스 경계"
-      }
+ {
+  "id": "msa",
+  "topics": [
+   "MSA",
+   "microservices",
+   "마이크로서비스",
+   "마이크로서비스 아키텍처"
+  ],
+  "concepts": [
+   {
+    "id": "rest",
+    "label": "REST API의 리소스",
+    "aliases": [
+     "REST",
+     "REST API",
+     "RESTful API"
     ]
-  }
+   },
+   {
+    "id": "data-boundary",
+    "label": "서비스의 데이터 소유권",
+    "aliases": [
+     "데이터 경계",
+     "데이터 소유권",
+     "service data ownership"
+    ]
+   },
+   {
+    "id": "shared-database",
+    "label": "공유 DB 서버와 공유 테이블의 차이",
+    "aliases": [
+     "공유 DB 서버",
+     "공유 테이블",
+     "shared database server"
+    ]
+   },
+   {
+    "id": "db-access-control",
+    "label": "데이터베이스 권한으로 지키는 서비스 경계",
+    "aliases": [
+     "DB 권한",
+     "서비스별 DB 계정",
+     "database access control"
+    ]
+   }
+  ]
+ }
 ]

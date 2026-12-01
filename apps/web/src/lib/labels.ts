@@ -2,8 +2,8 @@ import type { JobStatus, MasteryLevel } from "../api/types";
 
 export const MASTERY_LABEL: Record<MasteryLevel, string> = { known: "아는 내용", partial: "복습", unknown: "새 내용" };
 export const MASTERY_CLASS: Record<MasteryLevel, string> = { known: "chip-success", partial: "chip-warning", unknown: "chip-accent" };
-export const STATUS_LABEL: Record<JobStatus, string> = { queued: "대기", running: "생성 중", succeeded: "완료", failed: "실패" };
-export const STATUS_CLASS: Record<JobStatus, string> = { queued: "chip-neutral", running: "chip-accent", succeeded: "chip-success", failed: "chip-danger" };
+export const STATUS_LABEL: Record<JobStatus, string> = { queued: "대기", running: "생성 중", done: "완료", failed: "실패" };
+export const STATUS_CLASS: Record<JobStatus, string> = { queued: "chip-neutral", running: "chip-accent", done: "chip-success", failed: "chip-danger" };
 export const LEVELS = [
   { id: "beginner", label: "입문" },
   { id: "intermediate", label: "기초" },

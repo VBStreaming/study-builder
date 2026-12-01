@@ -1,44 +1,26 @@
 /**
- * Single API client for the GUI.
+ * API client for the GUI.
  *
- * - `HttpApi` talks to the local API (default http://127.0.0.1:4317, reached through the
- *   Vite dev proxy at /api).
- * - `MockApi` serves the synthetic demo bundles in src/mock/fixtures and simulates job
- *   stages, progress, failure and retry in the browser.
+ * - `HttpApi` talks to the local API v1 (docs/api/local-api.md), by default through the
+ *   Vite dev proxy at /api -> http://127.0.0.1:4317.
+ * - `MockApi` serves responses recorded from that API (src/mock/fixtures, see
+ *   scripts/sync-fixtures.mjs) and simulates jobs, failure/retry, outline approval,
+ *   quiz attempts and mastery in localStorage with the same rules as the server.
  *
- * Mode selection (first match wins):
- *   1. URL query `?api=mock|http`
- *   2. `VITE_API_MODE=mock|http|auto` (default auto)
- *   3. auto: GET /api/health answers 2xx within 1.5s -> http, otherwise mock.
+ * Mode (first match wins): `?api=mock|http`, `VITE_API_MODE=mock|http|auto`,
+ * auto = GET /api/health answers within 1.5s -> http, otherwise mock.
  */
 import {
   PIPELINE_STAGES,
-  type ApiMode,
-  type Chapter,
-  type CreateJobInput,
-  type Evidence,
-  type ItemGrade,
-  type RunKind,
-  type Job,
-  type JobStatus,
-  type LibraryEntry,
-  type Mastery,
-  type MasteryLevel,
-  type Pack,
-  type Practice,
-  type Quiz,
-  type QuizAnswer,
-  type QuizResult,
-  type RunResult,
-  type Section,
-  type Source,
-  type StudyApi,
-  type Textbook,
+  type ApiMode, type ConceptProgress, type CreateJobInput, type Evidence, type ExerciseSpec, type Job, type JobStatus,
+  type JobSummary, type Lesson, type LessonStep, type Mastery, type MasteryLevel, type Outline, type Pack, type QuizAnswer,
+  type QuizGrade, type QuizItem, type RunResponse, type StudyApi,
 } from "./types";
+import packsFixture from "../mock/fixtures/packs.json";
+import beginnerFixture from "../mock/fixtures/msa-beginner.json";
+import backendFixture from "../mock/fixtures/msa-backend.json";
 
-/* ------------------------------------------------------------------ */
-/* Normalisers (bundle files / API payloads -> view model)             */
-/* ------------------------------------------------------------------ */
+/* ---------- normalisers (defensive; the API is the source of truth) ---------- */
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -46,293 +28,125 @@ const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
 const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strs = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
+const level = (v: unknown): MasteryLevel => (v === "known" || v === "partial" ? v : "unknown");
 
 function normMastery(v: unknown): Mastery {
   const m = isObj(v) ? v : {};
-  const raw = str(m.level, str(m.state, "unknown"));
-  const level: MasteryLevel =
-    raw === "known" ? "known" : raw === "partial" || raw === "review" ? "partial" : "unknown";
-  const evidence: Evidence[] = arr(m.evidence).filter(isObj).map((e) => ({
-    // v1: path / concept / reason only. Any excerpt-like field is deliberately dropped.
-    notePath: str(e.notePath, str(e.path)),
-    concept: str(e.concept, str(e.conceptId)),
-    reason: str(e.reason),
-  }));
-  return { level, confidence: num(m.confidence, num(m.score)), evidence };
+  // v1: path / concept / reason only. Anything excerpt-like is dropped on purpose.
+  const evidence: Evidence[] = arr(m.evidence).filter(isObj).map((e) => ({ notePath: str(e.notePath), concept: str(e.concept), reason: str(e.reason) }));
+  return { level: level(m.level), confidence: num(m.confidence), evidence };
 }
 
-/** Splits a rendered chapter into intro, per-section bodies and the references block. */
-export function splitChapterMarkdown(md: string, sectionIds: string[]) {
-  const text = md.replace(/\r\n/g, "\n");
-  const anchor = (id: string) => `<a id="${id}"></a>`;
-  const positions = sectionIds
-    .map((id) => ({ id, at: text.indexOf(anchor(id)) }))
-    .filter((p) => p.at >= 0)
-    .sort((a, b) => a.at - b.at);
-  const refAt = text.search(/^## 참고 자료\s*$/m);
-  const end = refAt >= 0 ? refAt : text.length;
-  const introRaw = text.slice(0, positions[0]?.at ?? end);
-  const intro = introRaw.replace(/^# .*\n?/m, "").trim();
-  const bodies: Record<string, string> = {};
-  positions.forEach((p, i) => {
-    const stop = positions[i + 1]?.at ?? end;
-    bodies[p.id] = text
-      .slice(p.at + anchor(p.id).length, stop)
-      .replace(/^\s*## .*\n?/, "")
-      .trim();
-  });
-  const references = refAt >= 0 ? text.slice(refAt).replace(/^## 참고 자료\s*\n?/, "").trim() : "";
-  return { intro, bodies, references };
-}
-
-function normPractice(v: unknown, chapterId: string): Practice | null {
-  if (!isObj(v)) return null;
-  // Published bundles (provisional adapter) use `examples` / `hiddenSetId`; the
-  // practice-spec.v1 schema uses `publicExamples` / `hiddenSet`. Accept both.
-  const examples = arr(v.publicExamples ?? v.examples).filter(isObj).map((e, i) => ({
-    id: str(e.id, `example-${i + 1}`),
-    input: typeof e.input === "string" ? e.input : JSON.stringify(e.input ?? e.stdin ?? ""),
-    expected: typeof e.expected === "string" ? e.expected : JSON.stringify(e.expected ?? e.stdout ?? ""),
-  }));
-  const hs = isObj(v.hiddenSet) ? v.hiddenSet : null;
-  const hiddenId = hs ? str(hs.id) : str(v.hiddenSetId);
-  const files = arr(v.starterFiles).filter(isObj).map((f) => ({
-    path: str(f.path, str(f.relPath, "main")),
-    text: str(f.text, str(f.content)),
-  }));
+const STATUSES: JobStatus[] = ["queued", "running", "done", "failed"];
+function normJob(v: unknown, fallbackId = ""): Job {
+  const j = isObj(v) ? v : {};
+  const e = isObj(j.error) ? j.error : null;
   return {
-    id: str(v.id, `practice-${chapterId}`),
-    chapterId: str(v.chapterId, chapterId),
-    title: str(v.title),
-    problem: str(v.problem),
-    deliverable: isObj(v.deliverable)
-      ? `${str(v.deliverable.entry, "시작 파일")}${str(v.deliverable.functionName) ? `의 ${str(v.deliverable.functionName)} 함수` : ""}를 완성하세요.`
-      : str(v.deliverable),
-    limits: isObj(v.limits) ? { timeMs: num(v.limits.timeMs) || null, memoryMb: num(v.limits.memoryMb) || null, network: v.limits.network === true } : null,
-    language: str(v.language, isObj(v.runtime) ? str(v.runtime.language) : "text"),
-    // bundle: string[]; practice-spec v1 / local API: [{id, description, measure}]
-    criteria: arr(v.criteria).map((c) => (typeof c === "string" ? c : isObj(c) ? str(c.description, str(c.text)) : "")).filter(Boolean),
-    conceptIds: strs(v.conceptIds),
-    examples,
-    starterFiles: files,
-    hiddenSet: hiddenId ? { id: hiddenId, caseCount: hs && typeof hs.caseCount === "number" ? hs.caseCount : typeof v.hiddenCaseCount === "number" ? v.hiddenCaseCount : null } : null,
-    adapter: isObj(v.adapter) ? `${str(v.adapter.id)}@${num(v.adapter.version, 1)}` : null,
+    id: str(j.id, fallbackId),
+    status: STATUSES.includes(j.status as JobStatus) ? (j.status as JobStatus) : "queued",
+    stage: typeof j.stage === "string" ? j.stage : null,
+    progress: Math.max(0, Math.min(1, num(j.progress))),
+    error: e ? { code: str(e.code, "ERROR"), retryable: e.retryable === true } : null,
+  };
+}
+function normSummary(v: unknown): JobSummary {
+  const j = isObj(v) ? v : {};
+  return { ...normJob(j), topic: str(j.topic), createdAt: str(j.createdAt) };
+}
+
+function normOutline(v: unknown): Outline {
+  const o = isObj(v) ? v : {};
+  const c = isObj(o.curriculum) ? o.curriculum : {};
+  return {
+    approved: o.approved === true,
+    curriculum: {
+      title: str(c.title), topic: str(c.topic), language: str(c.language, "ko"),
+      modules: arr(c.modules).filter(isObj).map((m) => ({ id: str(m.id), title: str(m.title), chapterIds: strs(m.chapterIds) })),
+      chapters: arr(c.chapters).filter(isObj).map((ch) => ({
+        id: str(ch.id), title: str(ch.title), conceptIds: strs(ch.conceptIds), objectiveIds: strs(ch.objectiveIds), prerequisiteIds: strs(ch.prerequisiteIds),
+        mastery: normMastery(ch.mastery),
+        sections: arr(ch.sections).filter(isObj).map((s) => ({ id: str(s.id), title: str(s.title), conceptId: str(s.conceptId), objectiveId: str(s.objectiveId), activity: str(s.activity), mastery: normMastery(s.mastery) })),
+      })),
+    },
   };
 }
 
-function normQuiz(v: unknown, chapterId: string): Quiz | null {
-  if (!isObj(v)) return null;
+function normItem(v: Json, i: number): QuizItem {
+  return { id: str(v.id, `item-${i + 1}`), question: str(v.question), options: strs(v.options), objectiveId: str(v.objectiveId), claimIds: strs(v.claimIds), conceptIds: strs(v.conceptIds) };
+}
+function normSpec(v: unknown): ExerciseSpec {
+  const s = isObj(v) ? v : {};
+  const d = isObj(s.deliverable) ? s.deliverable : null;
   return {
-    id: str(v.id, str(v.quizId, str(v.chapterId, chapterId))),
-    chapterId: str(v.chapterId, chapterId),
-    items: arr(v.items).filter(isObj).map((it, i) => ({
-      id: str(it.id, `${chapterId}-quiz-${i + 1}`),
-      question: str(it.question, str(it.prompt)),
-      options: strs(it.options ?? it.choices),
-      objectiveId: str(it.objectiveId),
-      claimIds: strs(it.claimIds),
-      correctIndex: typeof it.correctIndex === "number" ? it.correctIndex : undefined,
-      rationale: typeof it.rationale === "string" ? it.rationale : undefined,
+    id: str(s.id), chapterId: str(s.chapterId), title: str(s.title), problem: str(s.problem), language: str(s.language, "text"),
+    deliverable: d ? { kind: str(d.kind), entry: str(d.entry), functionName: typeof d.functionName === "string" ? d.functionName : undefined } : null,
+    starterFiles: arr(s.starterFiles).filter(isObj).map((f) => ({ path: str(f.path), content: str(f.content) })),
+    publicExamples: arr(s.publicExamples).filter(isObj).map((e, i) => ({ id: str(e.id, `example-${i + 1}`), input: str(e.input), expected: str(e.expected) })),
+    criteria: arr(s.criteria).filter(isObj).map((c, i) => ({ id: str(c.id, `criterion-${i + 1}`), description: str(c.description), measure: str(c.measure) })),
+    conceptIds: strs(s.conceptIds),
+    hiddenCaseCount: typeof s.hiddenCaseCount === "number" ? s.hiddenCaseCount : null,
+  };
+}
+function normLesson(v: unknown): Lesson {
+  const l = isObj(v) ? v : {};
+  return {
+    chapters: arr(l.chapters).filter(isObj).map((c) => ({
+      id: str(c.id), title: str(c.title),
+      steps: arr(c.steps).filter(isObj).flatMap((s): LessonStep[] => {
+        const id = str(s.id);
+        if (s.type === "content") return [{ type: "content", id, markdown: str(s.markdown) }];
+        if (s.type === "quiz") return [{ type: "quiz", id, quizId: str(s.quizId), items: arr(s.items).filter(isObj).map(normItem) }];
+        if (s.type === "exercise") return [{ type: "exercise", id, exerciseId: str(s.exerciseId), spec: normSpec(s.spec) }];
+        return [];
+      }),
     })),
   };
 }
-
-/** Lookup function: resolves bundle-relative paths (e.g. "chapters/chapter-1.md"). */
-type FileLookup = (path: string, kind: "markdown" | "quiz" | "exercise", chapterId: string) => unknown;
-
-function textbookFromManifest(jobId: string, manifest: Json, sourcesFile: unknown, lookup: FileLookup): Textbook {
-  const chapters: Chapter[] = arr(manifest.chapters).filter(isObj).map((c) => {
-    const id = str(c.id);
-    const secRaw = arr(c.sections).filter(isObj);
-    const mdRef = isObj(c.markdown) ? str(c.markdown.path) : "";
-    const md = typeof c.markdown === "string" ? c.markdown : str(lookup(mdRef, "markdown", id));
-    const split = splitChapterMarkdown(md, secRaw.map((s) => str(s.id)));
-    const sections: Section[] = secRaw.map((s) => ({
-      id: str(s.id),
-      title: str(s.title),
-      conceptId: str(s.conceptId),
-      objectiveId: str(s.objectiveId),
-      activity: str(s.activity),
-      mastery: normMastery(s.mastery),
-      markdown: typeof s.markdown === "string" ? s.markdown : split.bodies[str(s.id)] ?? "",
-    }));
-    const quizRef = isObj(c.quiz) && typeof c.quiz.path === "string" ? lookup(c.quiz.path, "quiz", id) : c.quiz;
-    const exRef = isObj(c.exercise) && typeof c.exercise.path === "string" ? lookup(c.exercise.path, "exercise", id) : c.exercise ?? c.practice;
-    return {
-      id,
-      title: str(c.title),
-      conceptIds: strs(c.conceptIds),
-      objectiveIds: strs(c.objectiveIds),
-      prerequisiteIds: strs(c.prerequisiteIds),
-      intro: split.intro,
-      references: split.references,
-      sections,
-      quiz: normQuiz(quizRef, id),
-      practice: normPractice(exRef, id),
-    };
-  });
-  const sources: Source[] = arr(isObj(sourcesFile) ? sourcesFile.sources : sourcesFile).filter(isObj).map((s) => ({
-    id: str(s.id), title: str(s.title), url: str(s.url), locator: str(s.locator),
-  }));
+function normProgress(v: unknown): ConceptProgress[] {
+  return arr(v).filter(isObj).map((m) => ({ conceptId: str(m.conceptId), baseline: normMastery(m.baseline), level: level(m.level), answered: num(m.answered), correct: num(m.correct) }));
+}
+function normGrade(v: unknown, quizId: string): QuizGrade {
+  const g = isObj(v) ? v : {};
   return {
-    id: str(manifest.id),
-    jobId,
-    title: str(manifest.title),
-    topic: str(manifest.topic),
-    language: str(manifest.language, "ko"),
-    modules: arr(manifest.modules).filter(isObj).map((m) => ({ id: str(m.id), title: str(m.title), chapterIds: strs(m.chapterIds) })),
-    referencedNotes: arr(manifest.referencedNotes).filter(isObj).map((n) => ({ notePath: str(n.notePath), concepts: strs(n.concepts) })),
-    chapters,
-    sources,
+    quizId: str(g.quizId, quizId), score: num(g.score), total: num(g.total),
+    results: arr(g.results).filter(isObj).map((r) => ({ itemId: str(r.itemId), selectedIndex: num(r.selectedIndex, -1), correctIndex: num(r.correctIndex, -1), correct: r.correct === true, rationale: str(r.rationale) })),
+    mastery: normProgress(g.mastery),
   };
 }
-
-/**
- * Accepts the shapes we expect from GET /api/jobs/:id/textbook:
- *   { manifest, files: { "<bundle path>": content } }
- *   { manifest, chapters: { "<chapterId|path>": markdown }, quizzes: {...}, exercises: {...}, sources }
- *   { textbook: <either of the above> }
- *   <manifest with inline markdown / quiz / exercise objects>
- */
-export function textbookFromApi(jobId: string, body: unknown): Textbook {
-  let b: Json = isObj(body) ? body : {};
-  if (isObj(b.textbook)) b = b.textbook;
-  const manifest = isObj(b.manifest) ? b.manifest : b;
-  const files = isObj(b.files) ? b.files : {};
-  const pick = (bag: unknown, path: string, chapterId: string) => {
-    if (isObj(bag)) return bag[path] ?? bag[chapterId];
-    return arr(bag).filter(isObj).find((x) => x.chapterId === chapterId || x.id === chapterId);
-  };
-  const lookup: FileLookup = (path, kind, chapterId) => {
-    let v: unknown = files[path];
-    if (v === undefined) {
-      const bag = kind === "markdown" ? (isObj(b.manifest) ? b.chapters : b.markdown) : kind === "quiz" ? b.quizzes : b.exercises ?? b.practice;
-      v = pick(bag, path, chapterId);
-      if (kind === "markdown" && isObj(v)) v = v.markdown ?? v.text;
-    }
-    return typeof v === "string" && kind !== "markdown" ? safeJson(v) : v;
-  };
-  const sources = b.sources ?? files["sources.json"];
-  return textbookFromManifest(jobId, manifest, typeof sources === "string" ? safeJson(sources) : sources, lookup);
-}
-
-function safeJson(s: string): unknown {
-  try { return JSON.parse(s); } catch { return undefined; }
-}
-
-function normStatus(v: unknown): JobStatus {
-  const s = str(v).toLowerCase();
-  if (["queued", "pending", "waiting"].includes(s)) return "queued";
-  if (["succeeded", "success", "completed", "complete", "done", "published"].includes(s)) return "succeeded";
-  if (["failed", "error", "errored", "cancelled", "canceled"].includes(s)) return "failed";
-  return "running";
-}
-
-export function jobFromApi(body: unknown, fallbackId = ""): Job {
-  const j = isObj(body) && isObj(body.job) ? body.job : isObj(body) ? body : {};
-  const status = normStatus(j.status);
-  let progress = num(j.progress, status === "succeeded" ? 1 : 0);
-  if (progress > 1) progress = progress / 100;
-  const err = j.error;
-  return {
-    id: str(j.id, fallbackId),
-    status,
-    stage: typeof j.stage === "string" ? j.stage : null,
-    progress: Math.max(0, Math.min(1, progress)),
-    topic: str(j.topic, isObj(j.request) ? str(j.request.topic) : ""),
-    level: typeof j.level === "string" ? j.level : null,
-    vaultPath: typeof j.vaultPath === "string" ? j.vaultPath : null,
-    error: err == null ? null : isObj(err)
-      ? { code: str(err.code, "ERROR"), message: str(err.message, errorMessage(str(err.code))), stage: typeof err.stage === "string" ? err.stage : null, retryable: typeof err.retryable === "boolean" ? err.retryable : undefined }
-      : { code: "ERROR", message: String(err) },
-    createdAt: typeof j.createdAt === "string" ? j.createdAt : undefined,
-  };
-}
-
-const ERROR_TEXT: Record<string, string> = {
-  NOT_READY: "학습서가 아직 준비되지 않았습니다.",
-  INVALID_ANSWERS: "답안 형식이 올바르지 않습니다.",
-  INTERNAL_ERROR: "서버 내부 오류가 발생했습니다.",
-  UNKNOWN_TOPIC: "이 주제에 맞는 검토된 주제 팩이 없습니다.",
-  SOURCE_PACK_REQUIRED: "이 주제에 맞는 검토된 주제 팩이 없습니다. 지금은 MSA 팩만 있습니다.",
-  INVALID_REQUEST: "요청 형식이 올바르지 않습니다. 볼트 경로나 수준 값을 확인해 주세요.",
-  FORBIDDEN_ORIGIN: "로컬 API가 이 주소의 요청을 거부했습니다.",
-};
-/** The local API sends `{code, retryable}` without a message; map known codes to Korean text. */
-export function errorMessage(code: string): string {
-  return ERROR_TEXT[code] ?? `생성이 멈췄습니다 (${code || "ERROR"}).`;
-}
-
-function quizResultFromApi(quizId: string, answers: QuizAnswer[], body: unknown): QuizResult {
-  const b = isObj(body) ? body : {};
-  const items = arr(b.items ?? b.results).filter(isObj).map((r) => {
-    const itemId = str(r.itemId, str(r.id));
-    return {
-      itemId,
-      selectedIndex: num(r.selectedIndex, answers.find((a) => a.itemId === itemId)?.selectedIndex ?? -1),
-      correct: r.correct === true,
-      correctIndex: typeof r.correctIndex === "number" ? r.correctIndex : undefined,
-      rationale: typeof r.rationale === "string" ? r.rationale : undefined,
-    };
-  });
-  return {
-    quizId: str(b.quizId, quizId),
-    score: num(b.score, num(b.correct, items.filter((i) => i.correct).length)),
-    total: num(b.total, items.length || answers.length),
-    items,
-  };
-}
-
-/** Local grading used by the mock (and as an offline fallback when the bundle carries answers). */
-export function gradeLocally(quiz: Quiz, answers: QuizAnswer[]): QuizResult {
-  const items = quiz.items.map((it) => {
-    const selectedIndex = answers.find((a) => a.itemId === it.id)?.selectedIndex ?? -1;
-    return { itemId: it.id, selectedIndex, correct: selectedIndex === it.correctIndex, correctIndex: it.correctIndex, rationale: it.rationale };
-  });
-  return { quizId: quiz.id, score: items.filter((i) => i.correct).length, total: items.length, items };
-}
-
 function normPack(v: unknown): Pack | null {
   if (!isObj(v)) return null;
-  const aliases = strs(v.topicAliases ?? v.topics ?? v.aliases);
-  return {
-    id: str(v.id),
-    version: num(v.version, 1),
-    title: str(v.title, aliases[0] ?? str(v.id)),
-    topicAliases: aliases,
-    concepts: arr(v.concepts).filter(isObj).map((c) => ({ id: str(c.id), title: str(c.title, str(c.label, str(c.id))) })),
-  };
+  return { id: str(v.id), topics: strs(v.topics), concepts: arr(v.concepts).filter(isObj).map((c) => ({ id: str(c.id), label: str(c.label, str(c.id)), aliases: strs(c.aliases) })) };
 }
 
-const RUN_STATUSES = ["not_implemented", "queued", "running", "accepted", "wrong_answer", "compile_error", "runtime_error", "time_limit", "memory_limit", "output_limit", "internal_error"] as const;
-function runResultFromApi(body: unknown, kind: RunKind, source: "server" | "client"): RunResult {
-  const b = isObj(body) && isObj(body.result) ? body.result : isObj(body) ? body : {};
-  const st = str(b.status);
-  return {
-    status: (RUN_STATUSES as readonly string[]).includes(st) ? (st as RunResult["status"]) : "internal_error",
-    cases: arr(b.cases).filter(isObj).map((c) => ({ caseId: str(c.caseId), passed: c.passed === true, timeMs: typeof c.timeMs === "number" ? c.timeMs : undefined, stdoutPreview: typeof c.stdoutPreview === "string" ? c.stdoutPreview : undefined })),
-    message: typeof b.message === "string" ? b.message : undefined,
-    source, kind,
-  };
+/* ---------- errors ---------- */
+
+const ERROR_TEXT: Record<string, string> = {
+  NOT_READY: "아직 준비되지 않았습니다.",
+  NOT_RETRYABLE: "다시 시도할 수 없는 작업입니다.",
+  OUTPUT_BUSY: "다른 작업이 쓰는 중입니다.",
+  INVALID_ANSWERS: "답안이 올바르지 않습니다.",
+  INTERNAL_ERROR: "서버 내부 오류",
+  SOURCE_PACK_REQUIRED: "검토된 주제 팩이 없는 주제입니다.",
+  PROVIDER_TIMEOUT: "응답 시간 초과",
+  INVALID_REQUEST: "요청 형식 오류",
+  FORBIDDEN_ORIGIN: "요청 출처 거부",
+  NOT_FOUND: "찾을 수 없습니다.",
+};
+export function errorMessage(code: string): string {
+  return ERROR_TEXT[code] ?? code ?? "ERROR";
 }
-export function clientNotImplemented(kind: RunKind): RunResult {
-  return { status: "not_implemented", message: "runner not connected", source: "client", kind };
-}
 
-/* ------------------------------------------------------------------ */
-/* HTTP implementation                                                 */
-/* ------------------------------------------------------------------ */
-
-const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") ?? "";
-
-class HttpError extends Error {
-  constructor(readonly status: number, readonly body: unknown) {
-    const e = isObj(body) && isObj(body.error) ? body.error : null;
-    super(e ? str(e.message, `${errorMessage(str(e.code))} (HTTP ${status} ${str(e.code)})`) : `HTTP ${status}`);
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(`${errorMessage(code)} (${status} ${code})`);
   }
 }
 
-async function http(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<unknown> {
+/* ---------- HTTP ---------- */
+
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") ?? "";
+
+async function http(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<{ status: number; body: unknown }> {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), init?.timeoutMs ?? 10000);
   try {
@@ -342,271 +156,229 @@ async function http(path: string, init?: RequestInit & { timeoutMs?: number }): 
       headers: { accept: "application/json", ...(init?.body ? { "content-type": "application/json" } : {}), ...init?.headers },
     });
     const text = await res.text();
-    const body = text ? safeJson(text) ?? text : null;
-    if (!res.ok) throw new HttpError(res.status, body);
-    return body;
+    let body: unknown = null;
+    try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+    if (!res.ok) throw new ApiError(res.status, isObj(body) && isObj(body.error) ? str(body.error.code, "ERROR") : "ERROR");
+    return { status: res.status, body };
   } finally {
     clearTimeout(t);
   }
 }
-
-const HTTP_JOBS_KEY = "sb.http.jobs";
-
-function rememberJob(key: string, entry: { id: string; topic: string; createdAt: string }) {
-  const list = readList<{ id: string; topic: string; createdAt: string }>(key).filter((j) => j.id !== entry.id);
-  list.unshift(entry);
-  localStorage.setItem(key, JSON.stringify(list.slice(0, 30)));
-}
-function readList<T>(key: string): T[] {
-  try { const v = JSON.parse(localStorage.getItem(key) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
-}
+const get = async (p: string) => (await http(p)).body;
+const post = async (p: string, body?: unknown) => (await http(p, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) })).body;
+const notReady = (e: unknown) => e instanceof ApiError && e.status === 409 && e.code === "NOT_READY";
+const J = (id: string) => `/api/jobs/${encodeURIComponent(id)}`;
 
 class HttpApi implements StudyApi {
   readonly mode = "http" as const;
-  private quizCache = new Map<string, Quiz>();
-
   async health() {
     try { await http("/api/health", { timeoutMs: 1500 }); return { ok: true }; } catch (e) { return { ok: false, detail: String(e) }; }
   }
   async listPacks() {
-    const body = await http("/api/packs");
-    const list = isObj(body) ? body.packs : body;
-    return arr(list).map(normPack).filter((p): p is Pack => p !== null);
+    const b = await get("/api/packs");
+    return arr(isObj(b) ? b.packs : b).map(normPack).filter((p): p is Pack => p !== null);
+  }
+  async listJobs() {
+    const b = await get("/api/jobs");
+    return arr(isObj(b) ? b.jobs : null).map(normSummary);
   }
   async createJob(input: CreateJobInput) {
-    const body = await http("/api/jobs", { method: "POST", body: JSON.stringify(input) });
-    const job = jobFromApi(body);
-    rememberJob(HTTP_JOBS_KEY, { id: job.id, topic: input.topic, createdAt: new Date().toISOString() });
-    return { id: job.id, status: job.status };
+    const j = normJob(await post("/api/jobs", input));
+    return { id: j.id, status: j.status };
   }
-  async getJob(id: string) {
-    return jobFromApi(await http(`/api/jobs/${encodeURIComponent(id)}`), id);
+  async getJob(id: string) { return normJob(await get(J(id)), id); }
+  async retryJob(id: string) {
+    const j = normJob(await post(`${J(id)}/retry`), id);
+    return { id: j.id, status: j.status };
   }
-  async getTextbook(jobId: string) {
-    try {
-      const tb = textbookFromApi(jobId, await http(`/api/jobs/${encodeURIComponent(jobId)}/textbook`));
-      tb.chapters.forEach((c) => c.quiz && this.quizCache.set(`${jobId}/${c.quiz.id}`, c.quiz));
-      return tb;
-    } catch (e) {
-      if (e instanceof HttpError && e.status === 409) return null;
-      throw e;
-    }
+  async getOutline(jobId: string) {
+    try { return normOutline(await get(`${J(jobId)}/outline`)); } catch (e) { if (notReady(e)) return null; throw e; }
+  }
+  async approveOutline(jobId: string) { return normOutline(await post(`${J(jobId)}/outline/approve`)); }
+  async getLesson(jobId: string) {
+    try { return normLesson(await get(`${J(jobId)}/lesson`)); } catch (e) { if (notReady(e)) return null; throw e; }
+  }
+  async getProgress(jobId: string) {
+    const b = await get(`${J(jobId)}/progress`);
+    return normProgress(isObj(b) ? b.mastery : null);
   }
   async submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]) {
-    const body = await http(`/api/jobs/${encodeURIComponent(jobId)}/quiz/${encodeURIComponent(quizId)}/answers`, {
-      method: "POST",
-      body: JSON.stringify({ answers }),
-    });
-    const result = quizResultFromApi(quizId, answers, body);
-    // Fill rationale/correctIndex from the textbook copy when the server omits them.
-    const quiz = this.quizCache.get(`${jobId}/${quizId}`);
-    if (quiz) for (const r of result.items) {
-      const it = quiz.items.find((i) => i.id === r.itemId);
-      r.correctIndex ??= it?.correctIndex;
-      r.rationale ??= it?.rationale;
-    }
-    return result;
+    return normGrade(await post(`${J(jobId)}/quiz/${encodeURIComponent(quizId)}/answers`, { answers }), quizId);
   }
-  private gradeCache = new Map<string, ItemGrade>();
-  /**
-   * The API grades a whole quiz (exactly one answer per item). Inline steps need one item at a time:
-   *  1. answer already known from an earlier grade -> grade locally;
-   *  2. else try a partial POST with only this item (accepted once S10c allows partial answers);
-   *  3. else (400 INVALID_ANSWERS) send one whole-quiz probe: this item's choice plus the learner's other
-   *     choices, unanswered items as 0. The response carries every item's correctIndex, which is cached so
-   *     each quiz is probed at most once. Stateless today; if S10c stores results, the probe must not be stored
-   *     (see README).
-   */
-  async gradeItem(jobId: string, quiz: Quiz, itemId: string, selectedIndex: number, selections: Record<string, number>): Promise<ItemGrade> {
-    const key = (id: string) => `${jobId}/${quiz.id}/${id}`;
-    const hit = this.gradeCache.get(key(itemId));
-    if (hit?.correctIndex !== undefined) return { ...hit, correct: hit.correctIndex === selectedIndex };
-    const path = `/api/jobs/${encodeURIComponent(jobId)}/quiz/${encodeURIComponent(quiz.id)}/answers`;
-    let body: unknown;
-    try {
-      body = await http(path, { method: "POST", body: JSON.stringify({ answers: [{ itemId, selectedIndex }] }) });
-    } catch (e) {
-      if (!(e instanceof HttpError && e.status === 400)) throw e;
-      const answers = quiz.items.map((i) => ({ itemId: i.id, selectedIndex: i.id === itemId ? selectedIndex : selections[i.id] ?? 0 }));
-      body = await http(path, { method: "POST", body: JSON.stringify({ answers, }) });
-    }
-    const res = quizResultFromApi(quiz.id, [{ itemId, selectedIndex }], body);
-    for (const r of res.items) this.gradeCache.set(key(r.itemId), { itemId: r.itemId, correct: r.correct, correctIndex: r.correctIndex, rationale: r.rationale });
-    const mine = res.items.find((r) => r.itemId === itemId);
-    if (!mine) throw new Error("채점 결과에 이 문항이 없습니다.");
-    return { itemId, correct: mine.correctIndex !== undefined ? mine.correctIndex === selectedIndex : mine.correct, correctIndex: mine.correctIndex, rationale: mine.rationale };
-  }
-  async runPractice(jobId: string, practiceId: string, files: { path: string; text: string }[], kind: RunKind): Promise<RunResult> {
-    // S10c adds a run endpoint that answers not_implemented. Until it exists (404/405), show the same shape client-side.
-    try {
-      const body = await http(`/api/jobs/${encodeURIComponent(jobId)}/practice/${encodeURIComponent(practiceId)}/${kind}`, {
-        method: "POST", body: JSON.stringify({ files: files.map((f) => ({ path: f.path, content: f.text })) }),
-      });
-      return runResultFromApi(body, kind, "server");
-    } catch (e) {
-      if (e instanceof HttpError && (e.status === 404 || e.status === 405)) return clientNotImplemented(kind);
-      if (e instanceof HttpError && isObj(e.body) && isObj(e.body.error) && e.body.error.code === "NOT_IMPLEMENTED") return { ...clientNotImplemented(kind), source: "server" };
-      throw e;
-    }
-  }
-  async listLibrary(): Promise<LibraryEntry[]> {
-    const list = readList<{ id: string; topic: string; createdAt: string }>(HTTP_JOBS_KEY);
-    const out: LibraryEntry[] = [];
-    for (const j of list) {
-      try {
-        const job = await this.getJob(j.id);
-        out.push({ jobId: j.id, title: j.topic.toUpperCase(), topic: j.topic, subtitle: new Date(j.createdAt).toLocaleString("ko-KR"), status: job.status, personalized: Boolean(job.vaultPath), level: job.level ?? undefined });
-      } catch { /* job no longer known to the server */ }
-    }
-    return out;
+  async runExercise(jobId: string, exerciseId: string) {
+    const r = await http(`${J(jobId)}/exercises/${encodeURIComponent(exerciseId)}/run`, { method: "POST" });
+    return { httpStatus: r.status, body: isObj(r.body) ? r.body : { value: r.body } };
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Mock implementation (synthetic fixtures + simulated jobs)           */
-/* ------------------------------------------------------------------ */
+/* ---------- Mock (same shapes, recorded fixtures) ---------- */
 
-const fixtureLoaders = import.meta.glob("../mock/fixtures/**/*.{json,md}", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
+interface Fixture {
+  request: CreateJobInput;
+  outline: unknown;
+  lesson: unknown;
+  baseline: { mastery: unknown };
+  key: Record<string, { correctIndex: number; rationale: string }>;
+}
+const FIXTURES: Record<string, Fixture> = { "msa-beginner": beginnerFixture as Fixture, "msa-backend": backendFixture as Fixture };
 
-async function loadFixture(path: string): Promise<string> {
-  const load = fixtureLoaders[`../mock/fixtures/${path}`];
-  if (!load) throw new Error(`fixture missing: ${path}`);
-  return load();
+interface MockJob {
+  id: string; topic: string; level?: string; vaultPath?: string; createdAt: string;
+  /** ms epoch the (re)run started */
+  startedAt: number;
+  fixture: string;
+  fail?: { stage: string; code: string; retryable: boolean } | null;
+  /** remembered so a retry can tell whether to fail again (unknown topics always fail). */
+  failOnce?: boolean;
+  approved?: boolean;
+  attempts?: { quizId: string; answers: QuizAnswer[] }[];
 }
 
-type FixtureName = "msa-beginner" | "msa-backend";
-
-async function loadBundle(jobId: string, name: FixtureName): Promise<Textbook> {
-  const manifest = JSON.parse(await loadFixture(`${name}/manifest.json`)) as Json;
-  const sources = JSON.parse(await loadFixture(`${name}/sources.json`));
-  const files: Record<string, unknown> = {};
-  for (const c of arr(manifest.chapters).filter(isObj)) {
-    for (const key of ["markdown", "quiz", "exercise"] as const) {
-      const ref = c[key];
-      if (isObj(ref) && typeof ref.path === "string") {
-        const raw = await loadFixture(`${name}/${ref.path}`);
-        files[ref.path] = key === "markdown" ? raw : JSON.parse(raw);
-      }
-    }
-  }
-  return textbookFromManifest(jobId, manifest, sources, (p) => files[p]);
-}
-
-interface MockJobRecord {
-  id: string;
-  topic: string;
-  level?: string;
-  vaultPath?: string;
-  consent?: boolean;
-  createdAt: number;
-  fixture: FixtureName | null;
-  failAt: string | null;
-  failCode?: string;
-  failMessage?: string;
-}
-
-const MOCK_JOBS_KEY = "sb.mock.jobs";
-const STAGE_MS = Number(new URLSearchParams(location.search).get("stageMs") ?? 900);
-
-export const DEMO_JOBS: { id: string; fixture: FixtureName; subtitle: string; personalized: boolean; level: string }[] = [
-  { id: "demo-msa-beginner", fixture: "msa-beginner", subtitle: "볼트 없음 · 모든 섹션 새 내용", personalized: false, level: "beginner" },
-  { id: "demo-msa-backend", fixture: "msa-backend", subtitle: "합성 볼트 연결 · 대출 서비스 맥락", personalized: true, level: "intermediate" },
+export const DEMO_JOBS: MockJob[] = [
+  { id: "demo-msa-beginner", topic: "msa", level: "beginner", createdAt: "2026-11-30T01:00:00.000Z", startedAt: 0, fixture: "msa-beginner" },
+  { id: "demo-msa-backend", topic: "msa", level: "intermediate", vaultPath: "fixtures/vault-backend-student", createdAt: "2026-11-30T02:00:00.000Z", startedAt: 0, fixture: "msa-backend" },
 ];
+const MOCK_KEY = "sb.mock.jobs";
+const STAGE_MS = 650;
+let failNext = false;
+export const setMockFailNext = (v: boolean) => { failNext = v; };
+export const getMockFailNext = () => failNext;
 
-let failNext = new URLSearchParams(location.search).get("mockFail") === "1";
-/** Mock only: make the next created job fail at the verification stage. */
-export function setMockFailNext(v: boolean) { failNext = v; }
-export function getMockFailNext() { return failNext; }
+const mockPacks = (packsFixture as unknown[]).map(normPack).filter((p): p is Pack => p !== null);
+const known = (topic: string) => mockPacks.some((p) => p.id === topic.toLowerCase() || p.topics.some((t) => t.toLowerCase() === topic.toLowerCase()));
+const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 
 class MockApi implements StudyApi {
   readonly mode = "mock" as const;
-  private packs: Pack[] | null = null;
-  private books = new Map<string, Promise<Textbook>>();
+  private read(): MockJob[] {
+    let mine: MockJob[] = [];
+    try { const v = JSON.parse(localStorage.getItem(MOCK_KEY) ?? "[]"); if (Array.isArray(v)) mine = v; } catch { /* empty */ }
+    const ids = new Set(mine.map((j) => j.id));
+    return [...mine, ...DEMO_JOBS.filter((d) => !ids.has(d.id)).map((d) => ({ ...d }))];
+  }
+  private write(job: MockJob) {
+    const all = this.read().filter((j) => j.id !== job.id);
+    localStorage.setItem(MOCK_KEY, JSON.stringify([job, ...all]));
+  }
+  private find(id: string): MockJob {
+    const j = this.read().find((x) => x.id === id);
+    if (!j) throw new ApiError(404, "NOT_FOUND");
+    return j;
+  }
+  private state(j: MockJob): Job {
+    const n = PIPELINE_STAGES.length;
+    const done = j.startedAt === 0 ? n : Math.min(n, Math.floor((Date.now() - j.startedAt) / STAGE_MS));
+    if (j.fail) {
+      const fi = PIPELINE_STAGES.findIndex((s) => s.id === j.fail!.stage);
+      if (done >= fi) return { id: j.id, status: "failed", stage: j.fail.stage, progress: fi / n, error: { code: j.fail.code, retryable: j.fail.retryable } };
+    }
+    if (done >= n) return { id: j.id, status: "done", stage: "publish", progress: 1 };
+    if (j.startedAt > Date.now() - 300) return { id: j.id, status: "queued", stage: null, progress: 0 };
+    return { id: j.id, status: "running", stage: PIPELINE_STAGES[done]!.id, progress: done / n };
+  }
+  private ready(id: string, after: "curriculum" | "publish") {
+    const j = this.find(id);
+    const s = this.state(j);
+    const need = PIPELINE_STAGES.findIndex((x) => x.id === after);
+    const at = s.status === "done" ? PIPELINE_STAGES.length : s.stage ? PIPELINE_STAGES.findIndex((x) => x.id === s.stage) : -1;
+    const ok = after === "publish" ? s.status === "done" : s.status !== "queued" && at > need;
+    if (!ok) throw new ApiError(409, "NOT_READY");
+    return j;
+  }
 
-  private jobs(): MockJobRecord[] { return readList<MockJobRecord>(MOCK_JOBS_KEY); }
-  private save(jobs: MockJobRecord[]) { localStorage.setItem(MOCK_JOBS_KEY, JSON.stringify(jobs.slice(0, 30))); }
-
-  async health() { return { ok: true, detail: "mock" }; }
-  async listPacks() {
-    this.packs ??= arr(JSON.parse(await loadFixture("packs.json"))).map(normPack).filter((p): p is Pack => p !== null);
-    return this.packs;
+  async health() { return { ok: true }; }
+  async listPacks() { await delay(60); return mockPacks; }
+  async listJobs() {
+    await delay(60);
+    return this.read().map((j) => ({ ...this.state(j), topic: j.topic, createdAt: j.createdAt }))
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id.localeCompare(b.id)));
   }
   async createJob(input: CreateJobInput) {
-    const topic = input.topic.trim();
-    if (!topic) throw new Error("주제를 입력해 주세요.");
-    if (input.vaultPath && !input.consent) throw new Error("볼트를 읽으려면 읽기 전용 동의가 필요합니다.");
-    const packs = await this.listPacks();
-    const t = topic.toLowerCase();
-    const pack = packs.find((p) => p.id === t || p.topicAliases.some((a) => a.toLowerCase() === t));
-    const rec: MockJobRecord = {
-      id: `mock-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-      topic, level: input.level, vaultPath: input.vaultPath, consent: input.consent,
-      createdAt: Date.now(),
-      fixture: pack ? (input.vaultPath ? "msa-backend" : "msa-beginner") : null,
-      failAt: null,
-    };
-    if (!pack) Object.assign(rec, { failAt: "request", failCode: "SOURCE_PACK_REQUIRED", failMessage: `'${topic}'에 맞는 검토된 주제 팩이 없습니다. 지금은 MSA 팩만 있습니다.` });
-    else if (failNext) Object.assign(rec, { failAt: "verification", failCode: "PROVIDER_TIMEOUT", failMessage: "응답 시간 초과" });
+    await delay();
+    if (!input.topic.trim()) throw new ApiError(400, "INVALID_REQUEST");
+    if (input.vaultPath && input.vaultPath !== "fixtures/vault-backend-student") throw new ApiError(400, "INVALID_REQUEST");
+    const id = `mock-${Math.random().toString(36).slice(2, 10)}`;
+    const fail = !known(input.topic) ? { stage: "request", code: "SOURCE_PACK_REQUIRED", retryable: false }
+      : failNext ? { stage: "verification", code: "PROVIDER_TIMEOUT", retryable: true } : null;
     failNext = false;
-    this.save([rec, ...this.jobs()]);
-    return { id: rec.id, status: "queued" as const };
+    this.write({ id, topic: input.topic.trim(), level: input.level, vaultPath: input.vaultPath, createdAt: new Date().toISOString(), startedAt: Date.now(), fixture: input.vaultPath ? "msa-backend" : "msa-beginner", fail });
+    return { id, status: "queued" as const };
   }
-  async getJob(id: string): Promise<Job> {
-    const demo = DEMO_JOBS.find((d) => d.id === id);
-    if (demo) return { id, status: "succeeded", stage: "publish", progress: 1, topic: "MSA", level: demo.level, vaultPath: demo.personalized ? "fixtures/vault-backend-student" : null, error: null };
-    const rec = this.jobs().find((j) => j.id === id);
-    if (!rec) throw new Error("작업을 찾을 수 없습니다.");
-    const elapsed = Date.now() - rec.createdAt - 400; // brief queued phase
-    const base = { id, topic: rec.topic, level: rec.level ?? null, vaultPath: rec.vaultPath ?? null, createdAt: new Date(rec.createdAt).toISOString() };
-    if (elapsed < 0) return { ...base, status: "queued", stage: null, progress: 0, error: null };
-    const n = PIPELINE_STAGES.length;
-    const idx = Math.floor(elapsed / STAGE_MS);
-    const failIdx = rec.failAt ? PIPELINE_STAGES.findIndex((s) => s.id === rec.failAt) : -1;
-    if (failIdx >= 0 && idx >= failIdx) {
-      return { ...base, status: "failed", stage: rec.failAt, progress: failIdx / n + 0.04, error: { code: rec.failCode ?? "ERROR", message: rec.failMessage ?? "생성 실패", stage: rec.failAt } };
+  async getJob(id: string) { await delay(40); return this.state(this.find(id)); }
+  async retryJob(id: string) {
+    await delay();
+    const j = this.find(id);
+    if (this.state(j).status !== "failed") throw new ApiError(409, "NOT_RETRYABLE");
+    // Same id and creation time; transient failures clear, a missing source pack fails again.
+    this.write({ ...j, startedAt: Date.now(), fail: j.fail?.code === "SOURCE_PACK_REQUIRED" ? j.fail : null });
+    return { id, status: "queued" as const };
+  }
+  async getOutline(jobId: string) {
+    await delay(60);
+    let j: MockJob;
+    try { j = this.ready(jobId, "curriculum"); } catch (e) { if (notReady(e)) return null; throw e; }
+    return { ...normOutline(FIXTURES[j.fixture]!.outline), approved: j.approved === true };
+  }
+  async approveOutline(jobId: string) {
+    await delay();
+    const j = this.ready(jobId, "curriculum");
+    this.write({ ...j, approved: true });
+    return { ...normOutline(FIXTURES[j.fixture]!.outline), approved: true };
+  }
+  async getLesson(jobId: string) {
+    await delay(80);
+    let j: MockJob;
+    try { j = this.ready(jobId, "publish"); } catch (e) { if (notReady(e)) return null; throw e; }
+    return normLesson(FIXTURES[j.fixture]!.lesson);
+  }
+  /** Mirrors packages/core/src/service/progress.ts: baseline per concept, then every attempt's items. */
+  private mastery(j: MockJob): ConceptProgress[] {
+    const f = FIXTURES[j.fixture]!;
+    const concepts = new Map(normProgress(f.baseline.mastery).map((c) => [c.conceptId, { ...c, level: c.baseline.level, answered: 0, correct: 0 }]));
+    const lesson = normLesson(f.lesson);
+    for (const a of j.attempts ?? []) {
+      const quiz = lesson.chapters.flatMap((c) => c.steps).find((s) => s.type === "quiz" && s.quizId === a.quizId);
+      if (!quiz || quiz.type !== "quiz") continue;
+      for (const it of quiz.items) {
+        const correct = a.answers.find((x) => x.itemId === it.id)?.selectedIndex === f.key[it.id]?.correctIndex;
+        for (const cid of it.conceptIds) {
+          const c = concepts.get(cid);
+          if (!c) continue;
+          c.answered++;
+          if (correct) c.correct++;
+          c.level = c.correct === 0 ? "unknown" : c.correct === c.answered ? "known" : "partial";
+        }
+      }
     }
-    if (idx >= n) return { ...base, status: "succeeded", stage: "publish", progress: 1, error: null };
-    return { ...base, status: "running", stage: PIPELINE_STAGES[idx]!.id, progress: Math.min(0.99, elapsed / (STAGE_MS * n)), error: null };
+    return [...concepts.values()];
   }
-  async getTextbook(jobId: string) {
-    const job = await this.getJob(jobId);
-    if (job.status !== "succeeded") return null; // mirrors HTTP 409
-    const fixture = DEMO_JOBS.find((d) => d.id === jobId)?.fixture ?? this.jobs().find((j) => j.id === jobId)?.fixture;
-    if (!fixture) return null;
-    if (!this.books.has(jobId)) this.books.set(jobId, loadBundle(jobId, fixture));
-    return this.books.get(jobId)!;
-  }
+  async getProgress(jobId: string) { await delay(60); return this.mastery(this.ready(jobId, "publish")); }
   async submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]) {
-    const tb = await this.getTextbook(jobId);
-    const quiz = tb?.chapters.map((c) => c.quiz).find((q) => q?.id === quizId);
-    if (!quiz) throw new Error("퀴즈를 찾을 수 없습니다.");
-    await new Promise((r) => setTimeout(r, 250));
-    return gradeLocally(quiz, answers);
+    await delay(160);
+    const j = this.ready(jobId, "publish");
+    const f = FIXTURES[j.fixture]!;
+    const quiz = normLesson(f.lesson).chapters.flatMap((c) => c.steps).find((s) => s.type === "quiz" && s.quizId === quizId);
+    if (!quiz || quiz.type !== "quiz") throw new ApiError(404, "QUIZ_NOT_FOUND");
+    const sel = new Map(answers.map((a) => [a.itemId, a.selectedIndex]));
+    if (sel.size !== answers.length || answers.length !== quiz.items.length) throw new ApiError(400, "INVALID_ANSWERS");
+    const results = quiz.items.map((it) => {
+      const s = sel.get(it.id);
+      if (s === undefined || s < 0 || s >= it.options.length) throw new ApiError(400, "INVALID_ANSWERS");
+      const k = f.key[it.id]!;
+      return { itemId: it.id, selectedIndex: s, correctIndex: k.correctIndex, correct: s === k.correctIndex, rationale: k.rationale };
+    });
+    const next = { ...j, attempts: [...(j.attempts ?? []), { quizId, answers }] };
+    this.write(next);
+    return { quizId, score: results.filter((r) => r.correct).length, total: results.length, results, mastery: this.mastery(next) };
   }
-  async gradeItem(_jobId: string, quiz: Quiz, itemId: string, selectedIndex: number): Promise<ItemGrade> {
-    await new Promise((r) => setTimeout(r, 150));
-    const it = quiz.items.find((i) => i.id === itemId);
-    if (!it) throw new Error("문항을 찾을 수 없습니다.");
-    return { itemId, correct: it.correctIndex === selectedIndex, correctIndex: it.correctIndex, rationale: it.rationale };
-  }
-  async runPractice(_jobId: string, _practiceId: string, _files: { path: string; text: string }[], kind: RunKind): Promise<RunResult> {
-    await new Promise((r) => setTimeout(r, 300));
-    return clientNotImplemented(kind);
-  }
-  async listLibrary(): Promise<LibraryEntry[]> {
-    const demos: LibraryEntry[] = DEMO_JOBS.map((d) => ({ jobId: d.id, title: "MSA", topic: "MSA", subtitle: d.subtitle, status: "succeeded", personalized: d.personalized, level: d.level }));
-    const mine: LibraryEntry[] = [];
-    for (const rec of this.jobs()) {
-      const job = await this.getJob(rec.id);
-      mine.push({ jobId: rec.id, title: rec.topic.toUpperCase(), topic: rec.topic, subtitle: rec.vaultPath ? "볼트 연결 · 목 작업" : "목 작업", status: job.status, personalized: Boolean(rec.vaultPath), level: rec.level });
-    }
-    return [...mine, ...demos];
+  async runExercise(jobId: string, exerciseId: string): Promise<RunResponse> {
+    await delay(200);
+    const j = this.ready(jobId, "publish");
+    const ok = normLesson(FIXTURES[j.fixture]!.lesson).chapters.some((c) => c.steps.some((s) => s.type === "exercise" && s.exerciseId === exerciseId));
+    if (!ok) throw new ApiError(404, "EXERCISE_NOT_FOUND");
+    return { httpStatus: 200, body: { status: "not_implemented" } };
   }
 }
-
-/* ------------------------------------------------------------------ */
-/* Mode selection                                                      */
-/* ------------------------------------------------------------------ */
 
 export async function createApi(): Promise<StudyApi> {
   const q = new URLSearchParams(location.search).get("api");

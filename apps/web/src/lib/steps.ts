@@ -1,30 +1,47 @@
-import type { Chapter, Practice, QuizItem, Section, Textbook } from "../api/types";
+import type { ExerciseSpec, Lesson, LessonChapter, Outline, OutlineChapter, QuizItem } from "../api/types";
 
-/** A lesson is a flat sequence of steps: one per section (with its inline quiz items) and one practice per chapter. */
+interface Base { id: string; chapter: LessonChapter; chapterIndex: number; outline: OutlineChapter | undefined }
 export type Step =
-  | { kind: "lesson"; id: string; chapter: Chapter; chapterIndex: number; section: Section; sectionIndex: number; quizItems: QuizItem[]; firstInChapter: boolean; lastLessonInChapter: boolean }
-  | { kind: "practice"; id: string; chapter: Chapter; chapterIndex: number; practice: Practice };
+  | (Base & { type: "content"; markdown: string })
+  | (Base & { type: "quiz"; quizId: string; items: QuizItem[] })
+  | (Base & { type: "exercise"; exerciseId: string; spec: ExerciseSpec });
 
-export function buildSteps(tb: Textbook): Step[] {
-  const steps: Step[] = [];
-  tb.chapters.forEach((chapter, chapterIndex) => {
-    const items = chapter.quiz?.items ?? [];
-    const used = new Set<string>();
-    const lessons = chapter.sections.map((section, sectionIndex) => {
-      const quizItems = items.filter((i) => i.objectiveId === section.objectiveId && !used.has(i.id));
-      quizItems.forEach((i) => used.add(i.id));
-      return { kind: "lesson" as const, id: section.id, chapter, chapterIndex, section, sectionIndex, quizItems, firstInChapter: sectionIndex === 0, lastLessonInChapter: sectionIndex === chapter.sections.length - 1 };
-    });
-    // Items whose objective matches no section go to the chapter's last lesson step.
-    const rest = items.filter((i) => !used.has(i.id));
-    if (rest.length && lessons.length) lessons[lessons.length - 1]!.quizItems.push(...rest);
-    steps.push(...lessons);
-    if (chapter.practice) steps.push({ kind: "practice", id: `${chapter.id}-practice`, chapter, chapterIndex, practice: chapter.practice });
+/** Flattens GET /lesson (content → quiz → exercise per chapter) and joins the outline for mastery. */
+export function buildSteps(lesson: Lesson, outline: Outline | null): Step[] {
+  return lesson.chapters.flatMap((chapter, chapterIndex) => {
+    const o = outline?.curriculum.chapters.find((c) => c.id === chapter.id);
+    return chapter.steps.map((s): Step => ({ ...s, chapter, chapterIndex, outline: o }));
   });
-  return steps;
 }
 
-export function readingMinutes(md: string) {
-  const chars = md.replace(/[\s#*_`>\[\]()\\-]/g, "").length;
-  return Math.max(1, Math.round(chars / 500));
+export const stepLabel = (s: Step) => (s.type === "content" ? "본문" : s.type === "quiz" ? "퀴즈" : `실습 · ${s.spec.title || "코드"}`);
+
+export interface ContentPart { kind: "intro" | "section" | "refs"; id?: string; markdown: string }
+
+/** Splits chapter Markdown at the section anchors (`<a id="chapter-1-section-1"></a>`) and the references heading. */
+export function splitContent(md: string, sectionIds: string[]): { title: string; parts: ContentPart[] } {
+  let body = md.replace(/\r\n/g, "\n");
+  let title = "";
+  const h1 = body.match(/^#\s+(.+)\n/);
+  if (h1) { title = h1[1]!.trim(); body = body.slice(h1[0].length); }
+  let refs = "";
+  const ri = body.search(/^##\s+참고 자료\s*$/m);
+  if (ri >= 0) { refs = body.slice(ri).replace(/^##\s+참고 자료\s*\n/, ""); body = body.slice(0, ri); }
+  const marks = sectionIds
+    .map((id) => ({ id, at: body.indexOf(`<a id="${id}"></a>`) }))
+    .filter((m) => m.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  const parts: ContentPart[] = [];
+  const intro = (marks.length ? body.slice(0, marks[0]!.at) : body).trim();
+  if (intro) parts.push({ kind: "intro", markdown: intro });
+  marks.forEach((m, i) => {
+    const end = i + 1 < marks.length ? marks[i + 1]!.at : body.length;
+    parts.push({ kind: "section", id: m.id, markdown: body.slice(m.at, end).replace(`<a id="${m.id}"></a>`, "").trim() });
+  });
+  if (refs.trim()) parts.push({ kind: "refs", markdown: refs.trim() });
+  return { title, parts };
+}
+
+export function readingMinutes(md: string): number {
+  return Math.max(1, Math.round(md.replace(/<[^>]+>|[#*`>\-\[\]()]/g, "").length / 500));
 }

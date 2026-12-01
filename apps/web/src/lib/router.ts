@@ -3,18 +3,20 @@ import { useEffect, useState } from "react";
 export type Route =
   | { name: "home" }
   | { name: "job"; jobId: string }
-  | { name: "learn"; jobId: string; stepId?: string }
-  /** Placeholders for screens Corvis attaches after S10c (outline approval, knowledge level). */
-  | { name: "slot"; slot: "approve" | "knowledge"; jobId: string };
+  | { name: "approve"; jobId: string }
+  | { name: "knowledge"; jobId: string }
+  | { name: "learn"; jobId: string; stepId?: string };
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   const [head, jobId, rest] = parts;
   if (head === "jobs" && jobId) return { name: "job", jobId };
   if (head === "learn" && jobId) return { name: "learn", jobId, stepId: rest };
-  if ((head === "approve" || head === "knowledge") && jobId) return { name: "slot", slot: head, jobId };
-  // v2 links (#/read|quiz|practice/:job/:chapter) open the lesson player at that chapter.
-  if ((head === "read" || head === "quiz" || head === "practice") && jobId) return { name: "learn", jobId, stepId: rest ? (head === "practice" ? `${rest}-practice` : `${rest}-section-1`) : undefined };
+  if (head === "approve" && jobId) return { name: "approve", jobId };
+  if (head === "knowledge" && jobId) return { name: "knowledge", jobId };
+  // Older links (#/read|quiz|practice/:job/:chapter) open the lesson at that chapter step.
+  if ((head === "read" || head === "quiz" || head === "practice") && jobId)
+    return { name: "learn", jobId, stepId: rest ? `${rest}/${head === "read" ? "content" : head === "quiz" ? "quiz" : "exercise"}` : undefined };
   return { name: "home" };
 }
 
@@ -23,8 +25,9 @@ export function href(r: Route): string {
   switch (r.name) {
     case "home": return "#/";
     case "job": return `#/jobs/${e(r.jobId)}`;
+    case "approve": return `#/approve/${e(r.jobId)}`;
+    case "knowledge": return `#/knowledge/${e(r.jobId)}`;
     case "learn": return `#/learn/${e(r.jobId)}${r.stepId ? `/${e(r.stepId)}` : ""}`;
-    case "slot": return `#/${r.slot}/${e(r.jobId)}`;
   }
 }
 

@@ -1,16 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useApi, useTextbook } from "../App";
-import type { Practice, RunKind, RunResult, Textbook } from "../api/types";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { conceptLabel, useApi, useBook, type Book } from "../App";
+import type { ConceptProgress, QuizGrade, RunResponse } from "../api/types";
 import CurriculumTree from "../components/CurriculumTree";
-import InlineQuiz from "../components/InlineQuiz";
-import { EvidenceList, ErrorState, Header, Icon, Loading, MasteryChip, ViewerButton } from "../components/ui";
+import { Chip, EvidenceList, ErrorState, Header, Icon, Loading, MasteryChip, ViewerButton } from "../components/ui";
+import { MASTERY_CLASS, MASTERY_LABEL } from "../lib/labels";
 import { handleAnchorClick, renderMarkdown } from "../lib/markdown";
 import { useProgress, type Progress } from "../lib/progress";
 import { go, href } from "../lib/router";
-import { buildSteps, readingMinutes, type Step } from "../lib/steps";
+import { buildSteps, splitContent, type Step } from "../lib/steps";
 import { useViewer } from "../lib/viewer";
 
-// The editor (CodeMirror) is only loaded on practice steps.
+// The editor (CodeMirror) only loads on exercise steps.
 const CodeEditor = lazy(() => import("../components/CodeEditor"));
 
 function useMedia(q: string) {
@@ -28,18 +28,18 @@ function Md({ md, className = "" }: { md: string; className?: string }) {
   return <div className={`prose ${className}`} onClick={handleAnchorClick} dangerouslySetInnerHTML={{ __html: renderMarkdown(md) }} />;
 }
 
-const isStepDone = (s: Step, p: Progress) =>
-  s.kind === "lesson" && s.quizItems.length > 0 ? s.quizItems.every((i) => p.items[i.id]?.correct) : Boolean(p.done[s.id]);
-const blocks = (s: Step, p: Progress) => s.kind === "lesson" && s.quizItems.length > 0 && !isStepDone(s, p);
+type Update = (fn: (p: Progress) => Progress) => void;
+const isStepDone = (s: Step, p: Progress) => (s.type === "quiz" ? Boolean(p.grades[s.quizId]) : Boolean(p.done[s.id]));
+/** goorm-style gate: a quiz must be submitted (one stored attempt) before later steps open. */
+const blocks = (s: Step, p: Progress) => s.type === "quiz" && !p.grades[s.quizId];
 
 export default function Learn({ jobId, stepId }: { jobId: string; stepId?: string }) {
-  const api = useApi();
-  const { tb, error, notReady } = useTextbook(jobId);
+  const { book, error, notReady } = useBook(jobId);
   const { progress, update, reset } = useProgress(jobId);
   const { viewer, setViewer } = useViewer();
   const narrow = useMedia("(max-width: 1000px)");
   const [drawer, setDrawer] = useState(false);
-  const steps = useMemo(() => (tb ? buildSteps(tb) : []), [tb]);
+  const steps = useMemo(() => (book ? buildSteps(book.lesson, book.outline) : []), [book]);
 
   const lockedFrom = useMemo(() => {
     const b = steps.findIndex((s) => blocks(s, progress));
@@ -48,19 +48,20 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
   const idx = steps.findIndex((s) => s.id === stepId);
   const step = idx >= 0 ? steps[idx] : undefined;
 
-  // Resolve missing / locked step ids to the furthest open step.
+  // Missing or locked step ids resolve to the furthest open step.
   useEffect(() => {
     if (!steps.length) return;
     if (idx < 0 || idx >= lockedFrom) {
-      const fallback = steps.find((s) => s.id === progress.last && steps.indexOf(s) < lockedFrom) ?? steps[Math.min(lockedFrom, steps.length) - 1] ?? steps[0]!;
+      const open = steps.slice(0, lockedFrom);
+      const fallback = open.find((s) => s.id === progress.last) ?? open.find((s) => !isStepDone(s, progress)) ?? open[open.length - 1] ?? steps[0]!;
       go({ name: "learn", jobId, stepId: fallback.id }, true);
     }
-  }, [steps, idx, lockedFrom, progress.last, jobId]);
+  }, [steps, idx, lockedFrom, progress, jobId]);
 
   useEffect(() => {
     if (step && progress.last !== step.id) update((p) => ({ ...p, last: step.id }));
     window.scrollTo(0, 0);
-    document.querySelectorAll(".p-problem, .stage").forEach((el) => el.scrollTo(0, 0));
+    document.querySelectorAll(".p-problem").forEach((el) => el.scrollTo(0, 0));
     setDrawer(false);
   }, [step?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -71,63 +72,53 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
     const s = steps[i];
     if (!s) return;
     const cur = steps[idx];
-    // A lesson without check questions counts as done once the learner moves on.
-    if (cur && i > idx && cur.kind === "lesson" && cur.quizItems.length === 0 && !progress.done[cur.id]) update((p) => ({ ...p, done: { ...p.done, [cur.id]: true } }));
+    // Reading counts as done once the learner moves on.
+    if (cur && i > idx && cur.type === "content" && !progress.done[cur.id]) update((p) => ({ ...p, done: { ...p.done, [cur.id]: true } }));
     go({ name: "learn", jobId, stepId: s.id });
   }, [steps, idx, progress.done, update, jobId]);
 
   if (error) return <><Header back="#/" title="학습서" /><ErrorState message={error} /></>;
-  if (notReady) return <><Header back="#/" title="학습서" /><ErrorState message="준비 중 (409)" action={<a className="btn" href={href({ name: "job", jobId })}>진행</a>} /></>;
-  if (!tb || !step) return <><Header back="#/" title="학습서" /><Loading /></>;
+  if (notReady) return <><Header back="#/" title="학습서" /><ErrorState message="NOT_READY" action={<a className="btn" href={href({ name: "job", jobId })}>진행</a>} /></>;
+  if (!book || !step) return <><Header back="#/" title="학습서" /><Loading /></>;
 
   const canNext = idx + 1 < steps.length && idx + 1 < lockedFrom;
-  const isPractice = step.kind === "practice";
-  // Tree: a column in landscape reading (collapsible); an overlay in portrait and on practice steps.
-  const treeAsColumn = !narrow && !isPractice && viewer.treeOpen;
-  const toggleTree = () => (narrow || isPractice ? setDrawer((d) => !d) : setViewer({ treeOpen: !viewer.treeOpen }));
+  const isExercise = step.type === "exercise";
+  const treeAsColumn = !narrow && !isExercise && viewer.treeOpen;
+  const toggleTree = () => (narrow || isExercise ? setDrawer((d) => !d) : setViewer({ treeOpen: !viewer.treeOpen }));
+  const title = `${(book.outline?.curriculum.topic ?? "").toUpperCase()} 학습서`;
 
   const tree = (
-    <CurriculumTree tb={tb} steps={steps} currentId={step.id} isDone={(s) => isStepDone(s, progress)} isOpen={(i) => i < lockedFrom}
+    <CurriculumTree jobId={jobId} steps={steps} currentId={step.id} isDone={(s) => isStepDone(s, progress)} isOpen={(i) => i < lockedFrom}
       onNavigate={() => setDrawer(false)} onReset={() => { reset(); go({ name: "learn", jobId, stepId: steps[0]!.id }, true); }} />
   );
 
   return (
-    <div className={`learn ${isPractice ? "is-practice" : "is-lesson"}`} data-step={step.id}>
+    <div className={`learn is-${step.type}`} data-step={step.id}>
       <header className="lhead">
         <button className="icon-btn" onClick={toggleTree} aria-label={treeAsColumn || drawer ? "커리큘럼 접기" : "커리큘럼 펼치기"} aria-expanded={treeAsColumn || drawer}><Icon name="sidebar" /></button>
-        <a className="brand" href="#/" aria-label="홈으로">
-          <span className="mark" aria-hidden />
-          <span className="brand-text">
-            <span className="brand-name">{tb.topic.toUpperCase()} 학습서</span>
-          </span>
-        </a>
+        <a className="lhead-title" href="#/">{title}</a>
         <div className="lhead-progress" aria-label={`진도율 ${percent}%`}>
           <div className="lp-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{ width: `${Math.max(percent, 1)}%` }} /></div>
           <span className="lp-text">{percent}%</span>
         </div>
-        <span className="header-spacer" />
-        <div className="lhead-nav">
-          <button className="btn btn-sm" onClick={() => goTo(idx - 1)} disabled={idx === 0} aria-label="이전 스텝"><Icon name="chevL" size={18} /><span className="hide-narrow">이전</span></button>
-          <button className="btn btn-sm btn-primary" onClick={() => goTo(idx + 1)} disabled={!canNext} aria-label="다음 스텝">
-            <span className="hide-narrow">다음</span>{!canNext && idx + 1 < steps.length ? <Icon name="lock" size={16} /> : <Icon name="chevR" size={18} />}
-          </button>
-        </div>
         <ViewerButton />
-        <span className={`mode-badge ${api.mode}`}>{api.mode === "mock" ? "목 데이터" : "로컬 API"}</span>
-        <span className="avatar" aria-label="승민">승</span>
+        <button className="btn btn-sm" onClick={() => goTo(idx - 1)} disabled={idx === 0}>이전</button>
+        <button className="btn btn-sm btn-primary" onClick={() => goTo(idx + 1)} disabled={!canNext}>다음</button>
       </header>
 
       <div className={`learn-body ${treeAsColumn ? "with-tree" : ""}`}>
         {treeAsColumn ? <aside className="tree-col">{tree}</aside> : null}
-        {step.kind === "lesson"
-          ? <LessonStep key={step.id} tb={tb} step={step} steps={steps} idx={idx} progress={progress} update={update} canNext={canNext} goTo={goTo} />
-          : <PracticeStep key={step.id} jobId={jobId} step={step} practice={step.practice} idx={idx} total={steps.length} canNext={canNext} goTo={goTo} update={update} />}
+        <main className="stage">
+          {step.type === "content" ? <ContentStep key={step.id} step={step} canNext={canNext} next={() => goTo(idx + 1)} />
+            : step.type === "quiz" ? <QuizStep key={step.id} jobId={jobId} step={step} book={book} progress={progress} update={update} canNext={canNext} next={() => goTo(idx + 1)} />
+            : <ExerciseStep key={step.id} jobId={jobId} step={step} update={update} />}
+        </main>
       </div>
 
       {drawer && !treeAsColumn ? (
         <div className="drawer-backdrop" onClick={() => setDrawer(false)}>
           <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="커리큘럼">
-            <div className="drawer-head"><b>커리큘럼</b><button className="icon-btn" onClick={() => setDrawer(false)} aria-label="커리큘럼 닫기"><Icon name="x" /></button></div>
+            <div className="drawer-head"><b>{title}</b><button className="icon-btn" onClick={() => setDrawer(false)} aria-label="커리큘럼 닫기"><Icon name="x" /></button></div>
             {tree}
           </aside>
         </div>
@@ -136,243 +127,221 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
   );
 }
 
-/* ------------------------------ lesson step ------------------------------ */
+/* ---------- content: chapter Markdown, known sections folded, evidence per section ---------- */
 
-function LessonStep({ tb, step, steps, idx, progress, update, canNext, goTo }: {
-  tb: Textbook; step: Extract<Step, { kind: "lesson" }>; steps: Step[]; idx: number; progress: Progress;
-  update: (fn: (p: Progress) => Progress) => void; canNext: boolean; goTo: (i: number) => void;
-}) {
-  const api = useApi();
-  const { section, chapter } = step;
-  const known = section.mastery.level === "known";
-  const [unfolded, setUnfolded] = useState(false);
-  const inChapter = steps.filter((s) => s.chapter.id === chapter.id);
-  const posInChapter = inChapter.indexOf(step) + 1;
-  const next = steps[idx + 1];
-  const prev = steps[idx - 1];
-  const evidence = section.mastery.evidence;
-  const submitted = useRef(false);
-
-  async function grade(itemId: string, selected: number) {
-    const quiz = chapter.quiz!;
-    const selections = Object.fromEntries(Object.entries(progress.items).map(([k, v]) => [k, v.selected]));
-    const g = await api.gradeItem(tb.jobId, quiz, itemId, selected, selections);
-    const st = { first: progress.items[itemId]?.first ?? selected, selected, correct: g.correct, correctIndex: g.correctIndex, rationale: g.rationale };
-    update((p) => ({ ...p, items: { ...p.items, [itemId]: { ...st, first: p.items[itemId]?.first ?? selected } } }));
-    // Once every item of this chapter quiz has a first attempt, submit the first attempts as the quiz result.
-    const items = { ...progress.items, [itemId]: st };
-    if (!submitted.current && !progress.scores[quiz.id] && quiz.items.every((i) => items[i.id])) {
-      submitted.current = true;
-      const r = await api.submitQuiz(tb.jobId, quiz.id, quiz.items.map((i) => ({ itemId: i.id, selectedIndex: items[i.id]!.first })));
-      update((p) => ({ ...p, scores: { ...p.scores, [quiz.id]: { score: r.score, total: r.total } } }));
-    }
-  }
-
+function ContentStep({ step, canNext, next }: { step: Extract<Step, { type: "content" }>; canNext: boolean; next: () => void }) {
+  const sections = step.outline?.sections ?? [];
+  const { title, parts } = useMemo(() => splitContent(step.markdown, sections.map((s) => s.id)), [step.markdown, sections]);
   return (
-    <main className="stage">
-      <article className="reading" lang="ko">
-        <p className="r-kicker">{step.chapterIndex + 1}장 · {chapter.title}</p>
-        <h1 className="r-title">{section.title}</h1>
-        <div className="r-meta">
-          <MasteryChip level={section.mastery.level} />
-          <span>{readingMinutes(section.markdown)}분</span>
-          <span className="r-meta-pos">{posInChapter}/{inChapter.length}</span>
-        </div>
-
-        {step.firstInChapter && chapter.intro ? <aside className="r-context"><Md md={chapter.intro} /></aside> : null}
-
-        {evidence.length ? (
-          <details className="r-fold r-evidence">
-            <summary><span>근거 {evidence.length}</span><Icon name="chevD" size={18} /></summary>
-            <EvidenceList evidence={evidence} />
+    <article className="reading">
+      {step.outline ? <MasteryChip level={step.outline.mastery.level} /> : null}
+      <h1 className="r-title">{title || step.chapter.title}</h1>
+      {parts.map((p, i) => {
+        if (p.kind === "intro") return <Md key={i} className="r-intro" md={p.markdown} />;
+        if (p.kind === "refs") return (
+          <details key={i} className="fold r-refs"><summary><Icon name="chevR" size={16} /><b>참고 자료</b></summary><Md md={p.markdown} /></details>
+        );
+        const sec = sections.find((s) => s.id === p.id);
+        const ev = sec?.mastery.evidence ?? [];
+        if (sec?.mastery.level === "known") return (
+          <details key={i} className="fold fold-known" data-section={sec.id} id={sec.id}>
+            <summary><Icon name="chevR" size={16} /><b>아는 내용</b><span>{sec.title}</span></summary>
+            <Md md={p.markdown.replace(/^##\s+.+\n/, "")} />
+            <EvidenceList evidence={ev} />
           </details>
-        ) : null}
-
-        {known && !unfolded ? (
-          <div className="r-folded">
-            <b>아는 내용 <span className="r-conf">{Math.round(section.mastery.confidence * 100)}%</span></b>
-            <button className="btn btn-sm" onClick={() => setUnfolded(true)} aria-expanded={false}>펼치기</button>
-          </div>
-        ) : (
-          <>
-            {known ? <button className="r-refold" onClick={() => setUnfolded(false)}>접기</button> : null}
-            <Md className="r-body" md={section.markdown} />
-          </>
-        )}
-
-        {step.quizItems.map((item, i) => (
-          <InlineQuiz key={item.id} item={item} n={i + 1} state={progress.items[item.id]} onGrade={(sel) => grade(item.id, sel)} />
-        ))}
-
-        {step.lastLessonInChapter && chapter.references ? (
-          <details className="r-fold r-refs">
-            <summary><span>참고 자료</span><Icon name="chevD" size={18} /></summary>
-            <Md md={chapter.references} />
-          </details>
-        ) : null}
-
-        <nav className="r-nav" aria-label="스텝 이동">
-          {prev ? (
-            <button className="r-nav-btn" onClick={() => goTo(idx - 1)}><Icon name="chevL" /><span><small>이전</small>{prev.kind === "lesson" ? prev.section.title : "실습"}</span></button>
-          ) : <span />}
-          {next ? (
-            <button className="r-nav-btn is-next" onClick={() => goTo(idx + 1)} disabled={!canNext}>
-              <span><small>다음</small>{next.kind === "lesson" ? next.section.title : next.practice.title || "실습"}</span>
-              <Icon name={canNext ? "chevR" : "lock"} />
-            </button>
-          ) : <span />}
-        </nav>
-      </article>
-    </main>
+        );
+        return (
+          <section key={i} className="r-section" data-section={p.id} id={p.id}>
+            <Md md={p.markdown} />
+            {ev.length ? (
+              <details className="fold r-evidence"><summary><Icon name="chevR" size={16} /><b>근거</b><span className="mono">{ev.length}</span></summary><EvidenceList evidence={ev} /></details>
+            ) : null}
+          </section>
+        );
+      })}
+      <div className="r-end">
+        {canNext ? <button className="btn btn-primary" onClick={next}>다음 스텝<Icon name="chevR" size={18} /></button> : null}
+      </div>
+    </article>
   );
 }
 
-/* ------------------------------ practice step ------------------------------ */
+/* ---------- quiz: whole quiz in one submission (one stored attempt), mastery from the response ---------- */
 
-const RUN_LABEL: Record<RunKind, string> = { run: "실행", test: "테스트", submit: "제출" };
-interface LogEntry { at: string; result: RunResult }
+const KEYS = ["A", "B", "C", "D", "E", "F"];
 
-function PracticeStep({ jobId, step, practice: p, idx, total, canNext, goTo, update }: {
-  jobId: string; step: Extract<Step, { kind: "practice" }>; practice: Practice; idx: number; total: number; canNext: boolean;
-  goTo: (i: number) => void; update: (fn: (pr: Progress) => Progress) => void;
+function QuizStep({ jobId, step, book, progress, update, canNext, next }: {
+  jobId: string; step: Extract<Step, { type: "quiz" }>; book: Book; progress: Progress; update: Update; canNext: boolean; next: () => void;
 }) {
   const api = useApi();
-  const storeKey = `sb.practice.${jobId}.${p.id}`;
-  const starter = useMemo(() => Object.fromEntries(p.starterFiles.map((f) => [f.path, f.text])), [p]);
+  const saved = progress.grades[step.quizId];
+  const [grade, setGrade] = useState<QuizGrade | null>(saved ?? null);
+  const [sel, setSel] = useState<Record<string, number>>(() => Object.fromEntries((saved?.results ?? []).map((r) => [r.itemId, r.selectedIndex])));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const all = step.items.every((it) => sel[it.id] !== undefined);
+
+  async function submit() {
+    setBusy(true); setErr(null);
+    try {
+      const g = await api.submitQuiz(jobId, step.quizId, step.items.map((it) => ({ itemId: it.id, selectedIndex: sel[it.id]! })));
+      setGrade(g);
+      update((p) => ({ ...p, grades: { ...p.grades, [step.quizId]: g } }));
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+  const concepts = new Set(step.items.flatMap((i) => i.conceptIds));
+  const mastery: ConceptProgress[] = (grade?.mastery ?? []).filter((m) => concepts.has(m.conceptId));
+
+  return (
+    <article className="reading">
+      <p className="r-kicker">{step.chapter.title}</p>
+      <h1 className="r-title">퀴즈</h1>
+      {step.items.map((it, n) => {
+        const r = grade?.results.find((x) => x.itemId === it.id);
+        return (
+          <section key={it.id} className={`qz ${r ? (r.correct ? "is-correct" : "is-wrong") : ""}`} data-item={it.id}>
+            <div className="qz-label">퀴즈 {step.items.length > 1 ? n + 1 : ""}</div>
+            <p className="qz-q">{it.question}</p>
+            <div className="qz-opts" role="radiogroup" aria-label={`퀴즈 ${n + 1}`}>
+              {it.options.map((opt, i) => {
+                const on = sel[it.id] === i;
+                const cls = r ? (i === r.correctIndex ? "is-correct" : on ? "is-wrong" : "") : on ? "is-sel" : "";
+                return (
+                  <button key={i} type="button" role="radio" aria-checked={on} className={`qz-opt ${cls}`} disabled={Boolean(grade) || busy} onClick={() => setSel((s) => ({ ...s, [it.id]: i }))}>
+                    <span className="qz-radio" aria-hidden>{r && i === r.correctIndex ? <Icon name="check" size={14} /> : r && on ? <Icon name="x" size={14} /> : <i />}</span>
+                    <span className="sr-only">{KEYS[i]}</span>
+                    <span className="qz-text">{opt}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {r?.rationale ? <p className="qz-why"><b>해설</b>{r.rationale}</p> : null}
+          </section>
+        );
+      })}
+
+      <div className="qz-foot">
+        {grade ? (
+          <>
+            <span className={`qz-score ${grade.score === grade.total ? "ok" : "bad"}`}>{grade.score === grade.total ? "정답" : "오답"} <b className="mono">{grade.score}/{grade.total}</b></span>
+            <span className="header-spacer" />
+            <button className="btn" onClick={() => { setGrade(null); setSel({}); }}>다시 풀기</button>
+            {canNext ? <button className="btn btn-primary" onClick={next}>다음 스텝<Icon name="chevR" size={18} /></button> : null}
+          </>
+        ) : (
+          <>
+            <span className="qz-err" role="status">{err ?? ""}</span>
+            <span className="header-spacer" />
+            <button className="btn btn-primary" onClick={submit} disabled={!all || busy}>{busy ? <span className="spinner" /> : null}제출</button>
+          </>
+        )}
+      </div>
+
+      {grade && mastery.length ? (
+        <section className="qz-mastery" aria-label="지식 수준">
+          <a className="qz-mastery-head" href={href({ name: "knowledge", jobId })}>지식 수준<Icon name="chevR" size={16} /></a>
+          <ul>
+            {mastery.map((m) => (
+              <li key={m.conceptId} data-concept={m.conceptId}>
+                <span>{conceptLabel(book.packs, m.conceptId)}</span>
+                <span className="mono muted">{m.correct}/{m.answered}</span>
+                <Chip dot={false} kind={MASTERY_CLASS[m.level]}>{MASTERY_LABEL[m.level]}</Chip>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </article>
+  );
+}
+
+/* ---------- exercise: problem | editor + console (Figma 6:71 / 6:161) ---------- */
+
+interface LogEntry { at: string; file: string; res: RunResponse | null; error?: string }
+const fmtJson = (b: unknown) => JSON.stringify(b).replace(/":/g, '": ').replace(/,"/g, ', "').replace(/^\{/, "{ ").replace(/\}$/, " }");
+const pretty = (s: string) => { try { return fmtJson(JSON.parse(s)); } catch { return s; } };
+
+function ExerciseStep({ jobId, step, update }: { jobId: string; step: Extract<Step, { type: "exercise" }>; update: Update }) {
+  const api = useApi();
+  const p = step.spec;
+  const storeKey = `sb.code.${jobId}.${step.exerciseId}`;
+  const starter = useMemo(() => Object.fromEntries(p.starterFiles.map((f) => [f.path, f.content])), [p]);
   const [files, setFiles] = useState<Record<string, string>>(() => {
     try { return { ...starter, ...(JSON.parse(localStorage.getItem(storeKey) ?? "{}") as Record<string, string>) }; } catch { return starter; }
   });
   const [active, setActive] = useState(p.starterFiles[0]?.path ?? "");
-  const [tab, setTab] = useState<RunKind>("run");
   const [log, setLog] = useState<LogEntry[]>([]);
-  const [busy, setBusy] = useState<RunKind | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => { localStorage.setItem(storeKey, JSON.stringify(files)); }, 400);
+    const t = setTimeout(() => localStorage.setItem(storeKey, JSON.stringify(files)), 400);
     return () => clearTimeout(t);
   }, [files, storeKey]);
 
-  async function exec(kind: RunKind) {
-    setBusy(kind); setTab(kind);
+  async function run() {
+    setBusy(true);
+    const at = new Date().toLocaleTimeString("en-GB");
+    const file = p.deliverable?.entry || active;
     try {
-      const result = await api.runPractice(jobId, p.id, Object.entries(files).map(([path, text]) => ({ path, text })), kind);
-      setLog((l) => [...l, { at: new Date().toLocaleTimeString("en-GB"), result }]);
-      // goorm-style "실행 모드" completion: the first run/test/submit completes the practice step until a grader exists.
-      update((pr) => ({ ...pr, done: { ...pr.done, [step.id]: true }, runs: { ...pr.runs, [p.id]: (pr.runs[p.id] ?? 0) + 1 } }));
+      const res = await api.runExercise(jobId, step.exerciseId);
+      setLog((l) => [...l, { at, file, res }]);
+      update((pr) => ({ ...pr, done: { ...pr.done, [step.id]: true }, runs: { ...pr.runs, [step.id]: (pr.runs[step.id] ?? 0) + 1 } }));
     } catch (e) {
-      setLog((l) => [...l, { at: new Date().toLocaleTimeString("en-GB"), result: { status: "internal_error", message: e instanceof Error ? e.message : String(e), source: "client", kind } }]);
-    } finally { setBusy(null); }
+      setLog((l) => [...l, { at, file, res: null, error: e instanceof Error ? e.message : String(e) }]);
+    } finally { setBusy(false); }
   }
-  const last = (k: RunKind) => [...log].reverse().find((e) => e.result.kind === k);
-  const lastTest = last("test");
-  const lastSubmit = last("submit");
-  const dirty = p.starterFiles.some((f) => files[f.path] !== f.text);
+  const last = log[log.length - 1];
+  const lastStatus = last?.res ? String(last.res.body.status ?? last.res.httpStatus) : last ? "error" : null;
+  const dirty = p.starterFiles.some((f) => files[f.path] !== f.content);
 
   return (
     <div className="ide-split">
       <section className="p-problem" aria-label="문제">
-        <p className="r-kicker">{step.chapterIndex + 1}장 실습</p>
+        <p className="p-kicker">실습</p>
         <h1 className="p-title">{p.title || step.chapter.title}</h1>
-        <p className="p-text">{p.problem}</p>
-        <h2 className="p-h">요구사항</h2>
-        <p className="p-text">{p.deliverable}</p>
-        {p.criteria.length ? (<><h2 className="p-h">채점 기준</h2><ul className="p-list">{p.criteria.map((c, i) => <li key={i} dangerouslySetInnerHTML={{ __html: c.replace(/[&<>]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[m]!).replace(/`([^`]+)`/g, "<code>$1</code>") }} />)}</ul></>) : null}
-        <h2 className="p-h">예시</h2>
-        {p.examples.map((ex, i) => (
-          <div className="p-example" key={ex.id}>
-            <div className="p-ex-label">{i + 1}</div>
-            <div className="p-io"><span>입력</span><pre>{prettyJson(ex.input)}</pre></div>
-            <div className="p-io"><span>출력</span><pre>{ex.expected}</pre></div>
+        <Md className="p-text" md={p.problem} />
+        {p.deliverable ? <p className="p-deliv mono">{p.deliverable.entry}{p.deliverable.functionName ? ` · ${p.deliverable.functionName}()` : ""}</p> : null}
+        {p.criteria.length ? (<><h2 className="p-h">조건</h2><ul className="p-list">{p.criteria.map((c) => <li key={c.id}><Md md={c.description} /></li>)}</ul></>) : null}
+        {p.publicExamples.length ? <h2 className="p-h">예시</h2> : null}
+        {p.publicExamples.map((ex) => (
+          <div className="p-ex mono" key={ex.id} data-example={ex.id}>
+            <div>{pretty(ex.input)}</div>
+            <div className="p-ex-out">→ {ex.expected}</div>
           </div>
         ))}
-        <h2 className="p-h">제한</h2>
-        <p className="p-text small">
-          {[p.limits?.timeMs ? `시간 ${p.limits.timeMs / 1000}초` : "", p.limits?.memoryMb ? `메모리 ${p.limits.memoryMb}MB` : "", p.limits ? (p.limits.network ? "네트워크 허용" : "네트워크 차단") : "", p.language].filter(Boolean).join(" · ")}
-          {p.hiddenSet?.caseCount != null ? ` · 숨김 테스트 ${p.hiddenSet.caseCount}` : ""}
-        </p>
-        <nav className="p-nav">
-          <button className="btn" onClick={() => goTo(idx - 1)} disabled={idx === 0}><Icon name="chevL" size={18} />이전</button>
-          {idx + 1 < total ? <button className="btn btn-primary" onClick={() => goTo(idx + 1)} disabled={!canNext}>다음<Icon name="chevR" size={18} /></button> : null}
-        </nav>
       </section>
 
-      <section className="p-ide" aria-label="코드 작성">
+      <section className="p-ide" aria-label="코드">
         <div className="ide-bar">
           <div className="ide-files" role="tablist">
             {p.starterFiles.map((f) => (
               <button key={f.path} role="tab" aria-selected={f.path === active} className={`ide-file ${f.path === active ? "is-on" : ""}`} onClick={() => setActive(f.path)}>
-                {files[f.path] !== f.text ? <i className="mod-dot" aria-label="수정됨" /> : null}{f.path}
+                <Icon name="file" size={15} />{f.path}{files[f.path] !== f.content ? <i className="mod-dot" aria-label="수정됨" /> : null}
               </button>
             ))}
-            <span className="ide-lang">{p.language}</span>
           </div>
-          <div className="ide-actions">
-            <button className="btn btn-sm btn-ghost" onClick={() => { if (!dirty || confirm("시작 코드로 되돌릴까요?")) { setFiles(starter); } }} disabled={!dirty}><Icon name="reset" size={16} /><span className="hide-narrow">초기화</span></button>
-            <button className="btn btn-sm" onClick={() => exec("run")} disabled={busy !== null}><Icon name="play" size={16} />실행</button>
-            <button className="btn btn-sm" onClick={() => exec("test")} disabled={busy !== null}><Icon name="flask" size={16} />테스트</button>
-            <button className="btn btn-sm btn-primary" onClick={() => exec("submit")} disabled={busy !== null}><Icon name="send" size={16} />제출</button>
-          </div>
+          <span className="header-spacer" />
+          <button className="icon-btn" aria-label="초기화" onClick={() => { if (!dirty || confirm("초기화?")) setFiles(starter); }} disabled={!dirty}><Icon name="reset" size={18} /></button>
+          <button className="btn btn-sm btn-primary" onClick={run} disabled={busy}>{busy ? <span className="spinner" /> : null}실행</button>
         </div>
         <div className="ide-editor">
-          {active ? <Suspense fallback={<Loading />}><CodeEditor key={active} label={`${active} 편집기`} language={p.language} value={files[active] ?? ""} onChange={(v) => { setFiles((f) => ({ ...f, [active]: v })); }} /></Suspense> : <div className="center-state">시작 파일이 없습니다.</div>}
+          {active ? <Suspense fallback={<Loading />}><CodeEditor key={active} label={active} language={p.language} value={files[active] ?? ""} onChange={(v) => setFiles((f) => ({ ...f, [active]: v }))} /></Suspense> : null}
         </div>
-        <div className="console" aria-label="결과 콘솔">
-          <div className="console-tabs" role="tablist">
-            {(["run", "test", "submit"] as RunKind[]).map((k) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "is-on" : ""} onClick={() => setTab(k)}>{k === "run" ? "실행" : k === "test" ? "테스트" : "제출"}</button>
+        <div className="console" aria-label="콘솔">
+          <div className="console-head">
+            <b>콘솔</b>
+            {lastStatus ? <Chip kind={lastStatus === "not_implemented" ? "chip-warning" : lastStatus === "error" ? "chip-danger" : "chip-neutral"}><span className="mono">{lastStatus}</span></Chip> : null}
+          </div>
+          <pre className="term" aria-live="polite">
+            {log.map((e, i) => (
+              <span key={i} className="term-entry">
+                <span className="t-dim">&gt; run {e.file}</span><span className="t-time">{e.at}{e.res ? ` · ${e.res.httpStatus}` : ""}</span>{"\n"}
+                {e.res ? <span className={`t-body st-${String(e.res.body.status ?? "")}`}>{fmtJson(e.res.body)}</span> : <span className="t-body st-error">{e.error}</span>}{"\n"}
+              </span>
             ))}
-            <span className="header-spacer" />
-            {busy ? <span className="console-busy"><span className="spinner" />{RUN_LABEL[busy]} 중</span> : null}
-          </div>
-          <div className="console-body">
-            {tab === "run" ? (
-              log.filter((e) => e.result.kind === "run").length ? (
-                <pre className="term">{log.filter((e) => e.result.kind === "run").map((e, i) => <RunLines key={i} e={e} file={active} />)}</pre>
-              ) : null
-            ) : tab === "test" ? (
-              <table className="cases">
-                <thead><tr><th>케이스</th><th>입력</th><th>기대 출력</th><th>결과</th></tr></thead>
-                <tbody>
-                  {p.examples.map((ex) => {
-                    const c = lastTest?.result.cases?.find((x) => x.caseId === ex.id);
-                    return (
-                      <tr key={ex.id}>
-                        <td className="mono">{ex.id}</td>
-                        <td><code>{prettyJson(ex.input)}</code></td>
-                        <td><code>{ex.expected}</code></td>
-                        <td>{c ? <span className={`chip ${c.passed ? "chip-success" : "chip-danger"}`}><i className="dot" />{c.passed ? "일치" : "불일치"}</span> : lastTest ? <span className="chip chip-warning"><i className="dot" />{lastTest.result.status}</span> : <span className="muted">—</span>}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            ) : lastSubmit ? (
-              <div className={`submit-card st-${lastSubmit.result.status}`} role="status">
-                <Icon name="alert" size={18} />
-                <div>
-                  <b className="mono">{lastSubmit.result.status}</b>
-                  {lastSubmit.result.message ? <p>{lastSubmit.result.message}</p> : null}
-                  <small className="mono muted">{lastSubmit.result.source} · {lastSubmit.at}</small>
-                </div>
-              </div>
-            ) : null}
-          </div>
+          </pre>
         </div>
       </section>
     </div>
   );
-}
-
-function RunLines({ e, file }: { e: LogEntry; file: string }) {
-  return (
-    <>
-      <span className="t-prompt">$ run {file}</span>{"  "}<span className="t-dim">{e.at}</span>{"\n"}
-      <span className={`t-status st-${e.result.status}`}>[{e.result.status}]</span> {e.result.message ?? ""}{"\n"}
-      <span className="t-dim">source: {e.result.source}</span>{"\n\n"}
-    </>
-  );
-}
-
-function prettyJson(s: string) {
-  try { return JSON.stringify(JSON.parse(s), null, 1).replace(/\n\s*/g, " "); } catch { return s; }
 }

@@ -24,6 +24,9 @@ export function handleAnchorClick(e: React.MouseEvent<HTMLElement>) {
   const h = a?.getAttribute("href");
   if (a && h && h.startsWith("#") && !h.startsWith("#/")) {
     e.preventDefault();
-    document.getElementById(h.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const el = document.getElementById(h.slice(1));
+    // Targets inside a closed fold (참고 자료, 아는 내용) open it first.
+    for (let d = el?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 }

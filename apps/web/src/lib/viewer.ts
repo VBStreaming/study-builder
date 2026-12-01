@@ -1,20 +1,24 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-export type Theme = "paper" | "sepia" | "dark";
-export interface ViewerSettings { theme: Theme; fontSize: number; width: "narrow" | "normal" | "wide"; leading: "tight" | "normal" | "loose"; treeOpen: boolean }
+// Figma v3 viewer settings: text size (stepper), measure (640/680/720), theme (light/dark).
+export type Theme = "paper" | "dark";
+export interface ViewerSettings { theme: Theme; fontSize: number; width: "narrow" | "normal" | "wide"; treeOpen: boolean }
 
-export const WIDTH_PX = { narrow: 600, normal: 680, wide: 760 } as const;
-export const LEADING = { tight: 1.62, normal: 1.75, loose: 1.9 } as const;
+export const WIDTH_PX = { narrow: 640, normal: 680, wide: 720 } as const;
 export const FONT_MIN = 15;
 export const FONT_MAX = 22;
-const DEFAULTS: ViewerSettings = { theme: "paper", fontSize: 18, width: "normal", leading: "normal", treeOpen: true };
-const KEY = "sb.viewer";
+const KEY = "sb.viewer.v4";
+
+// iPad: 17px / 640px / 30px leading; desktop: 18px / 680px / 32px leading.
+const ipad = () => window.innerWidth < 1280;
+const defaults = (): ViewerSettings => ({ theme: "paper", fontSize: ipad() ? 17 : 18, width: ipad() ? "narrow" : "normal", treeOpen: true });
 
 function load(): ViewerSettings {
   const q = new URLSearchParams(location.search).get("theme");
-  let v: ViewerSettings = DEFAULTS;
-  try { v = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<ViewerSettings>) }; } catch { /* defaults */ }
-  return q === "dark" || q === "sepia" || q === "paper" ? { ...v, theme: q } : v;
+  let v = defaults();
+  try { v = { ...v, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<ViewerSettings>) }; } catch { /* defaults */ }
+  if (v.theme !== "dark") v.theme = "paper";
+  return q === "dark" || q === "paper" ? { ...v, theme: q } : v;
 }
 
 export function applyViewer(v: ViewerSettings) {
@@ -22,8 +26,8 @@ export function applyViewer(v: ViewerSettings) {
   r.dataset.theme = v.theme;
   r.style.setProperty("--read-size", `${v.fontSize}px`);
   r.style.setProperty("--read-width", `${WIDTH_PX[v.width]}px`);
-  r.style.setProperty("--read-lh", String(LEADING[v.leading]));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", v.theme === "dark" ? "#16181A" : v.theme === "sepia" ? "#F7F0E3" : "#FFFEFB");
+  r.style.setProperty("--read-lh", v.fontSize >= 18 ? "1.78" : "1.76");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", v.theme === "dark" ? "#16181A" : "#FFFEFB");
 }
 
 export function useViewerState() {

@@ -2,17 +2,17 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FONT_MAX, FONT_MIN, useViewer, type Theme, type ViewerSettings } from "../lib/viewer";
 import { useApi } from "../App";
 import type { Evidence, MasteryLevel } from "../api/types";
-import { MASTERY_CLASS, MASTERY_LABEL, noteDir, noteTitle, reasonLabel } from "../lib/labels";
+import { MASTERY_CLASS, MASTERY_LABEL, reasonLabel } from "../lib/labels";
 
 export function Chip({ kind = "chip-neutral", children, dot = true }: { kind?: string; children: ReactNode; dot?: boolean }) {
   return <span className={`chip ${kind}`}>{dot && <i className="dot" aria-hidden />}{children}</span>;
 }
 
 export function MasteryChip({ level, suffix }: { level: MasteryLevel; suffix?: string }) {
-  return <Chip kind={MASTERY_CLASS[level]}>{MASTERY_LABEL[level]}{suffix ? ` · ${suffix}` : ""}</Chip>;
+  return <Chip dot={false} kind={MASTERY_CLASS[level]}>{MASTERY_LABEL[level]}{suffix ? ` · ${suffix}` : ""}</Chip>;
 }
 
-export type IconName = "back" | "check" | "x" | "menu" | "play" | "arrow" | "folder" | "book" | "reset" | "alert" | "lock" | "code" | "doc" | "chevL" | "chevR" | "chevD" | "type" | "flask" | "send" | "sidebar";
+export type IconName = "back" | "check" | "x" | "menu" | "play" | "arrow" | "folder" | "book" | "reset" | "alert" | "lock" | "code" | "doc" | "chevL" | "chevR" | "chevD" | "type" | "flask" | "send" | "sidebar" | "sun" | "moon" | "file" | "chart" | "list";
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
     back: <path d="M15 5l-7 7 7 7" />,
@@ -35,6 +35,11 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     flask: <path d="M9.5 3.5h5M10 3.5v6L4.8 18.2A1.5 1.5 0 006.1 20.5h11.8a1.5 1.5 0 001.3-2.3L14 9.5v-6" />,
     send: <path d="M4 12l16-8-6 16-2.5-6.5z" />,
     sidebar: <path d="M4 5h16v14H4zM9.5 5v14" />,
+    sun: <path d="M12 8.5a3.5 3.5 0 110 7 3.5 3.5 0 010-7zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" />,
+    moon: <path d="M19 14.5A7.5 7.5 0 019.5 5a7.5 7.5 0 109.5 9.5z" />,
+    file: <path d="M7 3.5h7l4 4V20.5H7zM14 3.5v4h4" />,
+    chart: <path d="M5 19V11M10 19V5M15 19v-6M20 19v-9" />,
+    list: <path d="M9 7h11M9 12h11M9 17h11M4.5 7h.5M4.5 12h.5M4.5 17h.5" />,
   };
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -62,34 +67,23 @@ export function Header({ back, title, subtitle, center, right }: { back?: string
       <span className={`mode-badge ${api.mode}`}>
         {api.mode === "mock" ? "목 데이터" : "로컬 API"}
       </span>
-      <span className="avatar" aria-label="승민">승</span>
     </header>
-  );
-}
-
-export function Tabs({ items }: { items: { label: string; href: string; on: boolean }[] }) {
-  return (
-    <nav className="seg" aria-label="보기 전환">
-      {items.map((t) => <a key={t.label} href={t.href} className={t.on ? "is-on" : ""} aria-current={t.on ? "page" : undefined}>{t.label}</a>)}
-    </nav>
   );
 }
 
 export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
   if (!evidence.length) return null;
   return (
-    <div className="evidence">
+    <ul className="evidence">
       {evidence.map((e, i) => (
-        <div className="evidence-card" key={`${e.notePath}-${i}`}>
-          <div className="evidence-path mono">{noteDir(e.notePath) ? `${noteDir(e.notePath)}/` : ""}{noteTitle(e.notePath)}.md</div>
-          <div className="evidence-title">{noteTitle(e.notePath)}</div>
-          <div className="evidence-tags">
-            {e.concept ? <span className="tag mono">{e.concept}</span> : null}
-            {e.reason ? <span className="tag tag-muted" title={e.reason}>{reasonLabel(e.reason)}</span> : null}
-          </div>
-        </div>
+        <li className="ev-row" key={`${e.notePath}-${i}`}>
+          <Icon name="file" size={16} />
+          <span className="ev-path mono">{e.notePath}</span>
+          {e.concept ? <span className="tag mono">{e.concept}</span> : null}
+          {e.reason ? <span className="ev-reason">{reasonLabel(e.reason)}</span> : null}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -101,11 +95,10 @@ export function ErrorState({ message, action }: { message: string; action?: Reac
   return <div className="center-state error"><Icon name="alert" /><p>{message}</p>{action}</div>;
 }
 
-const THEMES: { id: Theme; label: string }[] = [{ id: "paper", label: "종이" }, { id: "sepia", label: "세피아" }, { id: "dark", label: "다크" }];
+const THEMES: { id: Theme; label: string; icon: IconName }[] = [{ id: "paper", label: "라이트", icon: "sun" }, { id: "dark", label: "다크", icon: "moon" }];
 const WIDTHS: { id: ViewerSettings["width"]; label: string }[] = [{ id: "narrow", label: "좁게" }, { id: "normal", label: "보통" }, { id: "wide", label: "넓게" }];
-const LEADINGS: { id: ViewerSettings["leading"]; label: string }[] = [{ id: "tight", label: "좁게" }, { id: "normal", label: "보통" }, { id: "loose", label: "넓게" }];
 
-/** Reader settings (theme, text size, measure, leading), like an e-book viewer's 보기 설정. */
+/** Reader settings (text size, measure, theme), like an e-book viewer's 보기 설정. */
 export function ViewerButton() {
   const { viewer, setViewer } = useViewer();
   const [open, setOpen] = useState(false);
@@ -123,21 +116,18 @@ export function ViewerButton() {
       <button className={`icon-btn ${open ? "is-on" : ""}`} aria-label="보기 설정" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="type" /></button>
       {open ? (
         <div className="viewer-panel" role="dialog" aria-label="보기 설정">
-          <div className="vp-row"><span className="vp-label">테마</span>
-            <div className="vp-seg">{THEMES.map((t) => <button key={t.id} className={`swatch sw-${t.id} ${viewer.theme === t.id ? "is-on" : ""}`} aria-pressed={viewer.theme === t.id} onClick={() => setViewer({ theme: t.id })}>{t.label}</button>)}</div>
-          </div>
           <div className="vp-row"><span className="vp-label">글자 크기</span>
             <div className="vp-stepper">
-              <button aria-label="글자 작게" disabled={viewer.fontSize <= FONT_MIN} onClick={() => setViewer({ fontSize: viewer.fontSize - 1 })}>가<sup>−</sup></button>
-              <output aria-live="polite">{viewer.fontSize}px</output>
-              <button aria-label="글자 크게" disabled={viewer.fontSize >= FONT_MAX} onClick={() => setViewer({ fontSize: viewer.fontSize + 1 })}><b>가</b><sup>+</sup></button>
+              <button aria-label="글자 작게" disabled={viewer.fontSize <= FONT_MIN} onClick={() => setViewer({ fontSize: viewer.fontSize - 1 })}><small>가</small></button>
+              <output aria-live="polite">{viewer.fontSize}</output>
+              <button aria-label="글자 크게" disabled={viewer.fontSize >= FONT_MAX} onClick={() => setViewer({ fontSize: viewer.fontSize + 1 })}><b>가</b></button>
             </div>
           </div>
           <div className="vp-row"><span className="vp-label">글 폭</span>
             <div className="vp-seg">{WIDTHS.map((w) => <button key={w.id} className={viewer.width === w.id ? "is-on" : ""} aria-pressed={viewer.width === w.id} onClick={() => setViewer({ width: w.id })}>{w.label}</button>)}</div>
           </div>
-          <div className="vp-row"><span className="vp-label">줄 간격</span>
-            <div className="vp-seg">{LEADINGS.map((w) => <button key={w.id} className={viewer.leading === w.id ? "is-on" : ""} aria-pressed={viewer.leading === w.id} onClick={() => setViewer({ leading: w.id })}>{w.label}</button>)}</div>
+          <div className="vp-row"><span className="vp-label">테마</span>
+            <div className="vp-seg two">{THEMES.map((t) => <button key={t.id} className={`sw-${t.id} ${viewer.theme === t.id ? "is-on" : ""}`} aria-pressed={viewer.theme === t.id} onClick={() => setViewer({ theme: t.id })}><Icon name={t.icon} size={15} />{t.label}</button>)}</div>
           </div>
         </div>
       ) : null}

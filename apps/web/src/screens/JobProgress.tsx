@@ -1,18 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "../App";
+import { errorMessage } from "../api/client";
 import { PIPELINE_STAGES, type Job } from "../api/types";
 import { Chip, ErrorState, Header, Icon, Loading } from "../components/ui";
-import { levelLabel, STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
+import { STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
 import { go, href } from "../lib/router";
 
 type StageState = "done" | "current" | "failed" | "pending";
+const CURRICULUM = PIPELINE_STAGES.findIndex((s) => s.id === "curriculum");
 
 export default function JobProgress({ jobId }: { jobId: string }) {
   const api = useApi();
   const [job, setJob] = useState<Job | null>(null);
+  const [topic, setTopic] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [run, setRun] = useState(0);
   const timer = useRef<number | undefined>(undefined);
+
+  useEffect(() => { api.listJobs().then((l) => setTopic(l.find((j) => j.id === jobId)?.topic ?? ""), () => {}); }, [api, jobId]);
 
   useEffect(() => {
     let live = true;
@@ -22,37 +28,42 @@ export default function JobProgress({ jobId }: { jobId: string }) {
         if (!live) return;
         setJob(j);
         setError(null);
-        if (j.status === "succeeded") { timer.current = window.setTimeout(() => go({ name: "learn", jobId }, true), 900); return; }
+        if (j.status === "done") {
+          // Generation flow: review the outline once, then read.
+          const o = await api.getOutline(jobId).catch(() => null);
+          if (live) timer.current = window.setTimeout(() => go(o && !o.approved ? { name: "approve", jobId } : { name: "learn", jobId }, true), 700);
+          return;
+        }
         if (j.status === "failed") return;
       } catch (e) {
         if (!live) return;
         setError(e instanceof Error ? e.message : String(e));
       }
-      timer.current = window.setTimeout(tick, api.mode === "mock" ? 300 : 1000);
+      timer.current = window.setTimeout(tick, api.mode === "mock" ? 250 : 800);
     };
     void tick();
     return () => { live = false; window.clearTimeout(timer.current); };
-  }, [api, jobId]);
+  }, [api, jobId, run]);
 
-  async function retry() {
-    if (!job) return;
+  const retry = useCallback(async () => {
     setRetrying(true);
     try {
-      // The API has no retry endpoint: re-submit the same request as a new job.
-      const { id } = await api.createJob({ topic: job.topic, level: job.level ?? undefined, ...(job.vaultPath ? { vaultPath: job.vaultPath, consent: true } : {}) });
-      go({ name: "job", jobId: id });
+      await api.retryJob(jobId);
+      setJob((j) => (j ? { ...j, status: "queued", stage: null, progress: 0, error: null } : j));
+      setRun((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
       setRetrying(false);
     }
-  }
+  }, [api, jobId]);
 
   if (!job && error) return <><Header back="#/" title="Study Builder" /><ErrorState message={error} action={<a className="btn" href="#/">홈</a>} /></>;
   if (!job) return <><Header back="#/" title="Study Builder" /><Loading /></>;
 
   const idx = job.stage ? PIPELINE_STAGES.findIndex((s) => s.id === job.stage) : -1;
   const stateOf = (i: number): StageState => {
-    if (job.status === "succeeded") return "done";
+    if (job.status === "done") return "done";
     if (job.status === "failed") return i < idx ? "done" : i === idx ? "failed" : "pending";
     if (job.status === "queued") return "pending";
     return i < idx ? "done" : i === idx ? "current" : "pending";
@@ -60,17 +71,17 @@ export default function JobProgress({ jobId }: { jobId: string }) {
   const pct = Math.round(job.progress * 100);
   const current = idx >= 0 ? PIPELINE_STAGES[idx] : undefined;
   const failed = job.status === "failed";
+  const outlineReady = job.status === "done" || (job.status === "running" && idx > CURRICULUM) || (failed && idx > CURRICULUM);
 
   return (
     <>
       <Header back="#/" title="Study Builder" />
       <main className="job">
         <section className="job-top">
-          <h1 className="page-title">{job.topic.toUpperCase()}</h1>
+          <h1 className="page-title">{topic ? `${topic.toUpperCase()} 학습서` : "학습서"}</h1>
           <div className="chips-row">
             <Chip kind={STATUS_CLASS[job.status]}>{STATUS_LABEL[job.status]}</Chip>
-            {job.level ? <Chip dot={false}>{levelLabel(job.level)}</Chip> : null}
-            {job.vaultPath ? <Chip dot={false}>볼트</Chip> : null}
+            {outlineReady ? <a className="btn btn-sm" href={href({ name: "approve", jobId })}>목차</a> : null}
           </div>
           <div className={`progress ${failed ? "is-failed" : ""}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="생성 진행률">
             <span style={{ width: `${Math.max(pct, 2)}%` }} />
@@ -100,15 +111,13 @@ export default function JobProgress({ jobId }: { jobId: string }) {
             {failed ? (
               <div className="fail-card" role="alert">
                 <h2>{current?.label ?? "생성"} 실패</h2>
-                <p>{job.error?.message ?? ""}</p>
+                <p>{errorMessage(job.error?.code ?? "")}</p>
                 <p className="mono small muted">{job.error?.code ?? "ERROR"}</p>
                 <div className="btn-row">
                   <button className="btn btn-primary" onClick={retry} disabled={retrying}><Icon name="reset" size={18} />다시 시도</button>
                   <a className="btn" href="#/">홈</a>
                 </div>
               </div>
-            ) : job.status === "succeeded" ? (
-              <a className="btn btn-primary" href={href({ name: "learn", jobId })}>열기<Icon name="arrow" size={18} /></a>
             ) : null}
             {error ? <p className="form-error">{error}</p> : null}
           </section>

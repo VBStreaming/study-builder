@@ -1,13 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { createApi } from "./api/client";
-import type { StudyApi, Textbook } from "./api/types";
+import type { Lesson, Outline, Pack, StudyApi } from "./api/types";
 import { ErrorState, Loading } from "./components/ui";
 import { useRoute } from "./lib/router";
+import { ViewerContext, useViewerState } from "./lib/viewer";
 import Home from "./screens/Home";
 import JobProgress from "./screens/JobProgress";
+import Knowledge from "./screens/Knowledge";
 import Learn from "./screens/Learn";
-import SlotScreen from "./screens/Slot";
-import { ViewerContext, useViewerState } from "./lib/viewer";
+import OutlineScreen from "./screens/Outline";
 
 const ApiContext = createContext<StudyApi | null>(null);
 export function useApi(): StudyApi {
@@ -16,21 +17,34 @@ export function useApi(): StudyApi {
   return api;
 }
 
-/** Loads (and caches per job) the textbook for the chapter screens. */
-const cache = new Map<string, Textbook>();
-export function useTextbook(jobId: string) {
+/** Lesson (GET /lesson) + outline (mastery per section) + pack concept labels, cached per job. */
+export interface Book { lesson: Lesson; outline: Outline | null; packs: Pack[] }
+const cache = new Map<string, Book>();
+export function useBook(jobId: string) {
   const api = useApi();
-  const [state, setState] = useState<{ tb: Textbook | null; error: string | null; notReady: boolean }>(() => ({ tb: cache.get(jobId) ?? null, error: null, notReady: false }));
-  const load = useCallback(() => {
+  const [state, setState] = useState<{ book: Book | null; error: string | null; notReady: boolean }>(() => ({ book: cache.get(jobId) ?? null, error: null, notReady: false }));
+  useEffect(() => {
+    if (cache.has(jobId)) return;
     let live = true;
-    api.getTextbook(jobId).then(
-      (tb) => { if (!live) return; if (tb) cache.set(jobId, tb); setState({ tb, error: null, notReady: !tb }); },
-      (e: unknown) => live && setState({ tb: null, error: e instanceof Error ? e.message : String(e), notReady: false }),
+    Promise.all([api.getLesson(jobId), api.getOutline(jobId), api.listPacks().catch(() => [])]).then(
+      ([lesson, outline, packs]) => {
+        if (!live) return;
+        if (!lesson) return setState({ book: null, error: null, notReady: true });
+        const book = { lesson, outline, packs };
+        cache.set(jobId, book);
+        setState({ book, error: null, notReady: false });
+      },
+      (e: unknown) => live && setState({ book: null, error: e instanceof Error ? e.message : String(e), notReady: false }),
     );
     return () => { live = false; };
   }, [api, jobId]);
-  useEffect(() => (cache.has(jobId) ? undefined : load()), [jobId, load]);
   return state;
+}
+export const forgetBook = (jobId: string) => cache.delete(jobId);
+
+export function conceptLabel(packs: Pack[], id: string): string {
+  for (const p of packs) { const c = p.concepts.find((x) => x.id === id); if (c) return c.label; }
+  return id;
 }
 
 export default function App() {
@@ -45,9 +59,10 @@ export default function App() {
         <div className="app" data-mode={api.mode}>
           {route.name === "home" && <Home />}
           {route.name === "job" && <JobProgress key={route.jobId} jobId={route.jobId} />}
+          {route.name === "approve" && <OutlineScreen key={route.jobId} jobId={route.jobId} />}
+          {route.name === "knowledge" && <Knowledge key={route.jobId} jobId={route.jobId} />}
           {route.name === "learn" && <Learn key={route.jobId} jobId={route.jobId} stepId={route.stepId} />}
-          {route.name === "slot" && <SlotScreen slot={route.slot} jobId={route.jobId} />}
-          {!["home", "job", "learn", "slot"].includes(route.name) && <ErrorState message="페이지를 찾을 수 없습니다." />}
+          {!["home", "job", "approve", "knowledge", "learn"].includes(route.name) && <ErrorState message="404" />}
         </div>
       </ApiContext.Provider>
     </ViewerContext.Provider>
