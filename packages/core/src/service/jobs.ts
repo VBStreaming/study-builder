@@ -10,12 +10,15 @@ import {
 import { LearnerProfileSchema } from "../domain/profile.js";
 import type { CreateJobRequest, CreatedJob, GenerationJob, TextbookContent } from "../domain/job.js";
 import type { LocalApiJobsSchema, LocalApiOutlineSchema } from "../domain/local-api.js";
+import { LocalApiExerciseSubmissionSchema } from "../domain/local-api.js";
+import { runPractice } from "../domain/practice.js";
 import { DigestSchema, SCHEMA_VERSION } from "../domain/wire.js";
 import { readCommittedCheckpoint } from "../pipeline/checkpoints.js";
 import { digestJson } from "../pipeline/canonical-json.js";
+import { prepareStudyInput } from "../pipeline/intake.js";
 import { CheckpointError, readOwnedTopic, validateOutputPaths, withPublicationLease } from "../pipeline/output-lease.js";
 import type { OutputPaths } from "../pipeline/output-lease.js";
-import { readTextbookContent, readTextbookLesson, runLeasedTextbookPipeline } from "../pipeline/publish.js";
+import { readDraftLesson, readTextbookContent, readTextbookLesson, runLeasedTextbookPipeline } from "../pipeline/publish.js";
 import type { PublishPhase, TextbookPipelineOptions } from "../pipeline/publish.js";
 import { entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "../pipeline/stage-files.js";
 import { ProviderFault } from "../providers/port.js";
@@ -23,7 +26,8 @@ import type { Provider } from "../providers/port.js";
 import type { GenerateRequest } from "../domain/request.js";
 import { fixtureSelector, selectFixtureVault, validateFixtureOutput } from "../vault/fixture-profile.js";
 import { JobServiceError, publicErrorMessage } from "./job-error.js";
-import { readLearningProgress, readQuizAttempts, recordQuizAttempt } from "./progress.js";
+import { readLearningProgress, readQuizAttempts, recordExerciseAction, recordQuizAttempt, recordStepRead } from "./progress.js";
+import type { ExerciseAction } from "./progress.js";
 
 export { JobServiceError } from "./job-error.js";
 
@@ -53,11 +57,23 @@ export interface LocalJobService {
   approvePublish(id: string): Promise<{ approved: true }>;
   getTextbook(id: string): Promise<TextbookContent>;
   getLesson(id: string): ReturnType<typeof readTextbookLesson>;
+  getDraft(id: string): ReturnType<typeof readTextbookLesson>;
   getProgress(id: string): ReturnType<typeof readLearningProgress>;
+  markStepRead(id: string, stepId: string): ReturnType<typeof recordStepRead>;
+  submitExercise(id: string, exerciseId: string, action: ExerciseAction, submission?: unknown): Promise<ReturnType<typeof runPractice>>;
   getQuizAttempts(id: string): ReturnType<typeof readQuizAttempts>;
   submitQuizAnswers(id: string, quizId: string, input: unknown): ReturnType<typeof recordQuizAttempt>;
 }
-export type LocalJobServiceOptions = ({ root: string } | { out: string }) & {
+export interface ConfiguredJobProvider {
+  readonly kind: "codex" | "http";
+  readonly model: string;
+  readonly adapter: Provider;
+}
+export type LocalJobServiceOptions = (
+  | { root: string; liveProvider?: ConfiguredJobProvider }
+  // CLI generate keeps its existing pipeline diagnostic when a live adapter was not injected.
+  | { out: string; liveProvider?: Omit<ConfiguredJobProvider, "adapter"> & { readonly adapter?: Provider } }
+) & {
   readonly provider?: Provider;
   readonly queue?: JobQueue;
   readonly onPublishPhase?: (phase: PublishPhase) => void | Promise<void>;
@@ -253,12 +269,21 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
     const { topic, sources, shareProfile, model } = creation.request;
     const vault = creation.request.vault === undefined ? undefined : selectFixtureVault(creation.request.vault);
     const kind = creation.request.provider ?? "mock";
-    if (kind !== "mock" && vault !== undefined && shareProfile !== true) {
-      throw new ProviderFault("PROFILE_CONSENT_REQUIRED");
+    let adapter = options.provider;
+    let provider: GenerateRequest["provider"] = { kind: "mock" };
+    if (kind === "mock") {
+      if (model !== undefined) throw new JobServiceError("INVALID_REQUEST");
+    } else {
+      // Recheck the startup selection on every handoff, including retries after a restart.
+      const live = options.liveProvider;
+      if (kind !== live?.kind || model !== live.model) throw new JobServiceError("INVALID_REQUEST");
+      adapter = live.adapter;
+      if (vault !== undefined && shareProfile !== true) throw new ProviderFault("PROFILE_CONSENT_REQUIRED");
+      if (!model) throw new JobServiceError("INVALID_REQUEST");
+      provider = { kind, model };
     }
-    if (kind !== "mock" && !model) throw new JobServiceError("INVALID_REQUEST");
-    const provider: GenerateRequest["provider"] = kind === "mock" ? { kind } : { kind, model: model! };
     const out = await validateFixtureOutput(await locate(id));
+    if (!continuation) await prepareStudyInput({ topic, sources, provider });
     const work = {
       topic, sources, vault, resume, out, shareProfile, provider, onPublishPhase: options.onPublishPhase,
     };
@@ -293,7 +318,7 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
         }
         await persist(path, run, initial);
         await new Promise<void>((finish, failed) => {
-          queue.enqueue(id, () => executeJob(id, path, run, paths, work, options.provider, current).then(finish, failed));
+          queue.enqueue(id, () => executeJob(id, path, run, paths, work, adapter, current).then(finish, failed));
           accepted = true;
           accept();
         }).catch(async (cause: unknown) => {
@@ -369,9 +394,11 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
       const { resume, sources, vault, ...rest } = parsed.data;
       // Resolve explicit selectors once, so retries use the same inputs even from another working directory.
       if (vault !== undefined) selectFixtureVault(vault);
+      const model = rest.model ?? (options.liveProvider && rest.provider === options.liveProvider.kind
+        ? options.liveProvider.model : undefined);
       const creation = creationSchema.safeParse({
         createdAt: new Date().toISOString(),
-        request: { ...rest, sources: sources === undefined ? undefined : resolve(sources), vault: vault === undefined ? undefined : fixtureSelector },
+        request: { ...rest, model, sources: sources === undefined ? undefined : resolve(sources), vault: vault === undefined ? undefined : fixtureSelector },
       });
       if (!creation.success) throw new JobServiceError("INVALID_REQUEST");
       const id = randomUUID();
@@ -426,6 +453,16 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
       return readTextbookLesson(out, manifestDigest);
     },
 
+    async getDraft(id) {
+      const record = await lookup(id);
+      const { status } = observableJob(record);
+      if (status === "done") return readTextbookLesson(record.out, record.manifestDigest);
+      if (status !== "awaiting_publish_approval" || !record.pendingDigest) throw new JobServiceError("NOT_READY");
+      const draft = await readDraftLesson(join(record.study, "stages"), record.pendingDigest, record.creation?.request.sources);
+      if (!draft) throw new JobServiceError("NOT_READY");
+      return draft;
+    },
+
     async getOutline(id) {
       const { curriculum, approval, record, digest } = await outline(id);
       const approved = record.approvals?.outline === digest || (await readArtifact(approval, 0)) !== undefined;
@@ -462,6 +499,25 @@ export function createJobService(options: LocalJobServiceOptions): LocalJobServi
     async getProgress(id) {
       const { out, book } = await verifiedBook(id);
       return readLearningProgress(out, id, book);
+    },
+
+    async markStepRead(id, stepId) {
+      const { out, book } = await verifiedBook(id);
+      await validateFixtureOutput(out);
+      return recordStepRead(out, id, book, stepId);
+    },
+
+    async submitExercise(id, exerciseId, action, submission) {
+      if (submission !== undefined && !LocalApiExerciseSubmissionSchema.safeParse(submission).success) {
+        throw new JobServiceError("INVALID_REQUEST");
+      }
+      const { out, book } = await verifiedBook(id);
+      const exercise = book.exercises.find(({ id }) => id === exerciseId);
+      if (!exercise) throw new JobServiceError("EXERCISE_NOT_FOUND");
+      const result = runPractice(exercise, submission);
+      await validateFixtureOutput(out);
+      await recordExerciseAction(out, id, exerciseId, action);
+      return result;
     },
 
     async getQuizAttempts(id) {

@@ -6,7 +6,7 @@
 // Optional FAULTS=<dir>: a test harness in the scratch copy that fails the next draft call
 // when <dir>/timeout-once or <dir>/fatal-once exists; used to record the two failure bodies.
 // Answer keys come from one graded attempt per quiz in that scratch copy.
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -77,10 +77,7 @@ for (const d of DEMOS) {
 keep(await call("/api/jobs/nope"));
 keep(await call("/api/jobs", { topic: "" }));
 keep(await call("/api/jobs", { topic: "msa", vaultPath: "/not-allowed", consent: true }));
-// Unknown topic: accepted, then fails at the request stage (non-retryable).
-const unknown = await api("/api/jobs", { topic: "양자역학" });
-const failedTopic = await until(unknown.id, ["failed"]);
-errors[failedTopic.error.code] = { status: 200, error: failedTopic.error, job: { stage: failedTopic.stage, progress: failedTopic.progress } };
+keep(await call("/api/jobs", { topic: "양자역학" }));
 if (FAULTS) {
   const { writeFile: touch } = await import("node:fs/promises");
   for (const flag of ["timeout-once", "fatal-once"]) {

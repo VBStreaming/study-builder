@@ -23,11 +23,15 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 3
+                },
+                "correct": {
+                  "type": "boolean"
                 }
               },
               "required": [
                 "itemId",
-                "selectedIndex"
+                "selectedIndex",
+                "correct"
               ],
               "additionalProperties": false
             }

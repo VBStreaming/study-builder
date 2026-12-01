@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "stepId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 73
+    },
+    "read": {
+      "type": "boolean",
+      "const": true
+    }
+  },
+  "required": [
+    "stepId",
+    "read"
+  ],
+  "additionalProperties": false
+}

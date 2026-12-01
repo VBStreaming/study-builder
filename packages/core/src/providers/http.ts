@@ -38,7 +38,8 @@ function completionEndpoint(baseUrl: string): string {
   }
   try {
     const url = new URL(baseUrl);
-    if (url.protocol === "http:" && !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/iu.test(authority)) {
+    if (url.port === "0"
+        || (url.protocol === "http:" && !/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/iu.test(authority))) {
       throw new ProviderFault("INVALID_PROVIDER_INPUT");
     }
     url.pathname = url.pathname.replace(/\/+$/u, "") + "/chat/completions";

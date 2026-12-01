@@ -3,11 +3,11 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import {
-  CheckpointError, createJobService, FixtureSelectionError, IntakeError, JobServiceError, ProviderFault,
-  LocalApiCreateJobSchema, LocalApiExerciseRunSchema, LocalApiExerciseSubmissionSchema, LocalApiPacksSchema, LocalApiTextbookSchema,
-  listBundledPacks, publicErrorMessage, publicQuizItems, runPractice, selectFixtureVault,
+  CheckpointError, createJobService, FixtureSelectionError, IntakeError, JobServiceError, ProviderFault, SourcePackError,
+  LocalApiCreateJobSchema, LocalApiExerciseRunSchema, LocalApiPacksSchema, LocalApiStepReadSchema, LocalApiTextbookSchema,
+  listBundledPacks, publicErrorMessage, publicQuizItems, selectFixtureVault,
 } from "@study-builder/core";
-import type { LocalJobService } from "@study-builder/core";
+import type { ConfiguredJobProvider, LocalJobService } from "@study-builder/core";
 
 export const DEFAULT_LOCAL_API_PORT = 4317;
 const HOST = "127.0.0.1";
@@ -40,9 +40,10 @@ function handleError(req: IncomingMessage, res: ServerResponse, error: unknown) 
 
 function publicError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
-  if (error instanceof FixtureSelectionError) return new ApiError(400, error.code);
+  if (error instanceof FixtureSelectionError || error instanceof SourcePackError) return new ApiError(400, error.code);
   if (error instanceof JobServiceError) {
     switch (error.code) {
+      case "EXERCISE_NOT_FOUND":
       case "QUIZ_NOT_FOUND":
       case "NOT_FOUND": return new ApiError(404, error.code);
       case "NOT_READY": return new ApiError(409, error.code, true);
@@ -107,8 +108,10 @@ const routes = [
   { path: jobPath("/outline/approve"), POST: "approve" },
   { path: jobPath("/publish/approve"), POST: "approvePublish" },
   { path: jobPath("/textbook"), GET: "textbook" },
+  { path: jobPath("/draft"), GET: "draft" },
   { path: jobPath("/lesson"), GET: "lesson" },
   { path: jobPath("/progress"), GET: "progress" },
+  { path: jobPath("/steps/([a-z0-9-]{1,64}(?:/|%2[fF])[a-z]{1,8})/read"), POST: "stepRead" },
   { path: jobPath("/quiz-attempts"), GET: "attempts" },
   { path: jobPath(`/quiz/${idSegment}/answers`), POST: "answers" },
   { path: jobPath(`/exercises/${idSegment}/run`), POST: "run" },
@@ -190,6 +193,13 @@ async function dispatch(
       return reply(res, 200, await service.approvePublish(route.id));
     case "attempts": return reply(res, 200, await service.getQuizAttempts(route.id));
     case "progress": return reply(res, 200, await service.getProgress(route.id));
+    case "stepRead": {
+      const body = await readJson(req, true);
+      if (body !== undefined && (body === null || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length)) {
+        throw new ApiError(400, "INVALID_REQUEST");
+      }
+      return reply(res, 200, LocalApiStepReadSchema.parse(await service.markStepRead(route.id, decodeURIComponent(route.resourceId))));
+    }
     case "status": return reply(res, 200, await service.getJob(route.id));
     case "textbook": {
       const book = await service.getTextbook(route.id);
@@ -207,17 +217,12 @@ async function dispatch(
       }));
     }
     case "lesson": return reply(res, 200, await service.getLesson(route.id));
+    case "draft": return reply(res, 200, await service.getDraft(route.id));
     case "answers": return reply(res, 200, await service.submitQuizAnswers(route.id, route.resourceId, await readJson(req)));
     case "run":
     case "submit": {
-      const submission = await readJson(req, true);
-      if (submission !== undefined && !LocalApiExerciseSubmissionSchema.safeParse(submission).success) {
-        throw new ApiError(400, "INVALID_REQUEST");
-      }
-      const book = await service.getTextbook(route.id);
-      const exercise = book.exercises.find(({ id }) => id === route.resourceId);
-      if (!exercise) throw new ApiError(404, "EXERCISE_NOT_FOUND");
-      return reply(res, 200, LocalApiExerciseRunSchema.parse(runPractice(exercise, submission)));
+      const response = await service.submitExercise(route.id, route.resourceId, route.target, await readJson(req, true));
+      return reply(res, 200, LocalApiExerciseRunSchema.parse(response));
     }
   }
 }
@@ -226,14 +231,15 @@ export interface LocalApiOptions {
   port?: number;
   root?: string;
   service?: LocalJobService;
+  liveProvider?: ConfiguredJobProvider;
 }
 
 /** Bind IPv4 loopback only; the optional port 0 lets offline tests use an ephemeral port. */
-export async function startLocalApi({ port = DEFAULT_LOCAL_API_PORT, root = jobRoot, service }: LocalApiOptions = {}) {
+export async function startLocalApi({ port = DEFAULT_LOCAL_API_PORT, root = jobRoot, service, liveProvider }: LocalApiOptions = {}) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new ApiError(400, "INVALID_PORT");
   const catalog = await listBundledPacks();
   const packs = LocalApiPacksSchema.parse({ packs: catalog.map(({ id, topicAliases, concepts }) => ({ id, topics: topicAliases, concepts })) });
-  const jobs = service ?? createJobService({ root });
+  const jobs = service ?? createJobService({ root, liveProvider });
   let boundPort = port;
   const server = createServer({
     requestTimeout: 10_000,

@@ -184,6 +184,33 @@ describe("local generation jobs", () => {
     await waitForJob(service, id, "done");
   });
 
+  it("previews the gated checkpoint set and its pinned source pack without opening private practice cases", async () => {
+    const sources = join(root, "colors.json");
+    const original = await readFile("fixtures/packs/colors.v1.json", "utf8");
+    await writeFile(sources, original);
+    const service = createJobService({ root });
+    const { id } = await service.createJob({ topic: "colors", sources, requirePublishApproval: true });
+    await waitForJob(service, id, "awaiting_publish_approval");
+    const study = join(root, id, ".study");
+    await rename(join(study, "assessment"), join(study, "away-from-preview"));
+    const preview = await createJobService({ root }).getDraft(id);
+    expect(preview.chapters[0].steps.map(({ type }) => type)).toEqual(["content", "quiz", "exercise"]);
+    expect(JSON.stringify(preview)).not.toMatch(/"correctIndex"|"rationale"|"privateSetDigest"|"hiddenSet"|"cases"/);
+    await expect(lstat(join(root, id, "bundle"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    const changed = JSON.parse(original);
+    changed.sources[0].title += " changed";
+    await writeFile(sources, JSON.stringify(changed));
+    await expect(service.getDraft(id)).rejects.toMatchObject({ code: "NOT_READY" });
+    await writeFile(sources, original);
+    const metadata = join(study, "stages", "05-assessments.meta.json");
+    const meta = JSON.parse(await readFile(metadata, "utf8"));
+    await writeFile(metadata, JSON.stringify({ ...meta, algorithmVersion: meta.algorithmVersion + 1 }));
+    await expect(service.getDraft(id)).rejects.toMatchObject({ code: "NOT_READY" });
+    await rename(metadata, metadata + ".uncommitted");
+    await expect(service.getDraft(id)).rejects.toMatchObject({ code: "NOT_READY" });
+  });
+
   it("records a committed outline decision outside its pause and honors it when a retry reaches the gate", async () => {
     const service = createJobService({ root });
     const { id } = await service.createJob({ topic: "msa", requireOutlineApproval: true, requirePublishApproval: true });
@@ -235,7 +262,7 @@ describe("local generation jobs", () => {
     expect((await reopened.approveOutline(previous.id)).approved).toBe(true);
 
     await expect(reopened.createJob({ topic: "MSA" })).rejects.toMatchObject({ code: "OUTPUT_NOT_OWNED" });
-    await expect(reopened.createJob({ topic: "different-topic", resume: true })).rejects.toMatchObject({
+    await expect(reopened.createJob({ topic: "microservices", resume: true })).rejects.toMatchObject({
       code: "OUTPUT_NOT_OWNED",
     });
     const resumed = await reopened.createJob({ topic: "msa", resume: true });
@@ -289,8 +316,8 @@ describe("local generation jobs", () => {
   });
 
   it("lists legacy records from their original owner and requires original inputs to retry them", async () => {
-    const service = createJobService({ root });
-    const { id } = await service.createJob({ topic: "old-topic" });
+    const service = createJobService({ root, provider: { async generate() { throw new Error("synthetic failure"); } } });
+    const { id } = await service.createJob({ topic: "msa" });
     const failed = await waitForJob(service, id, "failed");
     const study = join(root, id, ".study");
     await vi.waitFor(() => readFile(join(study, "lock/0.released")));
@@ -369,13 +396,18 @@ describe("local generation jobs", () => {
     },
   );
 
-  it("records sanitized intake errors without exposing a nonexistent book", async () => {
-    const service = createJobService({ root });
-    const { id } = await service.createJob({ topic: "unsupported-synthetic-topic" });
-    expect(await waitForJob(service, id, "failed")).toMatchObject({
-      stage: "request", progress: 0, error: { code: "SOURCE_PACK_REQUIRED", retryable: false, message: expect.stringMatching(/[가-힣]/u) },
-    });
-    await expect(service.retryJob(id)).rejects.toMatchObject({ code: "NOT_RETRYABLE" });
-    await expect(service.getTextbook(id)).rejects.toMatchObject({ code: "NOT_READY" });
+  it("rejects missing and invalid packs before creating a job, output or queue entry", async () => {
+    const store = join(root, "jobs");
+    const enqueue = vi.fn();
+    const service = createJobService({ root: store, queue: { enqueue } });
+    await expect(service.createJob({ topic: "unsupported-synthetic-topic" }))
+      .rejects.toMatchObject({ code: "SOURCE_PACK_REQUIRED" });
+    const invalid = join(root, "invalid-pack.json");
+    await writeFile(invalid, "{}");
+    await expect(service.createJob({ topic: "msa", sources: invalid }))
+      .rejects.toMatchObject({ code: "INVALID_SOURCE_PACK" });
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(await service.listJobs()).toEqual({ jobs: [] });
+    await expect(lstat(store)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

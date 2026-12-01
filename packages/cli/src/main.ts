@@ -1,6 +1,12 @@
 import { exportPreviewCommand, generateCommand, inspectCommand } from "./book-commands.js";
-import { fixtureSelector, SCHEMA_VERSION } from "@study-builder/core";
+import { fixtureSelector, ProviderFault, SCHEMA_VERSION } from "@study-builder/core";
 import { DEFAULT_LOCAL_API_PORT, startLocalApi } from "./local-api.js";
+import { parseServeOptions } from "./serve-options.js";
+
+const serveUsage = `serve [--port ${DEFAULT_LOCAL_API_PORT}] [--provider mock|codex|http] [--model MODEL] [--base-url URL]
+    Jobs default to mock. A live provider requires --model. HTTP uses --base-url or
+    STUDY_BUILDER_BASE_URL and optional STUDY_BUILDER_API_KEY. Codex requires a
+    verified STUDY_BUILDER_CODEX_CONFIG deployment profile (see README).`;
 
 export async function main(args: string[]): Promise<number> {
   if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
@@ -9,7 +15,7 @@ export async function main(args: string[]): Promise<number> {
            [--provider mock|codex|http] [--model MODEL] [--share-profile]
   inspect OUT
   export-preview --out OUT [--vault ${fixtureSelector}]
-  serve [--port ${DEFAULT_LOCAL_API_PORT}]
+  ${serveUsage}
 
 Offline examples (use fresh output directories):
   npm run study-builder -- generate --topic msa --out out/beginner
@@ -26,12 +32,19 @@ Study Builder textbook format: v${SCHEMA_VERSION}`);
   if (args[0] === "export-preview") return exportPreviewCommand(args.slice(1));
 
   if (args[0] === "serve") {
-    if (args.length !== 1 && (args.length !== 3 || args[1] !== "--port" || !/^\d{1,5}$/.test(args[2]) || Number(args[2]) > 65535)) {
-      console.error("Usage: study-builder serve [--port 4317]");
+    if (args.length === 2 && (args[1] === "--help" || args[1] === "-h")) {
+      console.log(`Usage: study-builder ${serveUsage}`);
+      return 0;
+    }
+    let options;
+    try {
+      options = await parseServeOptions(args.slice(1));
+    } catch (error) {
+      console.error(error instanceof ProviderFault ? error.code : "INVALID_ARGUMENTS");
       return 2;
     }
     try {
-      const api = await startLocalApi({ port: args.length === 3 ? Number(args[2]) : DEFAULT_LOCAL_API_PORT });
+      const api = await startLocalApi(options);
       console.log(`Study Builder local API: ${api.baseUrl}`);
       return 0;
     } catch {

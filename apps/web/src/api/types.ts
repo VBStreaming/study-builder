@@ -1,4 +1,4 @@
-// View model = the local API v1 shapes (docs/api/local-api.md, S10d). HttpApi passes them
+// View model = the local API v1 shapes (docs/api/local-api.md). HttpApi passes them
 // through after light normalisation; MockApi serves recorded responses of the same shape.
 
 export type MasteryLevel = "known" | "partial" | "unknown";
@@ -64,12 +64,14 @@ export interface QuizAnswer { itemId: string; selectedIndex: number }
 export interface QuizItemResult { itemId: string; selectedIndex: number; correctIndex: number; correct: boolean; rationale: string }
 export interface ConceptProgress { conceptId: string; baseline: Mastery; level: MasteryLevel; answered: number; correct: number }
 export interface QuizGrade { quizId: string; score: number; total: number; results: QuizItemResult[]; mastery: ConceptProgress[] }
-/** GET /quiz-attempts entry, oldest first. No per-item correctness: only the submitted answers and the score. */
-export interface QuizAttempt { id: string; quizId: string; submittedAt: string; answers: QuizAnswer[]; score: number; total: number }
+/** GET /quiz-attempts entry, oldest first. Answer keys and rationales stay on the grade response. */
+export interface QuizAttempt { id: string; quizId: string; submittedAt: string; answers: (QuizAnswer & { correct: boolean })[]; score: number; total: number }
 
 /** POST /exercises/:id/run|submit body: 1–8 relative files (8 KiB each), optional stdin (2 KiB). */
 export interface ExerciseSubmission { files: { path: string; content: string }[]; stdin?: string }
 export type ExerciseAction = "run" | "submit";
+export interface ExerciseRun { exerciseId: string; action: ExerciseAction; at: string }
+export interface LearningProgress { mastery: ConceptProgress[]; readSteps: string[]; runs: ExerciseRun[] }
 /** Raw response of run/submit (currently 200 {"status":"not_implemented"}), shown as-is in the console. */
 export interface RunResponse { httpStatus: number; body: Record<string, unknown> }
 
@@ -89,7 +91,10 @@ export interface StudyApi {
   approvePublish(jobId: string): Promise<{ approved: boolean }>;
   /** null until the job is done (409 NOT_READY). */
   getLesson(jobId: string): Promise<Lesson | null>;
-  getProgress(jobId: string): Promise<ConceptProgress[]>;
+  /** Available during publish review and after publication. */
+  getDraft(jobId: string): Promise<Lesson | null>;
+  getProgress(jobId: string): Promise<LearningProgress>;
+  markStepRead(jobId: string, stepId: string): Promise<void>;
   /** One answer per item, whole quiz at once. Each call is one stored attempt. */
   submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]): Promise<QuizGrade>;
   /** Server-side attempt history (all quizzes of the job), oldest first. */

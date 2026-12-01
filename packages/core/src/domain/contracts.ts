@@ -7,7 +7,7 @@ import {
   LocalApiCreateJobSchema, LocalApiErrorSchema, LocalApiExerciseRunSchema, LocalApiExerciseSubmissionSchema,
   LocalApiHealthSchema, LocalApiJobsSchema, LocalApiLessonSchema, LocalApiOutlineSchema, LocalApiPacksSchema,
   LocalApiProgressSchema, LocalApiPublishApprovalSchema, LocalApiQuizAnswersSchema, LocalApiQuizAttemptsSchema,
-  LocalApiQuizGradeSchema, LocalApiTextbookSchema,
+  LocalApiQuizGradeSchema, LocalApiStepReadSchema, LocalApiTextbookSchema,
 } from "./local-api.js";
 import { CreateJobRequestSchema, CreatedJobSchema, GenerationJobSchema, TextbookContentSchema } from "./job.js";
 import { CheckpointMetaSchema } from "./checkpoint-meta.js";
@@ -69,6 +69,7 @@ export const wireSchemas = {
   "local-api-publish-approval": LocalApiPublishApprovalSchema,
   "local-api-lesson": LocalApiLessonSchema,
   "local-api-progress": LocalApiProgressSchema,
+  "local-api-step-read": LocalApiStepReadSchema,
   "local-api-exercise-run": LocalApiExerciseRunSchema,
   "local-api-exercise-submission": LocalApiExerciseSubmissionSchema,
   "local-api-textbook": LocalApiTextbookSchema,

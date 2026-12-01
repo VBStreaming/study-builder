@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createMockProvider, DraftProposalSchema, fixtureSelector, readTextbookContent, unknownMastery,
+  CODEX_CONFIG_OVERRIDES, CODEX_REQUIRED_FLAGS, createMockProvider, DraftProposalSchema,
+  fixtureSelector, readTextbookContent, unknownMastery,
 } from "@study-builder/core";
 import type { Provider } from "@study-builder/core";
 import { generateCommand } from "../packages/cli/src/book-commands.js";
+import { parseServeOptions } from "../packages/cli/src/serve-options.js";
 
 const bin = fileURLToPath(new URL("../packages/cli/bin/study-builder.js", import.meta.url));
 function cli(...args: string[]) {
@@ -143,5 +145,64 @@ describe("built offline CLI", () => {
     expect(help.status).toBe(0);
     for (const text of ["generate", "--vault", "--resume", "--provider", "--share-profile", "inspect",
       "export-preview --out OUT", "serve", fixtureSelector]) expect(help.stdout).toContain(text);
+    const serve = cli("serve", "--help");
+    expect(serve.status).toBe(0);
+    for (const text of ["--provider mock|codex|http", "--model", "--base-url", "STUDY_BUILDER_BASE_URL", "STUDY_BUILDER_API_KEY"]) {
+      expect(serve.stdout).toContain(text);
+    }
+  });
+
+  it.each([
+    ["INVALID_ARGUMENTS", "--provider", "other"],
+    ["INVALID_ARGUMENTS", "--provider", "mock", "--model", "m"],
+    ["INVALID_ARGUMENTS", "--base-url", "https://example.invalid"],
+    ["INVALID_ARGUMENTS", "--port", "65536"],
+    ["INVALID_ARGUMENTS", "--port", "0", "--port", "4317"],
+    ["INVALID_ARGUMENTS", "--api-key", "synthetic-input"],
+    ["INVALID_PROVIDER_INPUT", "--provider", "http"],
+    ["INVALID_PROVIDER_INPUT", "--provider", "http", "--model", "m"],
+    ["INVALID_PROVIDER_INPUT", "--provider", "http", "--model", "m", "--base-url", "http://example.invalid"],
+    ["INVALID_PROVIDER_INPUT", "--provider", "http", "--model", "m", "--base-url", "http://127.0.0.1:0/v1"],
+    ["INVALID_PROVIDER_INPUT", "--provider", "codex"],
+    ["INVALID_PROVIDER_INPUT", "--provider", "codex", "--model", "m"],
+  ])("exits 2 before serving invalid startup flags (%s %s %s)", (code, ...flags) => {
+    expect(cli("serve", ...flags)).toMatchObject({ status: 2, stdout: "", stderr: code + "\n" });
+  });
+
+  it("reads no provider settings for mock and resolves HTTP options without an outbound request", async () => {
+    const unreadable = new Proxy({}, { get() { throw new Error("unexpected environment access"); } });
+    expect(await parseServeOptions(["--port", "0"], unreadable)).toEqual({ port: 0 });
+    expect(await parseServeOptions(["--provider", "mock"], unreadable)).toEqual({ port: undefined });
+
+    const env = { STUDY_BUILDER_BASE_URL: "https://env.example.invalid/v1" };
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: "{}" } }],
+    })));
+    for (const override of [undefined, "https://flag.example.invalid/v1"]) {
+      const flags = ["--provider", "http", "--model", "test-model"];
+      if (override) flags.push("--base-url", override);
+      const { liveProvider } = await parseServeOptions(flags, env);
+      expect(liveProvider).toMatchObject({ kind: "http", model: "test-model" });
+      await liveProvider!.adapter.generate({ stage: "outline", promptVersion: 1, input: {} });
+      const [url, body] = send.mock.lastCall!;
+      expect(url).toBe((override ?? env.STUDY_BUILDER_BASE_URL) + "/chat/completions");
+      expect(JSON.parse(String(body?.body)).model).toBe("test-model");
+    }
+  });
+
+  it("enables Codex only for an attested executable and model with all required capabilities", async () => {
+    const executable = join(dir, "test-only-codex");
+    await writeFile(executable, "test placeholder", { mode: 0o700 });
+    const flags = ["--provider", "codex", "--model", "test-model"];
+    const config = { executable, model: "test-model", capabilities: {
+      flags: CODEX_REQUIRED_FLAGS, sandboxModes: ["read-only"], approvalPolicies: ["never"],
+      configOverrides: CODEX_CONFIG_OVERRIDES, noTools: true,
+    } };
+    const options = (value: unknown) => parseServeOptions(flags, { STUDY_BUILDER_CODEX_CONFIG: JSON.stringify(value) });
+    expect((await options(config)).liveProvider).toMatchObject({ kind: "codex", model: "test-model" });
+    for (const change of [{ model: "other" }, { executable: join(dir, "missing") },
+      { capabilities: { ...config.capabilities, noTools: false } }, { capabilities: { ...config.capabilities, flags: [] } }]) {
+      await expect(options({ ...config, ...change })).rejects.toMatchObject({ code: "INVALID_PROVIDER_INPUT" });
+    }
   });
 });

@@ -49,6 +49,10 @@ export const LocalApiTextbookSchema = TextbookContentSchema.extend({
 });
 
 const stepId = z.string().min(1).max(73); // "<chapter ID>/<step type>"
+export function lessonStepIds(chapterId: string) {
+  return { content: chapterId + "/content", quiz: chapterId + "/quiz", exercise: chapterId + "/exercise" };
+}
+export const LocalApiStepReadSchema = z.strictObject({ stepId, read: z.literal(true) });
 const lessonSection = CurriculumSectionSchema.pick({ id: true, title: true, mastery: true }).extend({
   markdown: readerChapter.shape.markdown,
   references: z.array(SourcePackSchema.shape.sources.element.omit({ id: true }).extend({
@@ -88,6 +92,10 @@ export const LocalApiExerciseSubmissionSchema = z.strictObject({
 ).describe("The combined file contents and stdin must fit within 12 KiB of UTF-8.");
 
 export const LocalApiProgressSchema = z.strictObject({
+  readSteps: z.array(stepId).max(6),
+  runs: z.array(z.strictObject({
+    exerciseId: IdSchema, action: z.enum(["run", "submit"]), at: z.iso.datetime(),
+  })),
   mastery: z.array(z.strictObject({
     conceptId: IdSchema,
     baseline: MasterySchema,
@@ -103,7 +111,8 @@ export const LocalApiQuizAnswersSchema = z.strictObject({
   answers: z.array(SubmittedAnswerSchema).min(1).max(4),
 });
 export const LocalApiQuizAttemptsSchema = z.strictObject({
-  attempts: z.array(LocalApiQuizAnswersSchema.extend({
+  attempts: z.array(z.strictObject({
+    answers: z.array(SubmittedAnswerSchema.extend({ correct: z.boolean() })).min(1).max(4),
     id: z.uuidv4(), quizId: IdSchema, submittedAt: z.iso.datetime(),
     score: z.int().min(0).max(4), total: z.int().min(1).max(4),
   })),

@@ -1,8 +1,7 @@
 # Study Builder
 
 Generate a Korean textbook from a local, reviewed concept pack. The CLI and GUI
-backend use the deterministic mock provider: no accounts, API keys, model
-downloads, Docker, or code execution. The bundled practice tasks are data; quiz
+backend default to the deterministic mock provider and run offline. The bundled practice tasks are data; quiz
 answers can be graded by the local API.
 
 ## Run the offline demo
@@ -79,6 +78,41 @@ npm run study-builder -- serve --port 4317
 
 The server listens on `127.0.0.1` and accepts the Vite origins
 `http://localhost:5173` and `http://127.0.0.1:5173`.
+The default server accepts only mock jobs. To enable an HTTP provider, configure a
+model and a compatible API base URL, for example:
+
+```sh
+npm run study-builder -- serve --provider http --model your-model --base-url http://127.0.0.1:8080/v1
+```
+
+HTTP accepts `--base-url` or `STUDY_BUILDER_BASE_URL` and takes an optional bearer key
+from the process environment variable `STUDY_BUILDER_API_KEY`. Use HTTPS for a remote
+endpoint or HTTP for loopback. Jobs still use mock by default. A job requesting
+`"provider":"http"` uses the configured model. An explicit job model must match it.
+Live jobs using the fixture vault also require `"shareProfile":true`.
+
+To enable Codex, supply the verified capabilities for the installed executable and
+model. The deployment profile is JSON with `executable` (absolute path), `model`,
+and `capabilities`. Under `capabilities`, list the verified `flags`, `configOverrides`,
+`sandboxModes` (including `read-only`), and `approvalPolicies` (including `never`).
+Set `noTools` to true only after verifying that the fixed invocation disables all
+tools and loads no user or project hooks. To inspect the flags and configuration
+assignments the adapter requires, run:
+
+```sh
+node --input-type=module -e 'import { CODEX_REQUIRED_FLAGS as flags, CODEX_CONFIG_OVERRIDES as configOverrides } from "@study-builder/core"; console.log(JSON.stringify({ flags, configOverrides }, null, 2))'
+```
+
+For a deployment verified for `your-model`, start the server with its profile:
+
+```sh
+STUDY_BUILDER_CODEX_CONFIG="$(cat /opt/study-builder/verified-codex.json)" \
+  npm run study-builder -- serve --provider codex --model your-model
+```
+
+A job can then request `"provider":"codex"`. Invalid startup options exit with code
+`2` and a diagnostic on stderr. API requests for disabled providers or a
+different model receive HTTP 400 `INVALID_REQUEST`.
 For setup and endpoints, see the [web GUI guide](apps/web/README.md) and
 [local API contract](docs/api/local-api.md).
 

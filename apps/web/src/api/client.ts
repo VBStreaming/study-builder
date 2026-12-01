@@ -12,7 +12,7 @@
  */
 import {
   PIPELINE_STAGES,
-  type ApiMode, type ConceptProgress, type CreateJobInput, type Evidence, type ExerciseAction, type ExerciseSpec, type ExerciseSubmission,
+  type ApiMode, type ConceptProgress, type CreateJobInput, type Evidence, type ExerciseAction, type ExerciseRun, type ExerciseSpec, type ExerciseSubmission,
   type Job, type JobLevel, type JobStatus, type Lesson, type LessonStep, type Mastery, type MasteryLevel, type Outline, type Pack,
   type QuizAnswer, type QuizAttempt, type QuizGrade, type QuizItem, type RunResponse, type StudyApi,
 } from "./types";
@@ -125,7 +125,7 @@ function normAttempt(v: unknown): QuizAttempt | null {
   if (!isObj(v)) return null;
   return {
     id: str(v.id), quizId: str(v.quizId), submittedAt: str(v.submittedAt), score: num(v.score), total: num(v.total),
-    answers: arr(v.answers).filter(isObj).map((a) => ({ itemId: str(a.itemId), selectedIndex: num(a.selectedIndex, -1) })),
+    answers: arr(v.answers).filter(isObj).map((a) => ({ itemId: str(a.itemId), selectedIndex: num(a.selectedIndex, -1), correct: a.correct === true })),
   };
 }
 function normPack(v: unknown): Pack | null {
@@ -232,12 +232,20 @@ class HttpApi implements StudyApi {
     const result = await post(`${J(jobId)}/publish/approve`);
     return { approved: isObj(result) && result.approved === true };
   }
-  async getLesson(jobId: string) {
-    try { return normLesson(await get(`${J(jobId)}/lesson`)); } catch (e) { if (notReady(e)) return null; throw e; }
+  private async lesson(jobId: string, resource: "lesson" | "draft") {
+    try { return normLesson(await get(`${J(jobId)}/${resource}`)); } catch (e) { if (notReady(e)) return null; throw e; }
   }
+  getLesson(jobId: string) { return this.lesson(jobId, "lesson"); }
+  getDraft(jobId: string) { return this.lesson(jobId, "draft"); }
   async getProgress(jobId: string) {
-    const b = await get(`${J(jobId)}/progress`);
-    return normProgress(isObj(b) ? b.mastery : null);
+    const value = await get(`${J(jobId)}/progress`);
+    const b = isObj(value) ? value : {};
+    const runs = arr(b.runs).filter(isObj).flatMap((r): ExerciseRun[] => r.action === "run" || r.action === "submit"
+      ? [{ exerciseId: str(r.exerciseId), action: r.action, at: str(r.at) }] : []);
+    return { mastery: normProgress(b.mastery), readSteps: strs(b.readSteps), runs };
+  }
+  async markStepRead(jobId: string, stepId: string) {
+    await post(`${J(jobId)}/steps/${encodeURIComponent(stepId)}/read`);
   }
   async submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]) {
     return normGrade(await post(`${J(jobId)}/quiz/${encodeURIComponent(quizId)}/answers`, { answers }), quizId);
@@ -276,7 +284,6 @@ const FAILURES: Record<Exclude<MockFailure, "none">, { stage: string; code: stri
   fatal: { stage: "drafts", code: "UNSUPPORTED_CLAIM" },
 };
 
-interface MockAttempt extends QuizAttempt {}
 interface MockJob {
   id: string; topic: string; level?: JobLevel; vaultPath?: string; createdAt: string;
   /** ms epoch the (re)run started; 0 = already published */
@@ -287,7 +294,9 @@ interface MockJob {
   requirePublishApproval?: boolean;
   approved?: boolean;
   publishApproved?: boolean;
-  attempts?: MockAttempt[];
+  attempts?: QuizAttempt[];
+  readSteps?: string[];
+  runs?: ExerciseRun[];
 }
 
 export const DEMO_JOBS: MockJob[] = [
@@ -305,7 +314,8 @@ export const setMockFailNext = (v: MockFailure) => { failNext = v; };
 export const getMockFailNext = () => failNext;
 
 const mockPacks = (packsFixture as unknown[]).map(normPack).filter((p): p is Pack => p !== null);
-const known = (topic: string) => mockPacks.some((p) => p.id === topic.toLowerCase() || p.topics.some((t) => t.toLowerCase() === topic.toLowerCase()));
+const normalizeTopic = (topic: string) => topic.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+const known = (topic: string) => mockPacks.some((p) => p.topics.some((alias) => normalizeTopic(alias) === normalizeTopic(topic)));
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const utf8 = (v: string) => new TextEncoder().encode(v).length;
 /** Mirrors the server's submission rules (docs/api/local-api.md "Send an exercise submission"). */
@@ -353,7 +363,7 @@ class MockApi implements StudyApi {
     if (j.startedAt > Date.now() - 300) return { ...meta, status: "queued", stage: null, progress: 0 };
     return { ...meta, status: "running", stage: PIPELINE_STAGES[done]!.id, progress: done / N_STAGES };
   }
-  /** Outline once the curriculum checkpoint exists; everything else only for done jobs (409 NOT_READY). */
+  /** Outline once the curriculum checkpoint exists; learning actions require publication. */
   private ready(id: string, after: "curriculum" | "publish") {
     const j = this.find(id);
     const s = this.state(j);
@@ -378,9 +388,9 @@ class MockApi implements StudyApi {
     await delay();
     if (!input.topic.trim()) throw mockError("INVALID_REQUEST");
     if (input.vaultPath && input.vaultPath !== "fixtures/vault-backend-student") throw mockError("VAULT_NOT_ALLOWED");
+    if (!known(input.topic)) throw mockError("SOURCE_PACK_REQUIRED");
     const id = `mock-${Math.random().toString(36).slice(2, 10)}`;
-    // Unknown topics are accepted (202) and fail at the request stage, as on the server.
-    const fail = !known(input.topic) ? { stage: "request", code: "SOURCE_PACK_REQUIRED" } : failNext === "none" ? null : FAILURES[failNext];
+    const fail = failNext === "none" ? null : FAILURES[failNext];
     failNext = "none";
     this.write({
       id, topic: input.topic.trim(), level: input.level, vaultPath: input.vaultPath, createdAt: new Date().toISOString(),
@@ -426,6 +436,12 @@ class MockApi implements StudyApi {
     try { j = this.ready(jobId, "publish"); } catch (e) { if (notReady(e)) return null; throw e; }
     return normLesson(FIXTURES[j.fixture]!.lesson);
   }
+  async getDraft(jobId: string) {
+    await delay(80);
+    const job = this.find(jobId);
+    const { status } = this.state(job);
+    return status === "awaiting_publish_approval" || status === "done" ? normLesson(FIXTURES[job.fixture]!.lesson) : null;
+  }
   /** Mirrors packages/core/src/service/progress.ts: baseline per concept, then every attempt's items. */
   private mastery(j: MockJob): ConceptProgress[] {
     const f = FIXTURES[j.fixture]!;
@@ -446,7 +462,19 @@ class MockApi implements StudyApi {
     }
     return [...concepts.values()];
   }
-  async getProgress(jobId: string) { await delay(60); return this.mastery(this.ready(jobId, "publish")); }
+  async getProgress(jobId: string) {
+    await delay(60);
+    const job = this.ready(jobId, "publish");
+    return { mastery: this.mastery(job), readSteps: job.readSteps ?? [], runs: job.runs ?? [] };
+  }
+  async markStepRead(jobId: string, stepId: string) {
+    await delay(60);
+    const job = this.ready(jobId, "publish");
+    const ids = normLesson(FIXTURES[job.fixture]!.lesson).chapters.flatMap((c) => c.steps.map((s) => s.id));
+    if (!ids.includes(stepId)) throw mockError("NOT_FOUND");
+    const read = new Set(job.readSteps).add(stepId);
+    this.write({ ...job, readSteps: ids.filter((id) => read.has(id)) });
+  }
   async submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]) {
     await delay(160);
     const j = this.ready(jobId, "publish");
@@ -462,9 +490,9 @@ class MockApi implements StudyApi {
       return { itemId: it.id, selectedIndex: s, correctIndex: k.correctIndex, correct: s === k.correctIndex, rationale: k.rationale };
     });
     const score = results.filter((r) => r.correct).length;
-    const attempt: MockAttempt = {
+    const attempt: QuizAttempt = {
       id: crypto.randomUUID(), quizId, submittedAt: new Date().toISOString(), score, total: results.length,
-      answers: quiz.items.map((it) => ({ itemId: it.id, selectedIndex: sel.get(it.id)! })),
+      answers: results.map(({ itemId, selectedIndex, correct }) => ({ itemId, selectedIndex, correct })),
     };
     const next = { ...j, attempts: [...(j.attempts ?? []), attempt] };
     this.write(next);
@@ -473,14 +501,20 @@ class MockApi implements StudyApi {
   async listQuizAttempts(jobId: string) {
     await delay(60);
     const j = this.ready(jobId, "publish");
-    return [...(j.attempts ?? [])].sort((a, b) => (a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id.localeCompare(b.id)));
+    // Older localStorage records contain selections only.
+    const key = FIXTURES[j.fixture]!.key;
+    return (j.attempts ?? []).map((attempt) => ({
+      ...attempt,
+      answers: attempt.answers.map((a) => ({ ...a, correct: a.selectedIndex === key[a.itemId]?.correctIndex })),
+    })).sort((a, b) => (a.submittedAt < b.submittedAt ? -1 : a.submittedAt > b.submittedAt ? 1 : a.id.localeCompare(b.id)));
   }
-  async exercise(jobId: string, exerciseId: string, _action: ExerciseAction, body: ExerciseSubmission): Promise<RunResponse> {
+  async exercise(jobId: string, exerciseId: string, action: ExerciseAction, body: ExerciseSubmission): Promise<RunResponse> {
     await delay(200);
     const j = this.ready(jobId, "publish");
     if (!validSubmission(body)) throw mockError("INVALID_REQUEST");
     const ok = normLesson(FIXTURES[j.fixture]!.lesson).chapters.some((c) => c.steps.some((s) => s.type === "exercise" && s.exerciseId === exerciseId));
     if (!ok) throw mockError("EXERCISE_NOT_FOUND");
+    this.write({ ...j, runs: [...(j.runs ?? []), { exerciseId, action, at: new Date().toISOString() }] });
     return { httpStatus: 200, body: { status: "not_implemented" } };
   }
 }

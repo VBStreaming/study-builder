@@ -2,8 +2,8 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import {
-  createJobService, FixtureSelectionError, JobErrorCodeSchema, prepareStudyInput,
-  exportPreview, inspectPublishedTextbook, selectFixtureVault, validateFixtureOutput,
+  createJobService, FixtureSelectionError, JobErrorCodeSchema,
+  exportPreview, inspectPublishedTextbook, selectFixtureVault,
 } from "@study-builder/core";
 import type { Provider } from "@study-builder/core";
 
@@ -61,13 +61,8 @@ function handleError(error: unknown) {
 export async function generateCommand(args: string[], provider?: Provider): Promise<number> {
   try {
     const { out, provider: kind, model, shareProfile, ...request } = parseGenerate(args);
-    await validateFixtureOutput(out);
-    // A missing/mismatched source catalog must not reserve an unusable OUT.
-    await prepareStudyInput({
-      ...request,
-      ...(kind === "mock" || !model ? {} : { provider: { kind, model } }),
-    });
-    const service = createJobService({ out, provider });
+    const liveProvider = kind !== "mock" && model ? { kind, model, adapter: provider } : undefined;
+    const service = createJobService({ out, provider, liveProvider });
     const { id } = await service.createJob({ ...request, provider: kind, model, shareProfile });
     for (;;) {
       const job = await service.getJob(id);

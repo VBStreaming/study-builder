@@ -26,7 +26,12 @@ async function newPage(viewport, touch) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: false, locale: "ko-KR", timezoneId: "Asia/Seoul" });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource: the server responded with a status of 409/.test(m.text())) errors.push(`console: ${m.text()}`); });
+  page.on("console", (m) => {
+    if (m.type() !== "error" || /Failed to load resource: the server responded with a status of 409/.test(m.text())) return;
+    // The matching unknown-topic response is checked below, including its error body.
+    if (m.location().url.endsWith("/api/jobs") && /Failed to load resource: the server responded with a status of 400/.test(m.text())) return;
+    errors.push(`console: ${m.text()}`);
+  });
   page.on("response", (r) => {
     const u = new URL(r.url());
     if (!u.pathname.startsWith("/api/")) return;
@@ -34,7 +39,8 @@ async function newPage(viewport, touch) {
     let body = null;
     try { body = r.request().postDataJSON(); } catch { /* none */ }
     calls.push({ m, path: u.pathname, st: r.status(), body });
-    if (r.status() >= 400 && !expected4xx(m, u.pathname, r.status())) errors.push(`http ${r.status()} ${m} ${u.pathname}`);
+    const missingPack = r.status() === 400 && m === "POST" && u.pathname === "/api/jobs" && body?.topic === "양자역학";
+    if (r.status() >= 400 && !missingPack && !expected4xx(m, u.pathname, r.status())) errors.push(`http ${r.status()} ${m} ${u.pathname}`);
   });
   return page;
 }
@@ -246,7 +252,7 @@ await (await scenario("ipad-landscape", { width: 1194, height: 834 }, true)).pag
 await (await scenario("ipad-portrait", { width: 834, height: 1194 }, true)).page.context().close();
 const { page: desk, jobId: deskJob, fatalId } = await scenario("desktop", { width: 1440, height: 900 }, false);
 
-/* 409 NOT_RETRYABLE from the API itself, and an unknown topic (accepted, fails at request, not retryable) */
+/* 409 NOT_RETRYABLE from the API itself, and an unknown topic rejected on creation */
 const direct = await desk.evaluate(async ({ id, api }) => {
   if (api !== "http") return null;
   const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/retry`, { method: "POST" });
@@ -257,9 +263,19 @@ if (direct) {
   const at = errors.findIndex((e) => e.includes(`409 POST /api/jobs/${fatalId}/retry`));
   if (at >= 0) errors.splice(at, 1); // asserted above
 }
-await createBook(desk, { topic: "양자역학", vault: false });
-await desk.locator('.fail-card[data-retryable="false"]').waitFor({ timeout: 30000 });
-assert.match(await desk.locator(".fail-card").innerText(), /SOURCE_PACK_REQUIRED/);
+const rowsBefore = await desk.locator(".library-row").count();
+await desk.fill("input[name=topic]", "양자역학");
+const rejection = API === "http" ? desk.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/jobs") : null;
+await desk.getByRole("button", { name: /생성/ }).click();
+const alert = desk.getByRole("alert");
+await alert.waitFor();
+assert.equal(await alert.innerText(), "이 주제에 맞는 학습 자료 묶음이 필요합니다.");
+assert.equal(await desk.locator(".library-row").count(), rowsBefore);
+if (rejection) {
+  const response = await rejection;
+  assert.equal(response.status(), 400);
+  assert.deepEqual((await response.json()).error, { code: "SOURCE_PACK_REQUIRED", retryable: false, message: await alert.innerText() });
+}
 
 /* viewer settings + dark mode on desktop */
 await desk.goto(url(`/learn/${encodeURIComponent(deskJob)}/chapter-1%2Fcontent`));

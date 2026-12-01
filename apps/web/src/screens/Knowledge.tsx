@@ -14,7 +14,7 @@ export default function Knowledge({ jobId }: { jobId: string }) {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.getProgress(jobId).then(setRows, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    api.getProgress(jobId).then(({ mastery }) => setRows(mastery), (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
     api.listPacks().then(setPacks, () => {});
   }, [api, jobId]);
 

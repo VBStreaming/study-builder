@@ -3572,6 +3572,20 @@
           "retryable": false,
           "message": "현재 상태에서는 작업을 다시 시도할 수 없습니다."
         }
+      },
+      {
+        "error": {
+          "code": "SOURCE_PACK_REQUIRED",
+          "retryable": false,
+          "message": "이 주제에 맞는 학습 자료 묶음이 필요합니다."
+        }
+      },
+      {
+        "error": {
+          "code": "OUTPUT_BUSY",
+          "retryable": true,
+          "message": "다른 작업이 저장 중입니다. 잠시 후 다시 시도해 주세요."
+        }
       }
     ],
     "bad": [
@@ -4038,7 +4052,34 @@
             "answered": 1,
             "correct": 1
           }
+        ],
+        "readSteps": [
+          "chapter-1/content"
+        ],
+        "runs": [
+          {
+            "exerciseId": "practice-1",
+            "action": "run",
+            "at": "2026-12-01T01:23:45.678Z"
+          }
         ]
+      },
+      {
+        "mastery": [
+          {
+            "conceptId": "rest",
+            "baseline": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "level": "known",
+            "answered": 1,
+            "correct": 1
+          }
+        ],
+        "readSteps": [],
+        "runs": []
       }
     ],
     "bad": [
@@ -4054,6 +4095,66 @@
             "level": "guessed",
             "answered": 1,
             "correct": 1
+          }
+        ],
+        "readSteps": [
+          "chapter-1/content"
+        ],
+        "runs": [
+          {
+            "exerciseId": "practice-1",
+            "action": "run",
+            "at": "2026-12-01T01:23:45.678Z"
+          }
+        ]
+      },
+      {
+        "mastery": [
+          {
+            "conceptId": "rest",
+            "baseline": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "level": "known",
+            "answered": 1,
+            "correct": 1
+          }
+        ],
+        "readSteps": [
+          "chapter-1/content"
+        ],
+        "runs": [
+          {
+            "exerciseId": "practice-1",
+            "action": "실행",
+            "at": "2026-12-01T01:23:45.678Z"
+          }
+        ]
+      },
+      {
+        "mastery": [
+          {
+            "conceptId": "rest",
+            "baseline": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "level": "known",
+            "answered": 1,
+            "correct": 1
+          }
+        ],
+        "readSteps": [
+          "chapter-1/content"
+        ],
+        "runs": [
+          {
+            "exerciseId": "practice-1",
+            "action": "run",
+            "at": "어제"
           }
         ]
       }
@@ -4134,7 +4235,8 @@
             "answers": [
               {
                 "itemId": "item-1",
-                "selectedIndex": 0
+                "selectedIndex": 0,
+                "correct": true
               }
             ],
             "score": 1,
@@ -4150,6 +4252,43 @@
             "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
             "quizId": "chapter-1",
             "submittedAt": "어제",
+            "answers": [
+              {
+                "itemId": "item-1",
+                "selectedIndex": 0,
+                "correct": true
+              }
+            ],
+            "score": 1,
+            "total": 1
+          }
+        ]
+      },
+      {
+        "attempts": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "quizId": "chapter-1",
+            "submittedAt": "2026-12-01T01:23:45.678Z",
+            "answers": [
+              {
+                "itemId": "item-1",
+                "selectedIndex": 0,
+                "correctIndex": 0,
+                "correct": true
+              }
+            ],
+            "score": 1,
+            "total": 1
+          }
+        ]
+      },
+      {
+        "attempts": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "quizId": "chapter-1",
+            "submittedAt": "2026-12-01T01:23:45.678Z",
             "answers": [
               {
                 "itemId": "item-1",
@@ -4171,13 +4310,32 @@
               {
                 "itemId": "item-1",
                 "selectedIndex": 0,
-                "correctIndex": 0
+                "correct": true,
+                "rationale": "채점 후에만 공개하는 해설"
               }
             ],
             "score": 1,
             "total": 1
           }
         ]
+      }
+    ]
+  },
+  "local-api-step-read": {
+    "good": [
+      {
+        "stepId": "chapter-1/content",
+        "read": true
+      }
+    ],
+    "bad": [
+      {
+        "stepId": "chapter-1/content",
+        "read": false
+      },
+      {
+        "stepId": "",
+        "read": true
       }
     ]
   }

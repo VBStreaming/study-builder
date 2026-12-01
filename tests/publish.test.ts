@@ -206,7 +206,8 @@ describe("textbook publication", () => {
         expect(section.markdown).not.toMatch(/<a id=|^## 참고 자료$/mu);
         const next = published.sections[j + 1];
         const end = next ? `<a id="${next.id}"></a>` : "## 참고 자료";
-        expect(content.markdown).toContain(`<a id="${id}"></a>\n\n${section.markdown}\n\n${end}`);
+        const bookSection = content.markdown.split(`<a id="${id}"></a>\n\n`)[1].split(`\n\n${end}`)[0];
+        expect(section.markdown).toBe(bookSection.replace(/\\([.:()])/g, "$1"));
         const cites = [...section.markdown.matchAll(/\[출처 (\d+)\]\(#source-([a-z0-9-]+)\)/gu)];
         const expected = new Map(cites.map(([, n, sourceId]) => {
           const { title, url, locator } = bibliography.sources.find(({ id }) => id === sourceId)!;
@@ -222,7 +223,7 @@ describe("textbook publication", () => {
 
   it("renders titles and illustrations as literal text, not as new headings, HTML, or links", async () => {
     const mock = createMockProvider();
-    const literal = "synthetic heading\n## extra <script> [label](https://example.invalid)";
+    const literal = "synthetic heading\n## extra <script> ![image](https://example.invalid) *word* x-y \\path";
     const provider: Provider = { async generate(request, signal) {
       const text = await mock.generate(request, signal);
       if (request.stage === "outline") {
@@ -240,11 +241,16 @@ describe("textbook publication", () => {
     } };
     await run({}, provider);
     const markdown = await readFile(bundlePath("chapters", "chapter-1.md"), "utf8");
-    const expected = String.raw`synthetic heading \#\# extra &lt;script&gt; \[label\]\(https\:\/\/example\.invalid\)`;
+    const expected = String.raw`synthetic heading \#\# extra &lt;script&gt; \!\[image\]\(https\:\/\/example\.invalid\) \*word\* x\-y \\path`;
     expect(markdown.split("\n")).toContain(`# ${expected}`);
     expect(markdown.split("\n")).toContain(`## ${expected}`);
     expect(markdown).toContain(`**가상 예시·질문:** ${expected}`);
-    expect(markdown).not.toMatch(/^## extra|<script>|\[label\]\(/m);
+    expect(markdown).not.toMatch(/^## extra|<script>|!\[image\]\(/m);
+    const [chapter] = (await readTextbookLesson(out)).chapters;
+    const readerText = String.raw`synthetic heading ## extra &lt;script&gt; !&#91;image&#93;(https&#58;//example.invalid) &#42;word&#42; x-y \path`;
+    const lines = chapter.steps[0].sections[0].markdown.split("\n");
+    expect(lines).toContain(`## ${readerText}`);
+    expect(lines).toContain(`**가상 예시·질문:** ${readerText}`);
   });
 
   it.each([

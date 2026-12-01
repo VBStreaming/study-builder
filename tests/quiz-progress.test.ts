@@ -20,7 +20,7 @@ async function publishedJob() {
 }
 
 describe("durable quiz progress", () => {
-  it("recovers only submitted selections and scores in chronological order, including older records", async () => {
+  it("recovers ordered selections and correctness without answer keys, including older records", async () => {
     const { id, service, quiz, answers, attempts } = await publishedJob();
     expect(await service.getQuizAttempts(id)).toEqual({ attempts: [] });
     await expect(lstat(attempts)).rejects.toMatchObject({ code: "ENOENT" });
@@ -33,7 +33,7 @@ describe("durable quiz progress", () => {
     await mkdir(attempts, { recursive: true, mode: 0o700 });
     await writeFile(join(attempts, legacyId + ".json"), legacy, { mode: 0o600 });
     await utimes(join(attempts, legacyId + ".json"), new Date(legacyTime), new Date(legacyTime));
-    const submitted = [...answers].reverse();
+    const submitted = answers.map((answer, i) => i === 0 ? answer : legacyAnswers[i]).reverse();
     const newTime = "2025-10-06T12:05:22.000Z";
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
@@ -47,10 +47,64 @@ describe("durable quiz progress", () => {
     expect(JSON.parse(await readFile(path, "utf8")).submittedAt).toBe(newTime);
     await utimes(path, new Date(0), new Date(0));
     expect(await createJobService({ root }).getQuizAttempts(id)).toEqual({ attempts: [
-      { id: legacyId, quizId: quiz.chapterId, submittedAt: legacyTime, answers: legacyAnswers, score: 0, total: answers.length },
-      { id: name.slice(0, -5), quizId: quiz.chapterId, submittedAt: newTime, answers: submitted, score: answers.length, total: answers.length },
+      {
+        id: legacyId, quizId: quiz.chapterId, submittedAt: legacyTime, score: 0, total: answers.length,
+        answers: legacyAnswers.map((answer) => ({ ...answer, correct: false })),
+      },
+      {
+        id: name.slice(0, -5), quizId: quiz.chapterId, submittedAt: newTime, score: 1, total: answers.length,
+        answers: submitted.map((answer) => ({ ...answer, correct: answer.itemId === answers[0].itemId })),
+      },
     ] });
     expect(await readFile(join(attempts, legacyId + ".json"), "utf8")).toBe(legacy);
+  });
+
+  it("records concurrent reads once and every accepted exercise action across independent services", async () => {
+    const { id, service, book } = await publishedJob();
+    const reopened = createJobService({ out: join(root, id) });
+    const lesson = await service.getLesson(id);
+    const [content, quiz, exercise] = lesson.chapters[0].steps;
+    const { exerciseId } = exercise;
+    const baseline = await reopened.getProgress(id);
+    expect(baseline).toMatchObject({ readSteps: [], runs: [] });
+    const first = "2025-10-05T12:05:22.000Z";
+    const second = "2025-10-06T12:05:22.000Z";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(first));
+      await Promise.all([
+        service.markStepRead(id, quiz.id),
+        service.markStepRead(id, content.id),
+        reopened.markStepRead(id, content.id),
+        service.submitExercise(id, exerciseId, "submit", { files: [{ path: "solution.js", content: "private-input" }], stdin: "private-stdin" }),
+        reopened.submitExercise(id, exerciseId, "submit"),
+      ]);
+      vi.setSystemTime(new Date(second));
+      await reopened.submitExercise(id, exerciseId, "run");
+    } finally {
+      vi.useRealTimers();
+    }
+    const progress = await createJobService({ root }).getProgress(id);
+    expect(progress).toEqual({
+      mastery: baseline.mastery, readSteps: [content.id, quiz.id],
+      runs: [{ exerciseId, action: "submit", at: first }, { exerciseId, action: "submit", at: first }, { exerciseId, action: "run", at: second }],
+    });
+    await expect(service.markStepRead(id, "../foreign/content")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(service.submitExercise(id, "missing", "submit")).rejects.toMatchObject({ code: "EXERCISE_NOT_FOUND" });
+    await expect(service.submitExercise(id, exerciseId, "run", {})).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    expect(await reopened.getProgress(id)).toEqual(progress);
+    for (const [kind, count] of [["read-steps", 2], ["exercise-runs", 3]] as const) {
+      const dir = join(root, id, ".study", kind, id);
+      expect((await lstat(dir)).mode & 0o077).toBe(0);
+      const names = await readdir(dir);
+      expect(names).toHaveLength(count);
+      for (const name of names) {
+        const path = join(dir, name);
+        expect((await lstat(path)).mode & 0o077).toBe(0);
+        expect(await readFile(path, "utf8")).not.toMatch(/solution\.js|private-input|private-stdin/);
+      }
+    }
+    expect(await reopened.getTextbook(id)).toEqual(book);
   });
 
   it("grades concurrent submissions from independent services and recovers all concept totals", async () => {

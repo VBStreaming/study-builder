@@ -35,10 +35,29 @@ function invalid(): never {
   throw new CheckpointError("INVALID_STAGE_OUTPUT");
 }
 
+const markdownPunctuation = /[\\`*_{}\[\]()#+\-.!|~:/@]/g;
+const escapedMarkdownPunctuation = new RegExp(`\\\\(${markdownPunctuation.source})`, "g");
+
 export function markdownText(text: string): string {
   return normalizeReviewedText(text)
-    .replace(/[\\`*_{}\[\]()#+\-.!|~:/@]/g, "\\$&")
+    .replace(markdownPunctuation, "\\$&")
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function readerSectionMarkdown(markdown: string): string {
+  // Only escaped characters came from authored text. Keep generated headings, labels
+  // and citations intact, and keep authored links/images, emphasis and lists literal.
+  return markdown.split("\n").map((line) => line.replace(escapedMarkdownPunctuation, (match, char: string, at: number) => {
+    const next = line[at + match.length];
+    const blockMarker = (at === 0 && "#-+".includes(char) && (!next || next === " " || next === "\\"))
+      || (".)".includes(char) && next === " " && at <= 9 && /^\d+$/.test(line.slice(0, at)))
+      || (char === "#" && line.startsWith("## ") && line[at - 1] === " " && /^(?:\\#)+$/.test(line.slice(at)));
+    const urlMarker = (char === ":" && line.startsWith("\\/\\/", at + match.length))
+      || (char === "." && line.slice(Math.max(0, at - 3), at).toLowerCase() === "www");
+    const literalSlash = char === "\\" && (!next || /[\p{P}\p{S}]/u.test(next));
+    return "[]*_`~|@".includes(char) || blockMarker || urlMarker || literalSlash
+      ? `&#${char.charCodeAt(0)};` : char;
+  })).join("\n");
 }
 
 function promptKey(text: string): string {
@@ -90,7 +109,7 @@ export function lessonSections(
       const { title, url, locator } = source;
       return { sourceId, title, url, locator, n: sourceNumber(numbers, sourceId) };
     });
-    return { id, title, markdown, mastery, references };
+    return { id, title, markdown: readerSectionMarkdown(markdown), mastery, references };
   });
 }
 

@@ -33,7 +33,7 @@ The header badge shows the active mode (`목 데이터` / `로컬 API`).
 
 - HTTP: the dev server proxies `/api` to `http://127.0.0.1:4317` (override with `SB_API_TARGET=http://host:port npm run dev`, or set `VITE_API_BASE` to call an absolute origin directly — the API then needs CORS).
 - Mock: serves responses recorded from the real local API (`src/mock/fixtures/{packs,msa-beginner,msa-backend}.json`: outline, lesson, baseline progress and the answer key; `errors.json`: the server's error bodies and Korean messages). `MockApi` simulates jobs (7 stages), both approval gates (3/7 `curriculum`, 6/7 `assessments`), failure/retry (same id, resumes from the failed stage), quiz attempts with history (`/quiz-attempts`), mastery, and run/submit validation in localStorage with the server's rules. Two demo 학습서 are always in ‘내 학습서’.
-  - The mock-only “실패” switch: 재시도 가능 → `PROVIDER_TIMEOUT` at `drafts` (retryable); 재시도 불가 → `UNSUPPORTED_CLAIM` at `drafts`. A topic without a pack is accepted and fails at `request` with `SOURCE_PACK_REQUIRED` (not retryable), as on the server.
+  - The mock-only “실패” switch: 재시도 가능 → `PROVIDER_TIMEOUT` at `drafts` (retryable); 재시도 불가 → `UNSUPPORTED_CLAIM` at `drafts`. A topic without a pack returns 400 `SOURCE_PACK_REQUIRED` on creation. The form displays the Korean error and the library keeps its existing jobs.
   - Refresh fixtures: in a built scratch copy of the repo run `node apps/web/scripts/fault-api.mjs` (mock provider, synthetic vault only, fault flags in `/tmp/sb-fault`), then `FAULTS=/tmp/sb-fault node scripts/sync-fixtures.mjs`. Plain `serve` also works; the two failure bodies are then kept from the previous recording.
 
 ## API (docs/api/local-api.md)

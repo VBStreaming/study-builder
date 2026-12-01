@@ -10,9 +10,11 @@ The local HTTP API uses `generation-job` for job details and each entry in
 `local-api-jobs`. API creation defaults to outline review, with optional
 publish review. Both awaiting states include the last completed stage and
 fractional progress. Job failures and HTTP errors include a Korean message.
-The lesson contract carries ordered section Markdown, mastery evidence, and
-citation records. Quiz attempt history contains only the submitted selections,
-score, total, identity, and time. Exercise run and submit share the
+Draft review and published lessons share the lesson contract, including
+ordered section Markdown, mastery evidence, and citation records. Quiz
+attempt history includes each submitted selection and its `correct` flag,
+plus score, total, identity, and time. Progress includes mastery, marked
+step IDs, and timestamped exercise actions. Exercise run and submit share the
 `local-api-exercise-submission` JSON body contract and the
 `local-api-exercise-run` response. The service additionally enforces UTF-8
 byte budgets documented in [the local API reference](../../docs/api/local-api.md).

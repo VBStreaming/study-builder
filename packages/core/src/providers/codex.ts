@@ -39,7 +39,9 @@ const fixedArgs = [
   "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral",
   "--ignore-user-config", "--ignore-rules", "--strict-config",
 ] as const;
-const requiredFlags = [...fixedArgs.filter((arg) => arg.startsWith("-")), "--model", "--output-last-message", "-c"];
+export const CODEX_REQUIRED_FLAGS = Object.freeze([
+  ...fixedArgs.filter((arg) => arg.startsWith("-")), "--model", "--output-last-message", "-c",
+]);
 
 /** Capabilities of the supplied executable and model for this exact invocation. */
 export interface CodexCapabilities {
@@ -108,7 +110,7 @@ export function createCodexProvider(options: CodexProviderOptions): Provider {
   const parsed = optionsSchema.safeParse(options);
   if (!parsed.success) throw new ProviderFault("INVALID_PROVIDER_INPUT");
   const { capabilities, driver, executable, model, timeoutMs } = parsed.data;
-  if (!requiredFlags.every((flag) => capabilities.flags.includes(flag))
+  if (!CODEX_REQUIRED_FLAGS.every((flag) => capabilities.flags.includes(flag))
     || !capabilities.sandboxModes.includes("read-only")
     || !capabilities.approvalPolicies.includes("never")
     || !CODEX_CONFIG_OVERRIDES.every((setting) => capabilities.configOverrides.includes(setting))) {
