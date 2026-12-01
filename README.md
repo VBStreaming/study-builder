@@ -84,6 +84,8 @@ repository change supplies the backend, not a UI or live model adapters.
 
 ## Verify
 
+See the [operator guide](docs/operator.md) for the offline release check, expected book contents and CLI failure codes.
+
 ```sh
 npm run typecheck
 npm test
