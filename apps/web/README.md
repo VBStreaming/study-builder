@@ -34,25 +34,31 @@ The header badge shows the active mode (`목 데이터` / `로컬 API`).
   - Failure/retry: tick “목 모드: 인용 검증 단계에서 실패시키기” on the form (or open with `?mockFail=1`). A topic that matches no pack fails at `request` with `UNKNOWN_TOPIC`.
   - Refresh fixtures: `npm run fixtures` (reads `/workspace/sb-demo/packages/core/demo-out`, or `SB_DEMO_OUT=...`). Only synthetic outputs — never point this at a real vault run.
 
-## Assumed API shapes (to align with docs/api/local-api.md)
+## API alignment (docs/api/local-api.md, main 5243085 S10b)
 
-The client normalises tolerantly; these are the shapes it sends/expects:
+Verified against the real server (`npm run study-builder -- serve --port 4317` on main 75f20e2) with `E2E_API=http npm run e2e`.
 
-| Call | Sent | Expected |
+| Call | GUI sends | Server returns (handled) |
 |---|---|---|
-| `GET /api/packs` | – | `[{id, version, title?, topicAliases, concepts:[{id,label|title}]}]` or `{packs:[…]}` |
-| `POST /api/jobs` | `{topic, level?, vaultPath?, consent?}` | `{id, status}` |
-| `GET /api/jobs/:id` | – | `{id, status: queued|running|succeeded|failed, stage, progress (0..1 or 0..100), topic?, level?, vaultPath?, error?: {code, message, stage?}}` |
-| `GET /api/jobs/:id/textbook` | – | 409 while not ready; otherwise `{manifest, files: {"chapters/chapter-1.md": "...", "quizzes/chapter-1.json": {...}, ...}}`, or `{manifest, chapters, quizzes, exercises, sources}` keyed by chapter id/path, or a manifest with inline markdown |
-| `POST /api/jobs/:id/quiz/:quizId/answers` | `{answers: [{itemId, selectedIndex}]}` | `{score, total, items|results: [{itemId, correct, correctIndex?, rationale?}]}` |
+| `GET /api/packs` | – | `{packs:[{id, topics, concepts:[{id,label,aliases}]}]}` (bundle fixtures use `topicAliases`; both accepted) |
+| `POST /api/jobs` | `{topic, level, vaultPath?, consent?}`; level ∈ `beginner|intermediate|advanced` | 202 `{id, status:"queued"}` |
+| `GET /api/jobs/:id` | – | `{id, status: queued|running|done|failed, stage, progress 0..1, error?: {code, retryable}}` (`done` → 완료; codes mapped to Korean text) |
+| `GET /api/jobs/:id/textbook` | – | 409 `NOT_READY` until done; then `{manifest, chapters:[{id,title,markdown,mastery,sections}], quizzes:[…], exercises:[…]}` |
+| `POST /api/jobs/:id/quiz/:quizId/answers` | `{answers:[{itemId, selectedIndex}]}` (quizId = `quizzes[].id` = chapter id) | `{quizId, score, total, results:[{itemId, selectedIndex, correctIndex, correct, rationale}]}` |
 
-`quizId` = chapter id (bundles' quiz files have no own id). Retry = a new `POST /api/jobs` with the same input (there is no retry endpoint). Practice run has no endpoint yet; the client returns `not_implemented`.
+Notes:
+- The dev proxy sets `Host` to the target and strips the browser `Origin` (the server only allows no Origin or exactly `http://localhost:5173`; otherwise 403 `FORBIDDEN_ORIGIN`).
+- The server accepts only the synthetic vault selector `fixtures/vault-backend-student`; other paths → 400 `INVALID_REQUEST`.
+- Retry = a new `POST /api/jobs` with the same input (no retry endpoint; `retryable` is shown but does not block).
+- Practice run has no endpoint yet; the client returns `not_implemented`.
+- Exercise shape: bundle fixtures use `examples`/`criteria: string[]`/`hiddenSetId`/`starterFiles[].text`/`deliverable: string`; the API uses `publicExamples`/`criteria: [{description}]`/`hiddenSetId + hiddenCaseCount`/`starterFiles[].content`/`deliverable: {entry, functionName}`/`limits`. Both are normalised.
 
 ## Checks
 
 ```bash
 npm run dev &                 # in another shell
 npm run e2e                   # playwright-core + /usr/bin/google-chrome, mock mode
+E2E_API=http npm run e2e      # against a running local API (generate → read → grade → practice, failure)
 SHOTS=/workspace/design/study-builder/gui-shots npm run e2e   # also writes review screenshots there
 ```
 

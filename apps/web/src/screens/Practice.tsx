@@ -85,6 +85,12 @@ export default function PracticeView({ jobId, chapterId }: { jobId: string; chap
           <p>{p.deliverable}</p>
           <h3>채점 기준</h3>
           <ul className="criteria">{p.criteria.map((c, i) => <li key={i} dangerouslySetInnerHTML={{ __html: c.replace(/[&<>]/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[m]!).replace(/`([^`]+)`/g, "<code>$1</code>") }} />)}</ul>
+          {p.limits ? (
+            <>
+              <h3>실행 제한</h3>
+              <p className="muted small">{[p.limits.timeMs ? `시간 ${p.limits.timeMs / 1000}초` : "", p.limits.memoryMb ? `메모리 ${p.limits.memoryMb}MB` : "", p.limits.network ? "네트워크 허용" : "네트워크 차단"].filter(Boolean).join(" · ")}</p>
+            </>
+          ) : null}
           <h3>숨김 테스트</h3>
           <p className="muted small">
             {p.hiddenSet ? <>세트 <span className="mono">{p.hiddenSet.id.slice(0, 12)}…</span>{p.hiddenSet.caseCount != null ? ` · ${p.hiddenSet.caseCount}개` : " · 개수 비공개"}</> : "없음"}. 숨김 케이스는 채점기에만 있고 화면에는 보이지 않습니다.

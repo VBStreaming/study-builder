@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useApi } from "../App";
 import type { Evidence, MasteryLevel } from "../api/types";
-import { MASTERY_CLASS, MASTERY_LABEL, noteDir, noteTitle } from "../lib/labels";
+import { MASTERY_CLASS, MASTERY_LABEL, noteDir, noteTitle, reasonLabel } from "../lib/labels";
 
 export function Chip({ kind = "chip-neutral", children, dot = true }: { kind?: string; children: ReactNode; dot?: boolean }) {
   return <span className={`chip ${kind}`}>{dot && <i className="dot" aria-hidden />}{children}</span>;
@@ -73,7 +73,7 @@ export function EvidenceList({ evidence }: { evidence: Evidence[] }) {
           <div className="evidence-title">{noteTitle(e.notePath)}</div>
           <div className="evidence-tags">
             {e.concept ? <span className="tag mono">{e.concept}</span> : null}
-            {e.reason ? <span className="tag tag-muted">{e.reason}</span> : null}
+            {e.reason ? <span className="tag tag-muted" title={e.reason}>{reasonLabel(e.reason)}</span> : null}
           </div>
         </div>
       ))}

@@ -33,6 +33,49 @@ async function tapTargets(page) {
     }).filter((x) => x.h < 44 || x.w < 44));
 }
 
+/* ---------- HTTP mode (local API on 127.0.0.1:4317): generate, read, grade ---------- */
+if (API === "http") {
+  const page = await newPage({ width: 1194, height: 834 }, true);
+  for (const vault of [false, true]) {
+    await page.goto(url("/"));
+    await page.getByRole("button", { name: "MSA", exact: true }).click();
+    if (vault) {
+      await page.getByText("Obsidian 볼트 폴더 연결").click();
+      await page.fill("input[name=vaultPath]", "fixtures/vault-backend-student");
+      await page.locator("input[name=consent]").check();
+    }
+    await page.getByRole("button", { name: /학습서 생성/ }).click();
+    await page.waitForURL(/#\/read\/.+\/chapter-1/, { timeout: 60000 });
+    await page.locator(".section, .folded").first().waitFor();
+    assert.equal(await page.locator(".folded").count() > 0, vault, `http vault=${vault} folded`);
+    if (vault) await shot(page, "http-landscape-reading");
+    await page.getByRole("link", { name: /퀴즈 풀기/ }).click();
+    const cards = page.locator(".q-card");
+    await cards.first().waitFor();
+    for (let i = 0; i < await cards.count(); i++) await cards.nth(i).locator(".option").nth(1).click();
+    await page.getByRole("button", { name: "채점하기" }).click();
+    await page.locator(".score").waitFor();
+    assert.ok(await page.locator(".option.is-answer").count() >= 1, "server returned correctIndex");
+    if (vault) await shot(page, "http-landscape-quiz");
+    await page.getByRole("link", { name: "실습 보기" }).first().click();
+    await page.locator(".editor textarea").waitFor();
+    assert.match(await page.locator(".guide").innerText(), /decide/);
+    assert.ok(await page.locator(".criteria li").count() >= 1, "criteria rendered");
+    if (vault) await shot(page, "http-landscape-practice");
+    log(`http vault=${vault} ok`);
+  }
+  await page.goto(url("/"));
+  await page.fill("input[name=topic]", "양자역학");
+  await page.getByRole("button", { name: /학습서 생성/ }).click();
+  await page.locator(".fail-card").waitFor({ timeout: 20000 });
+  assert.match(await page.locator(".fail-card").innerText(), /SOURCE_PACK_REQUIRED/);
+  log("http failure ok");
+  await browser.close();
+  if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
+  console.log("E2E OK (http)");
+  process.exit(0);
+}
+
 /* ---------- iPad portrait: input -> progress -> reading -> quiz ---------- */
 {
   const page = await newPage({ width: 834, height: 1194 }, true);
@@ -42,7 +85,7 @@ async function tapTargets(page) {
   await page.getByRole("button", { name: "MSA", exact: true }).click();
   await page.getByText("기초 있음").click();
   await page.getByText("Obsidian 볼트 폴더 연결").click();
-  await page.fill("input[name=vaultPath]", "fixtures/vaults/synthetic");
+  await page.fill("input[name=vaultPath]", "fixtures/vault-backend-student");
   assert.equal(await page.getByRole("button", { name: /학습서 생성/ }).isDisabled(), true, "consent required");
   await page.locator("input[name=consent]").check();
   await shot(page, "ipad-portrait-1-input");
@@ -94,7 +137,7 @@ async function tapTargets(page) {
   await page.fill("input[name=topic]", "양자역학");
   await page.getByRole("button", { name: /학습서 생성/ }).click();
   await page.locator(".fail-card").waitFor({ timeout: 10000 });
-  assert.match(await page.locator(".fail-card").innerText(), /UNKNOWN_TOPIC/);
+  assert.match(await page.locator(".fail-card").innerText(), /SOURCE_PACK_REQUIRED/);
   log("unknown topic ok");
   await page.context().close();
 }

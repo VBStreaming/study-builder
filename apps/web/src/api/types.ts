@@ -30,6 +30,7 @@ export interface JobError {
   code: string;
   message: string;
   stage?: string | null;
+  retryable?: boolean;
 }
 
 export interface Job {
@@ -120,6 +121,7 @@ export interface Practice {
   examples: PracticeExample[];
   starterFiles: { path: string; text: string }[];
   hiddenSet: { id: string; caseCount: number | null } | null;
+  limits: { timeMs: number | null; memoryMb: number | null; network: boolean } | null;
   adapter: string | null;
 }
 

@@ -107,7 +107,7 @@ export default function JobProgress({ jobId }: { jobId: string }) {
               <div className="fail-card" role="alert">
                 <h2>{current?.label ?? "생성"} 중 문제가 생겼습니다</h2>
                 <p>{job.error?.message ?? "알 수 없는 오류"}</p>
-                <p className="muted small">오류 코드 <span className="mono">{job.error?.code ?? "ERROR"}</span>. 같은 주제·수준·볼트 설정으로 새 작업을 만들어 다시 시도합니다. 볼트 원문은 이 화면에도, 재시도에도 쓰이지 않습니다.</p>
+                <p className="muted small">오류 코드 <span className="mono">{job.error?.code ?? "ERROR"}</span>{job.error?.retryable === false ? " · 서버가 재시도 불가로 표시함" : ""}. 같은 주제·수준·볼트 설정으로 새 작업을 만들어 다시 시도합니다. 볼트 원문은 이 화면에도, 재시도에도 쓰이지 않습니다.</p>
                 <div className="btn-row">
                   <button className="btn btn-primary" onClick={retry} disabled={retrying}><Icon name="reset" size={18} />{retrying ? "다시 요청 중…" : "다시 시도"}</button>
                   <a className="btn" href="#/">주제 바꾸기</a>

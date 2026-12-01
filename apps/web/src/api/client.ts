@@ -103,13 +103,17 @@ function normPractice(v: unknown, chapterId: string): Practice | null {
     chapterId: str(v.chapterId, chapterId),
     title: str(v.title),
     problem: str(v.problem),
-    deliverable: str(v.deliverable),
+    deliverable: isObj(v.deliverable)
+      ? `${str(v.deliverable.entry, "시작 파일")}${str(v.deliverable.functionName) ? `의 ${str(v.deliverable.functionName)} 함수` : ""}를 완성하세요.`
+      : str(v.deliverable),
+    limits: isObj(v.limits) ? { timeMs: num(v.limits.timeMs) || null, memoryMb: num(v.limits.memoryMb) || null, network: v.limits.network === true } : null,
     language: str(v.language, isObj(v.runtime) ? str(v.runtime.language) : "text"),
-    criteria: strs(v.criteria),
+    // bundle: string[]; practice-spec v1 / local API: [{id, description, measure}]
+    criteria: arr(v.criteria).map((c) => (typeof c === "string" ? c : isObj(c) ? str(c.description, str(c.text)) : "")).filter(Boolean),
     conceptIds: strs(v.conceptIds),
     examples,
     starterFiles: files,
-    hiddenSet: hiddenId ? { id: hiddenId, caseCount: hs && typeof hs.caseCount === "number" ? hs.caseCount : null } : null,
+    hiddenSet: hiddenId ? { id: hiddenId, caseCount: hs && typeof hs.caseCount === "number" ? hs.caseCount : typeof v.hiddenCaseCount === "number" ? v.hiddenCaseCount : null } : null,
     adapter: isObj(v.adapter) ? `${str(v.adapter.id)}@${num(v.adapter.version, 1)}` : null,
   };
 }
@@ -237,10 +241,24 @@ export function jobFromApi(body: unknown, fallbackId = ""): Job {
     level: typeof j.level === "string" ? j.level : null,
     vaultPath: typeof j.vaultPath === "string" ? j.vaultPath : null,
     error: err == null ? null : isObj(err)
-      ? { code: str(err.code, "ERROR"), message: str(err.message, "알 수 없는 오류"), stage: typeof err.stage === "string" ? err.stage : null }
+      ? { code: str(err.code, "ERROR"), message: str(err.message, errorMessage(str(err.code))), stage: typeof err.stage === "string" ? err.stage : null, retryable: typeof err.retryable === "boolean" ? err.retryable : undefined }
       : { code: "ERROR", message: String(err) },
     createdAt: typeof j.createdAt === "string" ? j.createdAt : undefined,
   };
+}
+
+const ERROR_TEXT: Record<string, string> = {
+  NOT_READY: "학습서가 아직 준비되지 않았습니다.",
+  INVALID_ANSWERS: "답안 형식이 올바르지 않습니다.",
+  INTERNAL_ERROR: "서버 내부 오류가 발생했습니다.",
+  UNKNOWN_TOPIC: "이 주제에 맞는 검토된 주제 팩이 없습니다.",
+  SOURCE_PACK_REQUIRED: "이 주제에 맞는 검토된 주제 팩이 없습니다. 지금은 MSA 팩만 있습니다.",
+  INVALID_REQUEST: "요청 형식이 올바르지 않습니다. 볼트 경로나 수준 값을 확인해 주세요.",
+  FORBIDDEN_ORIGIN: "로컬 API가 이 주소의 요청을 거부했습니다.",
+};
+/** The local API sends `{code, retryable}` without a message; map known codes to Korean text. */
+export function errorMessage(code: string): string {
+  return ERROR_TEXT[code] ?? `생성이 멈췄습니다 (${code || "ERROR"}).`;
 }
 
 function quizResultFromApi(quizId: string, answers: QuizAnswer[], body: unknown): QuizResult {
@@ -274,7 +292,7 @@ export function gradeLocally(quiz: Quiz, answers: QuizAnswer[]): QuizResult {
 
 function normPack(v: unknown): Pack | null {
   if (!isObj(v)) return null;
-  const aliases = strs(v.topicAliases ?? v.aliases);
+  const aliases = strs(v.topicAliases ?? v.topics ?? v.aliases);
   return {
     id: str(v.id),
     version: num(v.version, 1),
@@ -292,7 +310,8 @@ const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(
 
 class HttpError extends Error {
   constructor(readonly status: number, readonly body: unknown) {
-    super(isObj(body) && isObj(body.error) ? str(body.error.message, `HTTP ${status}`) : `HTTP ${status}`);
+    const e = isObj(body) && isObj(body.error) ? body.error : null;
+    super(e ? str(e.message, `${errorMessage(str(e.code))} (HTTP ${status} ${str(e.code)})`) : `HTTP ${status}`);
   }
 }
 
@@ -436,7 +455,7 @@ const STAGE_MS = Number(new URLSearchParams(location.search).get("stageMs") ?? 9
 
 export const DEMO_JOBS: { id: string; fixture: FixtureName; subtitle: string; personalized: boolean; level: string }[] = [
   { id: "demo-msa-beginner", fixture: "msa-beginner", subtitle: "볼트 없음 · 모든 섹션 새 내용", personalized: false, level: "beginner" },
-  { id: "demo-msa-backend", fixture: "msa-backend", subtitle: "합성 볼트 연결 · 대출 서비스 맥락", personalized: true, level: "backend" },
+  { id: "demo-msa-backend", fixture: "msa-backend", subtitle: "합성 볼트 연결 · 대출 서비스 맥락", personalized: true, level: "intermediate" },
 ];
 
 let failNext = new URLSearchParams(location.search).get("mockFail") === "1";
@@ -471,7 +490,7 @@ class MockApi implements StudyApi {
       fixture: pack ? (input.vaultPath ? "msa-backend" : "msa-beginner") : null,
       failAt: null,
     };
-    if (!pack) Object.assign(rec, { failAt: "request", failCode: "UNKNOWN_TOPIC", failMessage: `'${topic}'에 맞는 검토된 주제 팩이 없습니다. 지금은 MSA 팩만 있습니다.` });
+    if (!pack) Object.assign(rec, { failAt: "request", failCode: "SOURCE_PACK_REQUIRED", failMessage: `'${topic}'에 맞는 검토된 주제 팩이 없습니다. 지금은 MSA 팩만 있습니다.` });
     else if (failNext) Object.assign(rec, { failAt: "verification", failCode: "PROVIDER_TIMEOUT", failMessage: "인용 검증 중 응답이 끊겼습니다. (목 모드 시뮬레이션)" });
     failNext = false;
     this.save([rec, ...this.jobs()]);
@@ -479,7 +498,7 @@ class MockApi implements StudyApi {
   }
   async getJob(id: string): Promise<Job> {
     const demo = DEMO_JOBS.find((d) => d.id === id);
-    if (demo) return { id, status: "succeeded", stage: "publish", progress: 1, topic: "MSA", level: demo.level, vaultPath: demo.personalized ? "fixtures/vaults/synthetic" : null, error: null };
+    if (demo) return { id, status: "succeeded", stage: "publish", progress: 1, topic: "MSA", level: demo.level, vaultPath: demo.personalized ? "fixtures/vault-backend-student" : null, error: null };
     const rec = this.jobs().find((j) => j.id === id);
     if (!rec) throw new Error("작업을 찾을 수 없습니다.");
     const elapsed = Date.now() - rec.createdAt - 400; // brief queued phase

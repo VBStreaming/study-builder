@@ -91,7 +91,7 @@ export default function Home() {
                 <div className="vault-fields">
                   <label className="field">
                     <span className="field-label"><Icon name="folder" size={16} /> 볼트 폴더 경로</span>
-                    <input className="input mono" name="vaultPath" value={vaultPath} onChange={(e) => setVaultPath(e.target.value)} placeholder="fixtures/vaults/synthetic" autoComplete="off" spellCheck={false} />
+                    <input className="input mono" name="vaultPath" value={vaultPath} onChange={(e) => setVaultPath(e.target.value)} placeholder="fixtures/vault-backend-student" autoComplete="off" spellCheck={false} />
                   </label>
                   <label className="check consent">
                     <input type="checkbox" name="consent" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -110,7 +110,7 @@ export default function Home() {
 
             {error ? <p className="form-error" role="alert">{error}</p> : null}
             <div className="form-actions">
-              <span className="muted small">{useVault && !vaultOk ? "볼트 경로와 읽기 전용 동의가 필요합니다." : "생성은 백그라운드 작업으로 진행됩니다."}</span>
+              <span className="muted small">{useVault && !vaultOk ? "볼트 경로와 읽기 전용 동의가 필요합니다." : useVault && api.mode === "http" ? "로컬 API는 지금 합성 볼트(fixtures/vault-backend-student)만 받습니다." : "생성은 백그라운드 작업으로 진행됩니다."}</span>
               <button className="btn btn-primary" type="submit" disabled={!canSubmit}>{busy ? "요청 중…" : "학습서 생성"}<Icon name="arrow" size={18} /></button>
             </div>
           </form>
