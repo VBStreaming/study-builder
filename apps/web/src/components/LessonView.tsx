@@ -7,15 +7,17 @@ import { EvidenceList, Icon, MasteryChip } from "./ui";
 
 /** Shared lesson renderers: the lesson player (/lesson) and the read-only publish review (/draft). */
 
-/** Links to another chapter's published file (e.g. `./chapter-1.md` in an intro) open that chapter instead. */
-const CHAPTER_FILE = /^\.\/([a-z0-9-]+)\.md$/;
-export function Md({ md, className = "", onChapter }: { md: string; className?: string; onChapter?: (chapterId: string) => void }) {
+/** Step links from the API (`#step/<stepId>`, e.g. `#step/chapter-1/content`) open that step. */
+const STEP_LINK = "#step/";
+/** A published-file link the API left unresolved (`[label](./x.md)`) reads as its label, the same rule the API applies. */
+const plainFileLinks = (md: string) => md.replace(/(?<!!)\[([^[\]\n]*)\]\(\.\/[^\s()]+\.md\)/g, "$1");
+export function Md({ md, className = "", onStep }: { md: string; className?: string; onStep?: (stepId: string) => void }) {
   const click = (e: MouseEvent<HTMLElement>) => {
-    const m = (e.target as HTMLElement).closest("a")?.getAttribute("href")?.match(CHAPTER_FILE);
-    if (m) { e.preventDefault(); onChapter?.(m[1]!); return; }
+    const h = (e.target as HTMLElement).closest("a")?.getAttribute("href");
+    if (h?.startsWith(STEP_LINK)) { e.preventDefault(); onStep?.(decodeURIComponent(h.slice(STEP_LINK.length))); return; }
     handleAnchorClick(e);
   };
-  return <div className={`prose ${className}`} onClick={click} dangerouslySetInnerHTML={{ __html: renderMarkdown(md) }} />;
+  return <div className={`prose ${className}`} onClick={click} dangerouslySetInnerHTML={{ __html: renderMarkdown(plainFileLinks(md)) }} />;
 }
 
 function References({ refs, anchored }: { refs: Reference[]; anchored: Set<string> }) {
@@ -53,14 +55,14 @@ function SectionMeta({ section, anchored }: { section: LessonSection; anchored: 
   );
 }
 
-/** Chapter `intro` (drawn only when non-empty), optional `objectives`, then `sections[]`: mastery chip, Markdown, evidence, references; known sections folded. */
-export function ChapterBody({ step, footer, onChapter }: { step: ContentStep; footer?: ReactNode; onChapter?: (chapterId: string) => void }) {
+/** Chapter `intro` (drawn only when non-empty), optional `objectives`, then `sections[]` (the step's full `markdown` is never rendered: it keeps the published file's relative links): mastery chip, Markdown, evidence, references; known sections folded. */
+export function ChapterBody({ step, footer, onStep }: { step: ContentStep; footer?: ReactNode; onStep?: (stepId: string) => void }) {
   const { intro, objectives } = step.chapter;
   const anchored = new Set<string>();
   return (
     <article className="reading">
       <h1 className="r-title">{step.chapter.title}</h1>
-      {intro ? <Md className="r-intro" md={intro} onChapter={onChapter} /> : null}
+      {intro ? <Md className="r-intro" md={intro} onStep={onStep} /> : null}
       {objectives?.length ? (
         <section className="r-objectives" aria-label="학습 목표">
           <h2>학습 목표</h2>
@@ -71,19 +73,18 @@ export function ChapterBody({ step, footer, onChapter }: { step: ContentStep; fo
         if (sec.mastery.level === "known") return (
           <details key={sec.id} className="fold fold-known" data-section={sec.id} data-mastery="known" id={sec.id}>
             <summary><Icon name="chevR" size={16} /><b>{MASTERY_LABEL.known}</b><span>{sec.title}</span></summary>
-            <Md md={sec.markdown.replace(/^##\s+.+\n/, "")} />
+            <Md md={sec.markdown.replace(/^##\s+.+\n/, "")} onStep={onStep} />
             <SectionMeta section={sec} anchored={anchored} />
           </details>
         );
         return (
           <section key={sec.id} className="r-section" data-section={sec.id} data-mastery={sec.mastery.level} id={sec.id}>
             <div className="r-sec-chip"><MasteryChip level={sec.mastery.level} /></div>
-            <Md md={sec.markdown} />
+            <Md md={sec.markdown} onStep={onStep} />
             <SectionMeta section={sec} anchored={anchored} />
           </section>
         );
       })}
-      {!step.sections.length ? <Md md={step.markdown} onChapter={onChapter} /> : null}
       {footer}
     </article>
   );

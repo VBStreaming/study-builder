@@ -24,6 +24,17 @@ const expected4xx = (method, path, st) => st === 409 && method === "GET" && /\/a
 
 async function newPage(viewport, touch) {
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: touch, isMobile: false, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+  // Keepalive requests sent while a page unloads are not reported to Playwright; log them in sessionStorage (survives reloads).
+  await ctx.addInitScript(() => {
+    const f = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (init?.keepalive) {
+        const log = JSON.parse(sessionStorage.getItem("e2e.keepalive") ?? "[]");
+        sessionStorage.setItem("e2e.keepalive", JSON.stringify([...log, `${init.method ?? "GET"} ${String(input)}`]));
+      }
+      return f(input, init);
+    };
+  });
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => {
@@ -177,6 +188,7 @@ async function scenario(name, viewport, touch) {
   assert.equal(await page.locator(".reading .r-intro").count(), 1, "intro drawn");
   assert.match(await page.locator(".r-intro").innerText(), /적용 맥락/);
   assert.equal(await page.locator(".r-objectives li").count(), 2, "objectives listed");
+  assert.doesNotMatch(await page.locator(".reading").innerText(), /목표:/, "section goal lines dropped when objectives exist");
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, `${name}-4a-chapter-intro-objectives`);
   await sec.scrollIntoViewIfNeeded();
@@ -307,6 +319,10 @@ async function scenario(name, viewport, touch) {
   await page.locator(`a.tree-step[data-step="${ch2}"]`).click();
   await waitStep(page, "content");
   assert.match(await page.locator(".r-intro").innerText(), /먼저 읽을 장/);
+  // chapter links arrive as #step/<chapterId>/content with the chapter title; no published-file links are drawn
+  assert.equal(await page.locator('.r-intro a[href="#step/chapter-1/content"]').innerText(), "REST API의 리소스");
+  assert.equal(await page.locator('.reading a[href$=".md"]').count(), 0, "no ./x.md links");
+  assert.doesNotMatch(await page.locator(".reading").innerText(), /목표:/);
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot(page, `${name}-4d-chapter-intro`);
   await page.locator(".lhead").getByRole("button", { name: "이전" }).click();
@@ -316,9 +332,9 @@ async function scenario(name, viewport, touch) {
   // the intro's chapter link opens that chapter in the player
   await page.goto(url(`/learn/${encodeURIComponent(jobId)}/${encodeURIComponent(ch2)}`));
   await waitStep(page, "content");
-  await page.locator('.r-intro a[href="./chapter-1.md"]').click();
+  await page.locator('.r-intro a[href="#step/chapter-1/content"]').click();
   await waitStep(page, "content");
-  assert.ok(idFromUrl(page).startsWith(`${ch1}/`), "intro link opens chapter 1");
+  assert.equal(idFromUrl(page), `${ch1}/content`, "intro link opens chapter 1");
 
   /* knowledge level from GET /progress */
   await page.goto(url(`/knowledge/${encodeURIComponent(jobId)}`));
@@ -338,6 +354,28 @@ async function scenario(name, viewport, touch) {
   assert.equal(await page.locator(".reading .r-intro").count(), 0, "empty intro not drawn");
   assert.equal(await page.locator(".r-objectives li").count(), 2);
   await shot(page, `${name}-7b-lesson-no-intro`);
+
+  /* closing/reloading the tab: one keepalive read for the content step on screen (no navigation inside the app) */
+  await page.evaluate(() => sessionStorage.removeItem("e2e.keepalive"));
+  const firstId = idFromUrl(page);
+  await page.reload();
+  await waitStep(page, "content");
+  await page.reload();
+  await waitStep(page, "content");
+  const exitReads = await page.evaluate(() => JSON.parse(sessionStorage.getItem("e2e.keepalive") ?? "[]"));
+  const readNow = await page.evaluate(async ({ jid, api }) => api === "http"
+    ? (await (await fetch(`/api/jobs/${encodeURIComponent(jid)}/progress`)).json()).readSteps
+    : JSON.parse(localStorage.getItem("sb.mock.jobs.v5") ?? "[]").find((j) => j.id === jid)?.readSteps, { jid: r, api: API });
+  assert.deepEqual(readNow, [firstId], "pagehide recorded the step read");
+  if (API === "http") assert.deepEqual(exitReads, [`POST /api/jobs/${encodeURIComponent(r)}/steps/${encodeURIComponent(firstId)}/read`], "one keepalive read request");
+  else assert.deepEqual(exitReads, [], "mock records the read without a request");
+  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
+  await page.locator(`a.tree-step[data-step="${firstId}"]`).waitFor();
+  await page.goto(url(`/learn/${encodeURIComponent(r)}/${encodeURIComponent(firstId.replace("/content", "/quiz"))}`));
+  await waitStep(page, "quiz");
+  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
+  await page.locator(`a.tree-step.is-done[data-step="${firstId}"]`).waitFor();
+  await shot(page, `${name}-7c-pagehide-read`);
   assert.ok(page.url().includes(`/learn/${encodeURIComponent(r)}/`), "same job id after retry");
   if (API === "http") assert.equal(posted(`/api/jobs/${r}/retry`).at(-1)?.st, 202, "retry 202");
 
@@ -388,6 +426,22 @@ if (rejection) {
   const response = await rejection;
   assert.equal(response.status(), 400);
   assert.deepEqual((await response.json()).error, { code: "SOURCE_PACK_REQUIRED", retryable: false, message: await alert.innerText() });
+}
+
+/* an unresolved ./x.md link is plain text (http: the lesson response is patched in the browser only) */
+if (API === "http") {
+  await desk.route("**/api/jobs/*/lesson", async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    const sec = body.chapters[0].steps[0].sections.at(-1);
+    sec.markdown += "\n\n[모르는 장](./chapter-9.md)";
+    await route.fulfill({ response: res, json: body });
+  });
+  await desk.goto(url(`/learn/${encodeURIComponent(deskJob)}/chapter-1%2Fcontent`));
+  await waitStep(desk, "content");
+  await desk.getByText("모르는 장").first().waitFor({ state: "attached" });
+  assert.equal(await desk.locator('.reading a[href$=".md"]').count(), 0, "unknown chapter link is plain text");
+  await desk.unroute("**/api/jobs/*/lesson");
 }
 
 /* viewer settings + dark mode on desktop */

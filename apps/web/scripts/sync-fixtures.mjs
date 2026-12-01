@@ -61,7 +61,15 @@ for (const d of DEMOS) {
   const outline = await api(`/api/jobs/${id}/outline`);
   const lesson = await api(`/api/jobs/${id}/lesson`);
   const progress = await api(`/api/jobs/${id}/progress`);
-  for (const ch of lesson.chapters) if (typeof ch.intro !== "string") throw new Error(`${d.name}: ${ch.id} has no intro`);
+  // S10g shape the GUI relies on: intro string, links to real steps, no published-file links or goal lines in reader Markdown.
+  const stepIds = new Set(lesson.chapters.flatMap((c) => c.steps.map((s) => s.id)));
+  for (const ch of lesson.chapters) {
+    if (typeof ch.intro !== "string") throw new Error(`${d.name}: ${ch.id} has no intro`);
+    for (const l of ch.links ?? []) if (!stepIds.has(l.stepId) || !ch.intro.includes(`](#step/${l.stepId})`)) throw new Error(`${d.name}: ${ch.id} link ${JSON.stringify(l)}`);
+    const reader = [ch.intro, ...ch.steps[0].sections.map((x) => x.markdown)];
+    if (reader.some((m) => /\]\(\.\/[^)]*\.md\)/.test(m))) throw new Error(`${d.name}: ${ch.id} has a ./x.md link`);
+    if (ch.objectives && ch.steps[0].sections.some((x) => x.markdown.includes("**목표:**"))) throw new Error(`${d.name}: ${ch.id} keeps goal lines`);
+  }
   // MockApi serves the lesson as the draft; check the recorded draft really is the published lesson.
   if (JSON.stringify(draft) !== JSON.stringify(lesson)) throw new Error(`${d.name}: draft differs from lesson`);
   const key = {};

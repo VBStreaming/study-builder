@@ -110,6 +110,8 @@ export interface StudyApi {
   getDraft(jobId: string): Promise<Lesson | null>;
   getProgress(jobId: string): Promise<LearningProgress>;
   markStepRead(jobId: string, stepId: string): Promise<void>;
+  /** Fire-and-forget read for pagehide / hidden tabs (fetch keepalive); never throws. */
+  markStepReadOnExit(jobId: string, stepId: string): void;
   /** One answer per item, whole quiz at once. Each call is one stored attempt. */
   submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]): Promise<QuizGrade>;
   /** Server-side attempt history (all quizzes of the job), oldest first. */

@@ -158,7 +158,7 @@ function DraftReview({ jobId }: { jobId: string }) {
       </nav>
       {step ? (
         <div className="dr-stage" data-step={step.id} data-type={step.type}>
-          {step.type === "content" ? <ChapterBody key={step.id} step={step} onChapter={(c) => { const t = steps.find((x) => x.chapter.id === c && x.type === "content"); if (t) pick(t.id); }} />
+          {step.type === "content" ? <ChapterBody key={step.id} step={step} onStep={(id) => { if (steps.some((x) => x.id === id)) pick(id); }} />
             : step.type === "quiz" ? (
               <article className="reading">
                 <p className="r-kicker">{step.chapter.title}</p>

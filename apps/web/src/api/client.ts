@@ -271,6 +271,11 @@ class HttpApi implements StudyApi {
   async markStepRead(jobId: string, stepId: string) {
     await post(`${J(jobId)}/steps/${encodeURIComponent(stepId)}/read`);
   }
+  markStepReadOnExit(jobId: string, stepId: string) {
+    try {
+      void fetch(`${API_BASE}${J(jobId)}/steps/${encodeURIComponent(stepId)}/read`, { method: "POST", keepalive: true }).catch(() => {});
+    } catch { /* page is going away; nothing to report */ }
+  }
   async submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]) {
     return normGrade(await post(`${J(jobId)}/quiz/${encodeURIComponent(quizId)}/answers`, { answers }), quizId);
   }
@@ -493,6 +498,12 @@ class MockApi implements StudyApi {
   }
   async markStepRead(jobId: string, stepId: string) {
     await delay(60);
+    this.readNow(jobId, stepId);
+  }
+  markStepReadOnExit(jobId: string, stepId: string) {
+    try { this.readNow(jobId, stepId); } catch { /* ignored like a failed keepalive request */ }
+  }
+  private readNow(jobId: string, stepId: string) {
     const job = this.ready(jobId, "publish");
     const ids = normLesson(FIXTURES[job.fixture]!.lesson).chapters.flatMap((c) => c.steps.map((s) => s.id));
     if (!ids.includes(stepId)) throw mockError("NOT_FOUND");

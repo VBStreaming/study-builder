@@ -99,6 +99,20 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
     sent.current.add(s.id);
     api.markStepRead(jobId, s.id).then(refresh, (e: unknown) => { sent.current.delete(s.id); setSrvError(errorText(e)); });
   };
+  // Closing or reloading the tab (pagehide) or hiding it: one keepalive read for the content step on screen; failures are ignored.
+  const exitRead = useRef<() => void>(() => {});
+  exitRead.current = () => {
+    if (!step || step.type !== "content" || sent.current.has(step.id) || srv?.progress.readSteps.includes(step.id)) return;
+    sent.current.add(step.id);
+    api.markStepReadOnExit(jobId, step.id);
+  };
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === "hidden") exitRead.current(); };
+    const onPageHide = () => exitRead.current();
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onHide);
+    return () => { window.removeEventListener("pagehide", onPageHide); document.removeEventListener("visibilitychange", onHide); };
+  }, []);
   const shown = useRef<string | null>(null);
   useEffect(() => {
     if (!step) return;
@@ -115,9 +129,8 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
     const s = steps[i];
     if (s) go({ name: "learn", jobId, stepId: s.id });
   }, [steps, jobId]);
-  const openChapter = useCallback((chapterId: string) => {
-    const s = steps.find((x) => x.chapter.id === chapterId && x.type === "content");
-    if (s) go({ name: "learn", jobId, stepId: s.id });
+  const openStep = useCallback((stepId: string) => {
+    if (steps.some((x) => x.id === stepId)) go({ name: "learn", jobId, stepId });
   }, [steps, jobId]);
 
   if (error) return <><Header back="#/" title="학습서" /><ErrorState message={error} /></>;
@@ -154,7 +167,7 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
         <main className="stage">
           {srvError ? <p className="form-error">{srvError}</p> : null}
           {step.type === "content"
-            ? <ChapterBody key={step.id} step={step} onChapter={openChapter} footer={<div className="r-end">{canNext ? <button className="btn btn-primary" onClick={() => goTo(idx + 1)}>다음 스텝<Icon name="chevR" size={18} /></button> : null}</div>} />
+            ? <ChapterBody key={step.id} step={step} onStep={openStep} footer={<div className="r-end">{canNext ? <button className="btn btn-primary" onClick={() => goTo(idx + 1)}>다음 스텝<Icon name="chevR" size={18} /></button> : null}</div>} />
             : step.type === "quiz"
             ? <QuizStep key={step.id} jobId={jobId} step={step} book={book} attempts={srv.attempts.filter((a) => a.quizId === step.quizId)} onSubmitted={refresh} canNext={canNext} next={() => goTo(idx + 1)} />
             : <ExerciseStep key={step.id} jobId={jobId} step={step} runs={srv.progress.runs.filter((r) => r.exerciseId === step.exerciseId)} onAction={refresh} />}
