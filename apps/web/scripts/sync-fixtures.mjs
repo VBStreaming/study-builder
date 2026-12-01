@@ -61,6 +61,7 @@ for (const d of DEMOS) {
   const outline = await api(`/api/jobs/${id}/outline`);
   const lesson = await api(`/api/jobs/${id}/lesson`);
   const progress = await api(`/api/jobs/${id}/progress`);
+  for (const ch of lesson.chapters) if (typeof ch.intro !== "string") throw new Error(`${d.name}: ${ch.id} has no intro`);
   // MockApi serves the lesson as the draft; check the recorded draft really is the published lesson.
   if (JSON.stringify(draft) !== JSON.stringify(lesson)) throw new Error(`${d.name}: draft differs from lesson`);
   const key = {};

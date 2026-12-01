@@ -1,14 +1,21 @@
-import { useMemo, type ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { ExerciseSpec, LessonSection, QuizItem, Reference } from "../api/types";
 import { MASTERY_LABEL } from "../lib/labels";
 import { handleAnchorClick, renderMarkdown } from "../lib/markdown";
-import { chapterLead, type ContentStep } from "../lib/steps";
+import type { ContentStep } from "../lib/steps";
 import { EvidenceList, Icon, MasteryChip } from "./ui";
 
 /** Shared lesson renderers: the lesson player (/lesson) and the read-only publish review (/draft). */
 
-export function Md({ md, className = "" }: { md: string; className?: string }) {
-  return <div className={`prose ${className}`} onClick={handleAnchorClick} dangerouslySetInnerHTML={{ __html: renderMarkdown(md) }} />;
+/** Links to another chapter's published file (e.g. `./chapter-1.md` in an intro) open that chapter instead. */
+const CHAPTER_FILE = /^\.\/([a-z0-9-]+)\.md$/;
+export function Md({ md, className = "", onChapter }: { md: string; className?: string; onChapter?: (chapterId: string) => void }) {
+  const click = (e: MouseEvent<HTMLElement>) => {
+    const m = (e.target as HTMLElement).closest("a")?.getAttribute("href")?.match(CHAPTER_FILE);
+    if (m) { e.preventDefault(); onChapter?.(m[1]!); return; }
+    handleAnchorClick(e);
+  };
+  return <div className={`prose ${className}`} onClick={click} dangerouslySetInnerHTML={{ __html: renderMarkdown(md) }} />;
 }
 
 function References({ refs, anchored }: { refs: Reference[]; anchored: Set<string> }) {
@@ -46,14 +53,20 @@ function SectionMeta({ section, anchored }: { section: LessonSection; anchored: 
   );
 }
 
-/** Chapter content from `sections[]`: mastery chip, Markdown, evidence, references; known sections folded. */
-export function ChapterBody({ step, footer }: { step: ContentStep; footer?: ReactNode }) {
-  const lead = useMemo(() => chapterLead(step), [step]);
+/** Chapter `intro` (drawn only when non-empty), optional `objectives`, then `sections[]`: mastery chip, Markdown, evidence, references; known sections folded. */
+export function ChapterBody({ step, footer, onChapter }: { step: ContentStep; footer?: ReactNode; onChapter?: (chapterId: string) => void }) {
+  const { intro, objectives } = step.chapter;
   const anchored = new Set<string>();
   return (
     <article className="reading">
       <h1 className="r-title">{step.chapter.title}</h1>
-      {lead ? <Md className="r-intro" md={lead} /> : null}
+      {intro ? <Md className="r-intro" md={intro} onChapter={onChapter} /> : null}
+      {objectives?.length ? (
+        <section className="r-objectives" aria-label="학습 목표">
+          <h2>학습 목표</h2>
+          <ul>{objectives.map((o) => <li key={o.id} data-objective={o.id}>{o.outcome}</li>)}</ul>
+        </section>
+      ) : null}
       {step.sections.map((sec) => {
         if (sec.mastery.level === "known") return (
           <details key={sec.id} className="fold fold-known" data-section={sec.id} data-mastery="known" id={sec.id}>
@@ -70,7 +83,7 @@ export function ChapterBody({ step, footer }: { step: ContentStep; footer?: Reac
           </section>
         );
       })}
-      {!step.sections.length ? <Md md={step.markdown} /> : null}
+      {!step.sections.length ? <Md md={step.markdown} onChapter={onChapter} /> : null}
       {footer}
     </article>
   );

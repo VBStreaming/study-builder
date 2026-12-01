@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { conceptLabel, useApi, useBook, type Book } from "../App";
 import { errorCode, errorText } from "../api/client";
 import type { ConceptProgress, ExerciseAction, ExerciseRun, LearningProgress, QuizAttempt, QuizGrade, RunResponse } from "../api/types";
@@ -88,16 +88,37 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
   const done = srv ? steps.filter((s) => isStepDone(s, srv)).length : 0;
   const percent = steps.length ? Math.round((done / steps.length) * 100) : 0;
 
+  /**
+   * Leaving a content step by any route (다음/이전, tree, links, keyboard, another screen) records it read:
+   * POST /steps/:stepId/read, once per step (skipped when /progress already lists it).
+   */
+  const sent = useRef(new Set<string>());
+  const markRead = useRef<(s: Step) => void>(() => {});
+  markRead.current = (s) => {
+    if (s.type !== "content" || sent.current.has(s.id) || srv?.progress.readSteps.includes(s.id)) return;
+    sent.current.add(s.id);
+    api.markStepRead(jobId, s.id).then(refresh, (e: unknown) => { sent.current.delete(s.id); setSrvError(errorText(e)); });
+  };
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    if (!step) return;
+    const s = step;
+    shown.current = s.id;
+    return () => {
+      shown.current = null;
+      // Deferred so a StrictMode re-mount of the same step is not taken for leaving it.
+      window.setTimeout(() => { if (shown.current !== s.id) markRead.current(s); }, 0);
+    };
+  }, [step]);
+
   const goTo = useCallback((i: number) => {
     const s = steps[i];
-    if (!s) return;
-    const cur = steps[idx];
-    // Reading counts once the learner moves on: POST /steps/:stepId/read (idempotent).
-    if (cur && i > idx && cur.type === "content" && srv && !srv.progress.readSteps.includes(cur.id)) {
-      api.markStepRead(jobId, cur.id).then(refresh, (e: unknown) => setSrvError(errorText(e)));
-    }
-    go({ name: "learn", jobId, stepId: s.id });
-  }, [steps, idx, srv, api, jobId, refresh]);
+    if (s) go({ name: "learn", jobId, stepId: s.id });
+  }, [steps, jobId]);
+  const openChapter = useCallback((chapterId: string) => {
+    const s = steps.find((x) => x.chapter.id === chapterId && x.type === "content");
+    if (s) go({ name: "learn", jobId, stepId: s.id });
+  }, [steps, jobId]);
 
   if (error) return <><Header back="#/" title="학습서" /><ErrorState message={error} /></>;
   if (notReady) return <><Header back="#/" title="학습서" /><ErrorState message="NOT_READY" action={<a className="btn" href={href({ name: "job", jobId })}>진행</a>} /></>;
@@ -133,7 +154,7 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
         <main className="stage">
           {srvError ? <p className="form-error">{srvError}</p> : null}
           {step.type === "content"
-            ? <ChapterBody key={step.id} step={step} footer={<div className="r-end">{canNext ? <button className="btn btn-primary" onClick={() => goTo(idx + 1)}>다음 스텝<Icon name="chevR" size={18} /></button> : null}</div>} />
+            ? <ChapterBody key={step.id} step={step} onChapter={openChapter} footer={<div className="r-end">{canNext ? <button className="btn btn-primary" onClick={() => goTo(idx + 1)}>다음 스텝<Icon name="chevR" size={18} /></button> : null}</div>} />
             : step.type === "quiz"
             ? <QuizStep key={step.id} jobId={jobId} step={step} book={book} attempts={srv.attempts.filter((a) => a.quizId === step.quizId)} onSubmitted={refresh} canNext={canNext} next={() => goTo(idx + 1)} />
             : <ExerciseStep key={step.id} jobId={jobId} step={step} runs={srv.progress.runs.filter((r) => r.exerciseId === step.exerciseId)} onAction={refresh} />}

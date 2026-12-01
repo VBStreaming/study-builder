@@ -173,6 +173,13 @@ async function scenario(name, viewport, touch) {
   await sec.locator(".r-evidence summary").click();
   await sec.locator(".r-refs summary").click();
   await sec.scrollIntoViewIfNeeded();
+  // chapter.intro and chapter.objectives (vault book, chapter 1)
+  assert.equal(await page.locator(".reading .r-intro").count(), 1, "intro drawn");
+  assert.match(await page.locator(".r-intro").innerText(), /적용 맥락/);
+  assert.equal(await page.locator(".r-objectives li").count(), 2, "objectives listed");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, `${name}-4a-chapter-intro-objectives`);
+  await sec.scrollIntoViewIfNeeded();
   await shot(page, `${name}-4-lesson-sections`);
   await assertTaps(page, `${name} content`);
   const contentId = idFromUrl(page);
@@ -283,6 +290,36 @@ async function scenario(name, viewport, touch) {
   assert.equal(await page.locator(`a.tree-step.is-done[data-step^="${ch1}/"]`).count(), 3, "chapter 1 done marks");
   await shot(page, `${name}-4b-lesson-tree-done`);
 
+  /* leaving a content step through the tree records it read once; it survives a reload */
+  const ch2 = "chapter-2/content";
+  const readPosts = (sid) => calls.filter((c) => c.m === "POST" && c.path === `/api/jobs/${jobId}/steps/${encodeURIComponent(sid)}/read`);
+  const readResp = API === "http" ? page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(`/steps/${encodeURIComponent(ch2)}/read`)) : null;
+  await page.locator(`a.tree-step[data-step="${ch1}/quiz"]`).click();
+  await waitStep(page, "quiz");
+  if (readResp) assert.equal((await readResp).status(), 200, "read on tree navigation");
+  else await page.waitForFunction(([jid, sid]) => JSON.parse(localStorage.getItem("sb.mock.jobs.v5") ?? "[]").find((j) => j.id === jid)?.readSteps?.includes(sid), [jobId, ch2]);
+  await page.reload();
+  await waitStep(page, "quiz");
+  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
+  await page.locator(`a.tree-step.is-done[data-step="${ch2}"]`).waitFor();
+  await shot(page, `${name}-4c-tree-nav-read`);
+  // back to chapter 2 and leave again with 이전: no second request for the same step
+  await page.locator(`a.tree-step[data-step="${ch2}"]`).click();
+  await waitStep(page, "content");
+  assert.match(await page.locator(".r-intro").innerText(), /먼저 읽을 장/);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot(page, `${name}-4d-chapter-intro`);
+  await page.locator(".lhead").getByRole("button", { name: "이전" }).click();
+  await waitStep(page, "exercise");
+  await page.waitForTimeout(400);
+  if (API === "http") assert.equal(readPosts(ch2).length, 1, "one read POST per step");
+  // the intro's chapter link opens that chapter in the player
+  await page.goto(url(`/learn/${encodeURIComponent(jobId)}/${encodeURIComponent(ch2)}`));
+  await waitStep(page, "content");
+  await page.locator('.r-intro a[href="./chapter-1.md"]').click();
+  await waitStep(page, "content");
+  assert.ok(idFromUrl(page).startsWith(`${ch1}/`), "intro link opens chapter 1");
+
   /* knowledge level from GET /progress */
   await page.goto(url(`/knowledge/${encodeURIComponent(jobId)}`));
   await page.locator(".kn-table tbody tr").first().waitFor();
@@ -297,6 +334,10 @@ async function scenario(name, viewport, touch) {
   await shot(page, `${name}-7-fail-retryable`);
   await page.getByRole("button", { name: /다시 시도/ }).click();
   await approvePublish(page, r);
+  // beginner book without a vault: chapter 1 has intro "" -> no intro block; objectives still listed
+  assert.equal(await page.locator(".reading .r-intro").count(), 0, "empty intro not drawn");
+  assert.equal(await page.locator(".r-objectives li").count(), 2);
+  await shot(page, `${name}-7b-lesson-no-intro`);
   assert.ok(page.url().includes(`/learn/${encodeURIComponent(r)}/`), "same job id after retry");
   if (API === "http") assert.equal(posted(`/api/jobs/${r}/retry`).at(-1)?.st, 202, "retry 202");
 
