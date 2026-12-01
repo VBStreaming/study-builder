@@ -1,4 +1,4 @@
-import { lstat, mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,39 @@ async function publishedJob() {
 }
 
 describe("durable quiz progress", () => {
+  it("recovers only submitted selections and scores in chronological order, including older records", async () => {
+    const { id, service, quiz, answers, attempts } = await publishedJob();
+    expect(await service.getQuizAttempts(id)).toEqual({ attempts: [] });
+    await expect(lstat(attempts)).rejects.toMatchObject({ code: "ENOENT" });
+
+    // Recreate a pre-timestamp record. Preserve its bytes when reading history.
+    const legacyId = "ffffffff-ffff-4fff-bfff-ffffffffffff";
+    const legacyTime = "2025-10-05T12:05:22.000Z";
+    const legacyAnswers = quiz.items.map(({ id, options, correctIndex }) => ({ itemId: id, selectedIndex: (correctIndex + 1) % options.length }));
+    const legacy = JSON.stringify({ schemaVersion: 1, quizId: quiz.chapterId, answers: legacyAnswers });
+    await mkdir(attempts, { recursive: true, mode: 0o700 });
+    await writeFile(join(attempts, legacyId + ".json"), legacy, { mode: 0o600 });
+    await utimes(join(attempts, legacyId + ".json"), new Date(legacyTime), new Date(legacyTime));
+    const submitted = [...answers].reverse();
+    const newTime = "2025-10-06T12:05:22.000Z";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(newTime));
+      await service.submitQuizAnswers(id, quiz.chapterId, { answers: submitted });
+    } finally {
+      vi.useRealTimers();
+    }
+    const name = (await readdir(attempts)).find((name) => name !== legacyId + ".json")!;
+    const path = join(attempts, name);
+    expect(JSON.parse(await readFile(path, "utf8")).submittedAt).toBe(newTime);
+    await utimes(path, new Date(0), new Date(0));
+    expect(await createJobService({ root }).getQuizAttempts(id)).toEqual({ attempts: [
+      { id: legacyId, quizId: quiz.chapterId, submittedAt: legacyTime, answers: legacyAnswers, score: 0, total: answers.length },
+      { id: name.slice(0, -5), quizId: quiz.chapterId, submittedAt: newTime, answers: submitted, score: answers.length, total: answers.length },
+    ] });
+    expect(await readFile(join(attempts, legacyId + ".json"), "utf8")).toBe(legacy);
+  });
+
   it("grades concurrent submissions from independent services and recovers all concept totals", async () => {
     const { id, book, service, quiz, answers, attempts } = await publishedJob();
     const baseline = await service.getProgress(id);
@@ -76,6 +109,7 @@ describe("durable quiz progress", () => {
 
     await writeFile(path, JSON.stringify({ schemaVersion: 1, quizId: "foreign", answers }));
     await expect(service.getProgress(id)).rejects.toMatchObject({ code: "OUTPUT_IO" });
+    await expect(service.getQuizAttempts(id)).rejects.toMatchObject({ code: "OUTPUT_IO" });
     await expect(service.submitQuizAnswers(id, quiz.chapterId, { answers })).rejects.toMatchObject({ code: "OUTPUT_IO" });
     expect(await readdir(attempts)).toEqual([name]);
   });
@@ -86,6 +120,7 @@ describe("durable quiz progress", () => {
     await mkdir(foreign);
     await symlink(foreign, join(root, id, ".study", "quiz-attempts"));
     await expect(service.getProgress(id)).rejects.toMatchObject({ code: "UNSAFE_OUTPUT_PATH" });
+    await expect(service.getQuizAttempts(id)).rejects.toMatchObject({ code: "UNSAFE_OUTPUT_PATH" });
     await expect(service.submitQuizAnswers(id, quiz.chapterId, { answers })).rejects.toMatchObject({ code: "UNSAFE_OUTPUT_PATH" });
     expect(await readdir(foreign)).toEqual([]);
   });

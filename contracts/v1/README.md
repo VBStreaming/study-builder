@@ -6,6 +6,17 @@ definitions in `packages/core/src/domain/` with `npm run contracts:generate`.
 `npm test -- tests/contracts.test.ts` checks exports and the vendored digest. `vectors.json` keys match the filenames (before `.schema.json`) and
 contain `good` and `bad` JSON instances for independent consumers.
 
+The local HTTP API uses `generation-job` for job details and each entry in
+`local-api-jobs`. API creation defaults to outline review, with optional
+publish review. Both awaiting states include the last completed stage and
+fractional progress. Job failures and HTTP errors include a Korean message.
+The lesson contract carries ordered section Markdown, mastery evidence, and
+citation records. Quiz attempt history contains only the submitted selections,
+score, total, identity, and time. Exercise run and submit share the
+`local-api-exercise-submission` JSON body contract and the
+`local-api-exercise-run` response. The service additionally enforces UTF-8
+byte budgets documented in [the local API reference](../../docs/api/local-api.md).
+
 Wire validation checks shape, not cross-references. Intake additionally
 uses `validateSourcePack` / `requireSourcePack` to enforce uniqueness,
 catalog references and the requested topic; neither validates URL uptime.

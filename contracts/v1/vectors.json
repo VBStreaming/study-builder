@@ -2781,12 +2781,21 @@
         "provider": "http",
         "model": "fixture-model",
         "shareProfile": true
+      },
+      {
+        "topic": "서비스 경계",
+        "requireOutlineApproval": false,
+        "requirePublishApproval": true
       }
     ],
     "bad": [
       {
         "topic": "",
         "provider": "http"
+      },
+      {
+        "topic": "서비스 경계",
+        "requireOutlineApproval": "아니요"
       }
     ]
   },
@@ -2810,7 +2819,10 @@
         "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
         "status": "queued",
         "stage": null,
-        "progress": 0
+        "progress": 0,
+        "topic": "서비스 경계",
+        "usesVault": false,
+        "createdAt": "2026-12-01T01:23:45.678Z"
       },
       {
         "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
@@ -2819,8 +2831,31 @@
         "progress": 0.5714285714285714,
         "error": {
           "code": "UNKNOWN_CONCEPT_ID",
-          "retryable": false
-        }
+          "retryable": false,
+          "message": "학습 자료에 없는 개념이 포함되어 있습니다."
+        },
+        "topic": "서비스 경계",
+        "usesVault": false,
+        "createdAt": "2026-12-01T01:23:45.678Z"
+      },
+      {
+        "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+        "status": "awaiting_outline_approval",
+        "stage": "curriculum",
+        "progress": 0.42857142857142855,
+        "topic": "서비스 경계",
+        "usesVault": true,
+        "createdAt": "2026-12-01T01:23:45.678Z",
+        "level": "intermediate"
+      },
+      {
+        "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+        "status": "awaiting_publish_approval",
+        "stage": "assessments",
+        "progress": 0.8571428571428571,
+        "topic": "서비스 경계",
+        "usesVault": false,
+        "createdAt": "2026-12-01T01:23:45.678Z"
       }
     ],
     "bad": [
@@ -2828,7 +2863,29 @@
         "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
         "status": "queued",
         "stage": "publish",
-        "progress": 1
+        "progress": 1,
+        "topic": "서비스 경계",
+        "usesVault": false,
+        "createdAt": "2026-12-01T01:23:45.678Z"
+      },
+      {
+        "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+        "status": "awaiting_outline_approval",
+        "stage": "drafts",
+        "progress": 0.42857142857142855,
+        "topic": "서비스 경계",
+        "usesVault": true,
+        "createdAt": "2026-12-01T01:23:45.678Z",
+        "level": "intermediate"
+      },
+      {
+        "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+        "status": "awaiting_publish_approval",
+        "stage": "assessments",
+        "progress": 0.8571428571428571,
+        "topic": "서비스 경계",
+        "usesVault": "fixtures/vault-backend-student",
+        "createdAt": "2026-12-01T01:23:45.678Z"
       }
     ]
   },
@@ -3059,6 +3116,11 @@
         "provider": "http",
         "model": "fixture-model",
         "shareProfile": true
+      },
+      {
+        "topic": "서비스 경계",
+        "requireOutlineApproval": false,
+        "requirePublishApproval": true
       }
     ],
     "bad": [
@@ -3072,6 +3134,10 @@
       {
         "topic": "msa",
         "consent": "true"
+      },
+      {
+        "topic": "서비스 경계",
+        "requireOutlineApproval": "아니요"
       }
     ]
   },
@@ -3496,7 +3562,15 @@
       {
         "error": {
           "code": "NOT_READY",
-          "retryable": true
+          "retryable": true,
+          "message": "요청한 자료가 아직 준비되지 않았습니다."
+        }
+      },
+      {
+        "error": {
+          "code": "NOT_RETRYABLE",
+          "retryable": false,
+          "message": "현재 상태에서는 작업을 다시 시도할 수 없습니다."
         }
       }
     ],
@@ -3520,7 +3594,43 @@
           {
             "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
             "status": "queued",
+            "stage": null,
+            "progress": 0,
             "topic": "서비스 경계",
+            "usesVault": false,
+            "createdAt": "2026-12-01T01:23:45.678Z"
+          },
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "status": "failed",
+            "stage": "verification",
+            "progress": 0.5714285714285714,
+            "error": {
+              "code": "UNKNOWN_CONCEPT_ID",
+              "retryable": false,
+              "message": "학습 자료에 없는 개념이 포함되어 있습니다."
+            },
+            "topic": "서비스 경계",
+            "usesVault": false,
+            "createdAt": "2026-12-01T01:23:45.678Z"
+          },
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "status": "awaiting_outline_approval",
+            "stage": "curriculum",
+            "progress": 0.42857142857142855,
+            "topic": "서비스 경계",
+            "usesVault": true,
+            "createdAt": "2026-12-01T01:23:45.678Z",
+            "level": "intermediate"
+          },
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "status": "awaiting_publish_approval",
+            "stage": "assessments",
+            "progress": 0.8571428571428571,
+            "topic": "서비스 경계",
+            "usesVault": false,
             "createdAt": "2026-12-01T01:23:45.678Z"
           }
         ]
@@ -3532,8 +3642,25 @@
           {
             "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
             "status": "queued",
+            "stage": null,
+            "progress": 0,
             "topic": "서비스 경계",
+            "usesVault": false,
             "createdAt": "어제"
+          }
+        ]
+      },
+      {
+        "jobs": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "status": "queued",
+            "stage": null,
+            "progress": 0,
+            "topic": "서비스 경계",
+            "usesVault": false,
+            "createdAt": "2026-12-01T01:23:45.678Z",
+            "vaultPath": "fixtures/vault-backend-student"
           }
         ]
       }
@@ -3656,7 +3783,34 @@
               {
                 "type": "content",
                 "id": "chapter-1/content",
-                "markdown": "# Chapter\n"
+                "markdown": "# 서비스 경계 살펴보기\n\n<a id=\"section-1\"></a>\n\n## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
+                "sections": [
+                  {
+                    "id": "section-1",
+                    "title": "서비스 책임",
+                    "markdown": "## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.",
+                    "mastery": {
+                      "level": "partial",
+                      "confidence": 0.6,
+                      "evidence": [
+                        {
+                          "notePath": "학습/서비스 경계.md",
+                          "concept": "data-boundary",
+                          "reason": "concept-tag"
+                        }
+                      ]
+                    },
+                    "references": [
+                      {
+                        "sourceId": "guide",
+                        "title": "서비스 자료",
+                        "url": "https://example.invalid/guide",
+                        "locator": "제1장",
+                        "n": 1
+                      }
+                    ]
+                  }
+                ]
               },
               {
                 "type": "quiz",
@@ -3753,7 +3907,34 @@
               {
                 "type": "content",
                 "id": "chapter-1/content",
-                "markdown": "# Chapter\n"
+                "markdown": "# 서비스 경계 살펴보기\n\n<a id=\"section-1\"></a>\n\n## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.\n\n## 참고 자료\n\n<a id=\"source-guide\"></a>\n\n1. [서비스 자료](<https://example.invalid/guide>) — 제1장\n",
+                "sections": [
+                  {
+                    "id": "section-1",
+                    "title": "서비스 책임",
+                    "markdown": "## 서비스 책임\n\n서비스마다 담당하는 데이터가 있습니다. [출처 1](#source-guide)\n\n**활동:** 대출 서비스의 책임을 설명하세요.",
+                    "mastery": {
+                      "level": "partial",
+                      "confidence": 0.6,
+                      "evidence": [
+                        {
+                          "notePath": "학습/서비스 경계.md",
+                          "concept": "data-boundary",
+                          "reason": "concept-tag"
+                        }
+                      ]
+                    },
+                    "references": [
+                      {
+                        "sourceId": "guide",
+                        "title": "서비스 자료",
+                        "url": "https://example.invalid/guide",
+                        "locator": "제1장",
+                        "n": 1
+                      }
+                    ]
+                  }
+                ]
               },
               {
                 "type": "quiz",
@@ -3887,6 +4068,116 @@
     "bad": [
       {
         "status": "passed"
+      }
+    ]
+  },
+  "local-api-publish-approval": {
+    "good": [
+      {
+        "approved": true
+      }
+    ],
+    "bad": [
+      {
+        "approved": false
+      }
+    ]
+  },
+  "local-api-exercise-submission": {
+    "good": [
+      {
+        "files": [
+          {
+            "path": "실습/풀이.js",
+            "content": "// 풀이를 작성하세요."
+          }
+        ],
+        "stdin": "대출 요청"
+      }
+    ],
+    "bad": [
+      {
+        "files": []
+      },
+      {
+        "files": [
+          {
+            "path": "../풀이.js",
+            "content": ""
+          }
+        ]
+      },
+      {
+        "files": [
+          {
+            "path": "/풀이.js",
+            "content": ""
+          }
+        ]
+      },
+      {
+        "code": "풀이"
+      }
+    ]
+  },
+  "local-api-quiz-attempts": {
+    "good": [
+      {
+        "attempts": []
+      },
+      {
+        "attempts": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "quizId": "chapter-1",
+            "submittedAt": "2026-12-01T01:23:45.678Z",
+            "answers": [
+              {
+                "itemId": "item-1",
+                "selectedIndex": 0
+              }
+            ],
+            "score": 1,
+            "total": 1
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "attempts": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "quizId": "chapter-1",
+            "submittedAt": "어제",
+            "answers": [
+              {
+                "itemId": "item-1",
+                "selectedIndex": 0
+              }
+            ],
+            "score": 1,
+            "total": 1
+          }
+        ]
+      },
+      {
+        "attempts": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "quizId": "chapter-1",
+            "submittedAt": "2026-12-01T01:23:45.678Z",
+            "answers": [
+              {
+                "itemId": "item-1",
+                "selectedIndex": 0,
+                "correctIndex": 0
+              }
+            ],
+            "score": 1,
+            "total": 1
+          }
+        ]
       }
     ]
   }

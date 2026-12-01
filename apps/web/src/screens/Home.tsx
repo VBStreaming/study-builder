@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "../App";
 import { getMockFailNext, setMockFailNext } from "../api/client";
-import type { JobSummary, Pack } from "../api/types";
+import type { JobLevel, JobSummary, Pack } from "../api/types";
 import { Chip, Header, Icon } from "../components/ui";
 import { LEVELS, STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
 import { go, href } from "../lib/router";
@@ -12,7 +12,7 @@ export default function Home() {
   const [packError, setPackError] = useState<string | null>(null);
   const [library, setLibrary] = useState<JobSummary[] | null>(null);
   const [topic, setTopic] = useState("");
-  const [level, setLevel] = useState("beginner");
+  const [level, setLevel] = useState<JobLevel>("beginner");
   const [useVault, setUseVault] = useState(false);
   const [vaultPath, setVaultPath] = useState("");
   const [consent, setConsent] = useState(false);

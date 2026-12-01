@@ -57,8 +57,8 @@ loan-service scenario; filenames and note prose are not prompt inputs.
 Keep OUT local: chapter and section evidence contains relative note paths,
 concept IDs and reasons, **not excerpts**. Only the bundled synthetic fixture
 is accepted by the CLI/API in this release; do not point them at personal notes.
-The fixed mock demo publishes automatically; it does not record human outline
-or draft approvals. Interactive approval gates are not implemented here.
+The CLI demo publishes automatically. Jobs created through the local HTTP API
+pause for outline approval by default and can also request approval before publication.
 
 Use a fresh or empty OUT for generation. A successful resume makes no provider
 calls. A damaged or incompatible published book is refused rather than
@@ -77,10 +77,10 @@ npm run study-builder -- generate --topic colors --sources fixtures/packs/colors
 npm run study-builder -- serve --port 4317
 ```
 
-The server listens only on `127.0.0.1`; the permitted browser origin is
-`http://localhost:5173`. See the [local API contract](docs/api/local-api.md)
-for creating jobs, polling, fetching chapters and grading quizzes. This
-repository change supplies the backend, not a UI or live model adapters.
+The server listens on `127.0.0.1` and accepts the Vite origins
+`http://localhost:5173` and `http://127.0.0.1:5173`.
+For setup and endpoints, see the [web GUI guide](apps/web/README.md) and
+[local API contract](docs/api/local-api.md).
 
 ## Verify
 

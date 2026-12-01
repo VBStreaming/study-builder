@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CreatedJobSchema, createJobService, createMockProvider, fixtureSelector, fixtureVaultPath, GenerationJobSchema,
   LocalApiErrorSchema, LocalApiExerciseRunSchema, LocalApiHealthSchema, LocalApiJobsSchema, LocalApiLessonSchema,
-  LocalApiOutlineSchema, LocalApiPacksSchema, LocalApiProgressSchema, LocalApiQuizGradeSchema, LocalApiTextbookSchema,
+  LocalApiOutlineSchema, LocalApiPacksSchema, LocalApiProgressSchema, LocalApiQuizAttemptsSchema, LocalApiQuizGradeSchema,
+  LocalApiTextbookSchema, ProviderFault, publicErrorMessage,
 } from "@study-builder/core";
 import type { LocalJobService } from "@study-builder/core";
 import { startLocalApi } from "../packages/cli/src/local-api.js";
@@ -54,7 +55,9 @@ function post(url: string, body: unknown) {
 
 async function assertError(response: Response, status: number, code: string) {
   expect(response.status).toBe(status);
-  expect(LocalApiErrorSchema.parse(await response.json()).error.code).toBe(code);
+  const error = LocalApiErrorSchema.parse(await response.json()).error;
+  expect(error).toMatchObject({ code, message: publicErrorMessage(code) });
+  if (code === "NOT_RETRYABLE") expect(error.retryable).toBe(false);
 }
 
 async function getJob(url: string) {
@@ -63,15 +66,19 @@ async function getJob(url: string) {
   return GenerationJobSchema.parse(await response.json());
 }
 
-async function waitTerminal(url: string) {
+async function waitForJob(url: string, ...statuses: string[]) {
   const deadline = Date.now() + 5_000;
   do {
     const job = await getJob(url);
-    if (job.status === "done" || job.status === "failed") return job;
+    if (statuses.includes(job.status) || job.status === "failed") return job;
     await delay(10);
   } while (Date.now() < deadline);
-  throw new Error("Local job did not reach a terminal state");
+  throw new Error("Local job did not reach " + statuses.join(" or "));
 }
+
+const waitTerminal = (url: string) => waitForJob(url, "done", "failed");
+const bootApi = `import { startLocalApi } from "./packages/cli/dist/local-api.js";
+  console.log((await startLocalApi({ root: process.argv[1], port: 0 })).baseUrl);`;
 
 async function fixtureDigest(dir: string) {
   const hash = createHash("sha256");
@@ -177,20 +184,23 @@ describe("local HTTP API", () => {
     } }));
     const digest = await fixtureDigest(fixtureVaultPath);
     const jobs = base + "/api/jobs";
-    const posted = await post(jobs, { topic: "msa", vaultPath: fixtureSelector, consent: true, level: "beginner" });
+    const posted = await post(jobs, {
+      topic: "msa", vaultPath: fixtureSelector, consent: true, level: "beginner", requireOutlineApproval: false,
+    });
     expect(posted.status).toBe(202);
     const { id } = CreatedJobSchema.parse(await posted.json());
     const first = jobs + "/" + id;
-    const secondJob = CreatedJobSchema.parse(await (await post(jobs, { topic: "msa" })).json());
+    const secondJob = CreatedJobSchema.parse(await (await post(jobs, { topic: "msa", requireOutlineApproval: false })).json());
     const second = jobs + "/" + secondJob.id;
     try {
       await Promise.race([entered.promise, delay(3_000, undefined, { ref: false }).then(() => { throw new Error("provider hook not reached"); })]);
       expect(await getJob(first)).toMatchObject({ status: "running", stage: "curriculum" });
       expect(await getJob(second)).toMatchObject({ status: "queued", progress: 0 });
-      for (const resource of ["textbook", "lesson", "outline", "progress"]) {
+      for (const resource of ["textbook", "lesson", "outline", "progress", "quiz-attempts"]) {
         await assertError(await fetch(first + "/" + resource), 409, "NOT_READY");
       }
       await assertError(await fetch(first + "/outline/approve", { method: "POST" }), 409, "NOT_READY");
+      await assertError(await fetch(first + "/retry", { method: "POST" }), 409, "NOT_RETRYABLE");
       await assertError(await fetch(second + "/retry", { method: "POST" }), 409, "NOT_RETRYABLE");
       const listing = LocalApiJobsSchema.parse(await (await fetch(jobs)).json()).jobs;
       expect(listing.map(({ id, status, topic }) => ({ id, status, topic }))).toEqual([
@@ -198,6 +208,11 @@ describe("local HTTP API", () => {
         { id, status: "running", topic: "msa" },
       ]);
       expect(Date.parse(listing[0].createdAt)).toBeGreaterThanOrEqual(Date.parse(listing[1].createdAt));
+      expect(listing).toEqual([await getJob(second), await getJob(first)]);
+      expect(listing[0].level).toBeUndefined();
+      expect(listing[0].usesVault).toBe(false);
+      expect(listing[1]).toMatchObject({ level: "beginner", usesVault: true });
+      expect(JSON.stringify(listing)).not.toMatch(/vaultPath|vault-backend-student/);
       await assertError(await post(first + "/quiz/chapter-1/answers", { answers: [] }), 409, "NOT_READY");
     } finally {
       release.resolve();
@@ -205,6 +220,9 @@ describe("local HTTP API", () => {
       expect(settled.map(({ status }) => status)).toEqual(["done", "done"]);
     }
     expect(await getJob(first)).toMatchObject({ status: "done", progress: 1 });
+    expect(LocalApiOutlineSchema.parse(await (await fetch(first + "/outline")).json()).approved).toBe(false);
+    const approvedAfterPublication = await fetch(first + "/outline/approve", { method: "POST" });
+    expect(LocalApiOutlineSchema.parse(await approvedAfterPublication.json()).approved).toBe(true);
     const open = await fetch(first + "/textbook");
     expect(open.status).toBe(200);
     const book = LocalApiTextbookSchema.parse(await open.json());
@@ -258,14 +276,15 @@ describe("local HTTP API", () => {
       if (request.stage === "draft" && failDraft) {
         drafting.resolve();
         await release.promise;
-        throw new Error("synthetic draft failure");
+        throw new ProviderFault("PROVIDER_TIMEOUT");
       }
       return mock.generate(request, signal);
     } };
     const jobs = await start(createJobService({ root, provider })) + "/api/jobs";
     // Exercise the live-provider request fields with an injected offline provider.
     const { id } = CreatedJobSchema.parse(await (await post(jobs, {
-      topic: "msa", provider: "http", model: "fixture-model", vaultPath: fixtureSelector, consent: true, shareProfile: true,
+      topic: "msa", provider: "http", model: "fixture-model", vaultPath: fixtureSelector, consent: true,
+      shareProfile: true, requireOutlineApproval: false,
     })).json());
     let job = jobs + "/" + id;
     try {
@@ -286,7 +305,7 @@ describe("local HTTP API", () => {
       expect(await waitTerminal(job)).toMatchObject({ status: "failed", stage: "drafts" });
     }
     const [before] = LocalApiJobsSchema.parse(await (await fetch(jobs)).json()).jobs;
-    expect(before).toMatchObject({ id, status: "failed", topic: "msa" });
+    expect(before).toMatchObject({ id, status: "failed", topic: "msa", error: { code: "PROVIDER_TIMEOUT", retryable: true } });
     await stop();
     failDraft = false;
     const reopened = await start(createJobService({ root, provider })) + "/api/jobs";
@@ -294,16 +313,62 @@ describe("local HTTP API", () => {
     const retry = await fetch(job + "/retry", { method: "POST" });
     expect(retry.status).toBe(202);
     expect(CreatedJobSchema.parse(await retry.json())).toEqual({ id, status: "queued" });
-    expect(await waitTerminal(job)).toMatchObject({ id, status: "done" });
+    const done = await waitTerminal(job);
+    expect(done).toEqual({ id, status: "done", stage: "publish", progress: 1, topic: "msa", usesVault: true, createdAt: before.createdAt });
     expect(outlines).toBe(1);
     expect(LocalApiOutlineSchema.parse(await (await fetch(job + "/outline")).json()).approved).toBe(true);
-    expect(LocalApiJobsSchema.parse(await (await fetch(reopened)).json()).jobs).toEqual([{ ...before, status: "done" }]);
+    expect(LocalApiJobsSchema.parse(await (await fetch(reopened)).json()).jobs).toEqual([done]);
     await assertError(await fetch(job + "/retry", { method: "POST" }), 409, "NOT_RETRYABLE");
   });
 
-  it("serves a complete ordered lesson with public quiz items and an inert exercise runner", async () => {
+  it("restores both approval gates across process restarts and publishes after approval", async () => {
     const jobs = await start() + "/api/jobs";
-    const { id } = CreatedJobSchema.parse(await (await post(jobs, { topic: "msa" })).json());
+    const create = await post(jobs, { topic: "msa", requirePublishApproval: true });
+    const { id } = CreatedJobSchema.parse(await create.json());
+    const outline = await waitForJob(jobs + "/" + id, "awaiting_outline_approval");
+    expect(outline).toMatchObject({ status: "awaiting_outline_approval", stage: "curriculum", progress: 3 / 7 });
+    expect(outline).not.toHaveProperty("error");
+    await stop();
+
+    const args = ["--input-type=module", "-e", bootApi, root];
+    await withApiProcess(args, async (base) => {
+      const url = `${base}/api/jobs/${id}`;
+      expect(await getJob(url)).toEqual(outline);
+      expect(LocalApiOutlineSchema.parse(await (await fetch(url + "/outline")).json()).approved).toBe(false);
+      for (const resource of ["lesson", "textbook", "quiz-attempts"]) {
+        await assertError(await fetch(url + "/" + resource), 409, "NOT_READY");
+      }
+      await assertError(await fetch(url + "/publish/approve", { method: "POST" }), 409, "NOT_READY");
+      await assertError(await fetch(url + "/retry", { method: "POST" }), 409, "NOT_RETRYABLE");
+      const approval = await fetch(url + "/outline/approve", { method: "POST" });
+      expect(approval.status).toBe(200);
+      expect(LocalApiOutlineSchema.parse(await approval.json()).approved).toBe(true);
+      const next = await waitForJob(url, "awaiting_publish_approval");
+      expect(next).toMatchObject({ status: "awaiting_publish_approval", stage: "assessments", progress: 6 / 7 });
+      expect(next).not.toHaveProperty("error");
+    });
+    await withApiProcess(args, async (base) => {
+      const url = `${base}/api/jobs/${id}`;
+      expect(await getJob(url)).toMatchObject({ status: "awaiting_publish_approval", createdAt: outline.createdAt });
+      for (const resource of ["lesson", "textbook", "quiz-attempts"]) {
+        await assertError(await fetch(url + "/" + resource), 409, "NOT_READY");
+      }
+      await assertError(await fetch(url + "/retry", { method: "POST" }), 409, "NOT_RETRYABLE");
+      expect(LocalApiOutlineSchema.parse(await (await fetch(url + "/outline")).json()).approved).toBe(true);
+      const approve = () => fetch(url + "/publish/approve", { method: "POST" });
+      expect(await (await approve()).json()).toEqual({ approved: true });
+      expect(await waitTerminal(url)).toMatchObject({ status: "done", progress: 1 });
+      expect(await (await approve()).json()).toEqual({ approved: true });
+      expect((await fetch(url + "/lesson")).status).toBe(200);
+    });
+  });
+
+  it("serves an ordered lesson with scoped citations and validates inert run and submit requests", async () => {
+    const jobs = await start() + "/api/jobs";
+    const digest = await fixtureDigest(fixtureVaultPath);
+    const { id } = CreatedJobSchema.parse(await (await post(jobs, {
+      topic: "msa", vaultPath: fixtureSelector, requireOutlineApproval: false,
+    })).json());
     const job = jobs + "/" + id;
     expect(await waitTerminal(job)).toMatchObject({ status: "done" });
     const response = await fetch(job + "/lesson");
@@ -312,31 +377,60 @@ describe("local HTTP API", () => {
     const book = LocalApiTextbookSchema.parse(await (await fetch(job + "/textbook")).json());
     expect(lesson.chapters.map(({ id }) => id)).toEqual(book.chapters.map(({ id }) => id));
     for (const [i, { id, title, steps }] of lesson.chapters.entries()) {
-      const { markdown, title: chapterTitle } = book.chapters[i];
+      const { markdown, title: chapterTitle, sections } = book.chapters[i];
       const quiz = book.quizzes[i];
       const exercise = book.exercises[i];
       expect(title).toBe(chapterTitle);
       expect(steps).toEqual([
-        { type: "content", id: id + "/content", markdown },
+        { type: "content", id: id + "/content", markdown, sections: steps[0].sections },
         { type: "quiz", id: id + "/quiz", quizId: quiz.id, items: quiz.items },
         { type: "exercise", id: id + "/exercise", exerciseId: exercise.id, spec: exercise },
       ]);
+      expect(steps[0].sections.map(({ id, title, mastery }) => ({ id, title, mastery }))).toEqual(
+        sections.map(({ id, title, mastery }) => ({ id, title, mastery })),
+      );
+      for (const section of steps[0].sections) {
+        expect(section.markdown).toMatch(/^## /);
+        expect(markdown).toContain(section.markdown);
+        expect(section.markdown).not.toMatch(/## 참고 자료|<a id=/);
+        const citations = [...section.markdown.matchAll(/\[출처 (\d+)\]\(#source-([a-z0-9-]+)\)/g)]
+          .map(([, n, sourceId]) => `${n}/${sourceId}`);
+        expect(citations.length).toBeGreaterThan(0);
+        expect(section.references.map(({ n, sourceId }) => `${n}/${sourceId}`)).toEqual([...new Set(citations)]);
+      }
     }
-    expect(JSON.stringify(lesson)).not.toMatch(/"correctIndex"|"rationale"|"hiddenSet"|"cases"/);
+    expect(JSON.stringify(lesson)).not.toMatch(/"correctIndex"|"rationale"|"hiddenSet"|"cases"|"excerpt"/);
     const exercise = lesson.chapters[0].steps[2];
-    const run = await post(`${job}/exercises/${exercise.exerciseId}/run`, { code: "throw new Error('learner code')" });
-    expect(run.status).toBe(200);
-    expect(LocalApiExerciseRunSchema.parse(await run.json())).toEqual({ status: "not_implemented" });
-    await assertError(await post(job + "/exercises/absent/run", {}), 404, "EXERCISE_NOT_FOUND");
+    for (const action of ["run", "submit"]) {
+      const url = `${job}/exercises/${exercise.exerciseId}/${action}`;
+      const file = { path: "src/풀이.mjs", content: "throw new Error('실행되면 안 됩니다')" };
+      for (const res of [await fetch(url, { method: "POST" }), await post(url, { files: [file], stdin: "예시" })]) {
+        expect(res.status).toBe(200);
+        expect(LocalApiExerciseRunSchema.parse(await res.json())).toEqual({ status: "not_implemented" });
+      }
+      for (const path of ["../out", "src/../out", "/tmp/x", "C:/x", "C:x", "a\\b", "x\0", "x\n", "x\u0085", "a".repeat(201)]) {
+        await assertError(await post(url, { files: [{ ...file, path }] }), 400, "INVALID_REQUEST");
+      }
+      for (const invalid of [null, {}, { code: "legacy" }, { files: [] }, { files: Array(9).fill(file) },
+        { files: [{ ...file, content: "한".repeat(2800) }] }, { files: [file], stdin: "한".repeat(700) },
+        { files: ["a", "b"].map((path) => ({ path, content: "x".repeat(6300) })) }]) {
+        await assertError(await post(url, invalid), 400, "INVALID_REQUEST");
+      }
+      await assertError(await post(job + "/exercises/absent/" + action, { files: [file] }), 404, "EXERCISE_NOT_FOUND");
+    }
+    expect(await fixtureDigest(fixtureVaultPath)).toBe(digest);
   });
 
   it("returns book mastery, accumulates quiz evidence and reopens progress from disk", async () => {
     const jobs = await start() + "/api/jobs";
-    const { id } = CreatedJobSchema.parse(await (await post(jobs, { topic: "msa", vaultPath: fixtureSelector })).json());
+    const { id } = CreatedJobSchema.parse(await (await post(jobs, {
+      topic: "msa", vaultPath: fixtureSelector, requireOutlineApproval: false,
+    })).json());
     const job = jobs + "/" + id;
     expect(await waitTerminal(job)).toMatchObject({ status: "done" });
     const book = LocalApiTextbookSchema.parse(await (await fetch(job + "/textbook")).json());
     const progress = LocalApiProgressSchema.parse(await (await fetch(job + "/progress")).json());
+    expect(await (await fetch(job + "/quiz-attempts")).json()).toEqual({ attempts: [] });
     for (const { sections } of book.chapters) {
       for (const { conceptId, mastery } of sections) {
         expect(progress.mastery.find((item) => item.conceptId === conceptId)).toEqual({
@@ -354,18 +448,23 @@ describe("local HTTP API", () => {
       itemId, selectedIndex: correct ? (correctIndex + 1) % quiz.items[i].options.length : correctIndex,
     }));
     const second = LocalApiQuizGradeSchema.parse(await (await post(url, { answers: opposite })).json());
+    const history = LocalApiQuizAttemptsSchema.parse(await (await fetch(job + "/quiz-attempts")).json());
+    expect(history.attempts.map(({ submittedAt }) => submittedAt)).toEqual(history.attempts.map(({ submittedAt }) => submittedAt).sort());
+    expect(history.attempts[0].id).not.toBe(history.attempts[1].id);
+    expect(history.attempts.map(({ id, submittedAt, ...attempt }) => attempt)).toEqual(
+      [first, second].map(({ quizId, score, total }, i) => ({ quizId, score, total, answers: i ? opposite : answers })),
+    );
     for (const baseline of progress.mastery) {
       const count = quiz.items.filter(({ conceptIds }) => conceptIds.includes(baseline.conceptId)).length;
       const current = second.mastery.find(({ conceptId }) => conceptId === baseline.conceptId);
       expect(current).toEqual(count ? { ...baseline, answered: count * 2, correct: count, level: "partial" } : baseline);
     }
     await stop();
-    const boot = `import { startLocalApi } from "./packages/cli/dist/local-api.js";
-      console.log((await startLocalApi({ root: process.argv[1], port: 0 })).baseUrl);`;
-    await withApiProcess(["--input-type=module", "-e", boot, root], async (base) => {
+    await withApiProcess(["--input-type=module", "-e", bootApi, root], async (base) => {
       const saved = await fetch(`${base}/api/jobs/${id}/progress`);
       expect(saved.status).toBe(200);
       expect(LocalApiProgressSchema.parse(await saved.json()).mastery).toEqual(second.mastery);
+      expect(await (await fetch(`${base}/api/jobs/${id}/quiz-attempts`)).json()).toEqual(history);
     });
   });
 
@@ -374,7 +473,12 @@ describe("local HTTP API", () => {
     const response = await post(base + "/api/jobs", { topic: "unreviewed-topic" });
     expect(response.status).toBe(202);
     const jobUrl = base + "/api/jobs/" + CreatedJobSchema.parse(await response.json()).id;
-    expect(await waitTerminal(jobUrl)).toMatchObject({ status: "failed", error: { code: "SOURCE_PACK_REQUIRED" } });
+    const failed = await waitTerminal(jobUrl);
+    expect(failed).toMatchObject({
+      status: "failed", error: { code: "SOURCE_PACK_REQUIRED", retryable: false, message: publicErrorMessage("SOURCE_PACK_REQUIRED") },
+    });
+    await assertError(await fetch(jobUrl + "/retry", { method: "POST" }), 409, "NOT_RETRYABLE");
+    expect(await getJob(jobUrl)).toEqual(failed);
     await assertError(await fetch(jobUrl + "/textbook"), 409, "NOT_READY");
   });
 
@@ -399,6 +503,8 @@ describe("local HTTP API", () => {
       topic: "msa", vaultPath: fixtureSelector, consent: true, provider: "http", model: "fixture-model",
     }), 400, "PROFILE_CONSENT_REQUIRED");
     await assertError(await post(jobs, { topic: "msa", provider: "http" }), 400, "INVALID_REQUEST");
+    await assertError(await post(jobs, { topic: "msa", requireOutlineApproval: "false" }), 400, "INVALID_REQUEST");
+    await assertError(await post(jobs, { topic: "msa", requirePublishApproval: 1 }), 400, "INVALID_REQUEST");
     expect(await readdir(root)).toEqual([]);
   });
 });

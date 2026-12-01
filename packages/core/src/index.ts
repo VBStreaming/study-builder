@@ -31,6 +31,7 @@ export { exportPreview } from "./pipeline/export-preview.js";
 export type { PublishPhase, TextbookPipelineOptions } from "./pipeline/publish.js";
 export * from "./domain/job.js";
 export * from "./service/jobs.js";
+export { publicErrorMessage } from "./service/job-error.js";
 export * from "./domain/vault-index.js";
 export { scanVault, VaultScanError } from "./vault/index.js";
 export { UnknownConceptError } from "./domain/concept-references.js";

@@ -1,7 +1,9 @@
 import { mkdir, mkdtemp, opendir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { TextbookContent } from "../domain/job.js";
-import { QuizSchema } from "../domain/assessment.js";
+import type { CheckpointMeta } from "../domain/checkpoint-meta.js";
+import { publicQuizItems, QuizSchema } from "../domain/assessment.js";
+import { LocalApiLessonSchema } from "../domain/local-api.js";
 import { PublicExerciseSchema, validatePublicPractice } from "../domain/practice.js";
 import { PUBLISH_ALGORITHM_VERSION, PublishIntentSchema, PublishReceiptSchema } from "../domain/publish.js";
 import type { PublishIntent, PublishReceipt } from "../domain/publish.js";
@@ -20,7 +22,7 @@ import type { CurriculumPipelineOptions } from "./curriculum.js";
 import { createDraftStage } from "./drafts.js";
 import { CheckpointError, validateOutputPaths, withPublicationLease } from "./output-lease.js";
 import type { OutputPaths } from "./output-lease.js";
-import { renderBundle } from "./render.js";
+import { lessonSections, renderBundle } from "./render.js";
 import { assertArtifact, entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "./stage-files.js";
 import { createVerificationStage } from "./verification.js";
 
@@ -108,15 +110,38 @@ async function inspectBundle(dir: string) {
     content.quizzes.push(quiz.data);
     content.exercises.push(exercise.data);
   }
-  return { content, manifestDigest: sha256(bytes) };
+  return { content, manifestDigest: sha256(bytes), sources, claims: verification.data.claims };
+}
+
+async function readPublishedBundle(out: string, expectedDigest?: string) {
+  const safeOut = await validateOutputPaths({ out });
+  const bundle = await inspectBundle(join(safeOut, "bundle"));
+  if (expectedDigest !== undefined && bundle.manifestDigest !== expectedDigest) refused();
+  return bundle;
 }
 
 /** Open an atomic bundle without acquiring a writer lease or changing OUT. */
 export async function readTextbookContent(out: string, expectedDigest?: string): Promise<TextbookContent> {
-  const safeOut = await validateOutputPaths({ out });
-  const { content, manifestDigest } = await inspectBundle(join(safeOut, "bundle"));
-  if (expectedDigest !== undefined && manifestDigest !== expectedDigest) refused();
-  return content;
+  return (await readPublishedBundle(out, expectedDigest)).content;
+}
+
+export async function readTextbookLesson(out: string, expectedDigest?: string) {
+  const { content, sources, claims } = await readPublishedBundle(out, expectedDigest);
+  return LocalApiLessonSchema.parse({
+    chapters: content.chapters.map(({ id, markdown }, i) => {
+      const chapter = content.manifest.chapters[i];
+      const quiz = content.quizzes[i];
+      const spec = content.exercises[i];
+      return {
+        id, title: chapter.title,
+        steps: [
+          { type: "content", id: `${id}/content`, markdown, sections: lessonSections(chapter, markdown, claims, sources) },
+          { type: "quiz", id: `${id}/quiz`, quizId: quiz.chapterId, items: publicQuizItems(quiz) },
+          { type: "exercise", id: `${id}/exercise`, exerciseId: spec.id, spec },
+        ],
+      };
+    }),
+  });
 }
 
 export async function readTextbook(out: string): Promise<TextbookManifest> {
@@ -200,11 +225,13 @@ async function hasPublished({ out, stagesDir }: OutputPaths): Promise<boolean> {
   return published;
 }
 
+type StageObserver = (id: string, completed: number, total: number, upstream: readonly CheckpointMeta[]) => Promise<void>;
+
 /** Prepare one complete generation, without claiming or mutating OUT. */
 async function prepareTextbookWork(
   options: TextbookPipelineOptions,
   provider?: Provider,
-  onStage?: (id: string, completed: number, total: number) => Promise<void>,
+  onStage?: StageObserver,
 ) {
   const { input, selected, profile, out, vault } = await prepareProfiledStudy(options, provider);
   const stages = [
@@ -217,10 +244,10 @@ async function prepareTextbookWork(
     const total = stages.length + 1;
     const published = await hasPublished(paths);
     const { outputs, reused, executed, identities } = await runLeasedPublicationStages(
-      paths, stages, published, onStage && ((id, completed) => onStage(id, completed, total)),
+      paths, stages, published, onStage && ((id, completed, upstream) => onStage(id, completed, total, upstream)),
       vault !== undefined,
     );
-    await onStage?.("publish", stages.length, total);
+    await onStage?.("publish", stages.length, total, identities);
     const { out, stagesDir } = paths;
     const study = dirname(stagesDir);
     const destination = join(out, "bundle");
@@ -285,7 +312,7 @@ export async function runLeasedTextbookPipeline(
   paths: OutputPaths,
   options: TextbookPipelineOptions,
   provider?: Provider,
-  onStage?: (id: string, completed: number, total: number) => Promise<void>,
+  onStage?: StageObserver,
 ) {
   const { run } = await prepareTextbookWork(options, provider, onStage);
   return run(paths);

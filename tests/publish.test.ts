@@ -7,11 +7,12 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  BibliographySchema, canonicalJson, createMockProvider, defaultPracticeAdapter, DraftProposalSchema, OutlineProposalSchema, PublicExerciseSchema, QuizSchema, readTextbook,
+  BibliographySchema, canonicalJson, createMockProvider, defaultPracticeAdapter, DraftProposalSchema, DraftProviderInputSchema, fixtureVaultPath, OutlineProposalSchema, PublicExerciseSchema, QuizSchema, readTextbook,
   prepareStudyInput, runTextbookPipeline, TextbookManifestSchema, VerificationReportSchema,
 } from "@study-builder/core";
 import type { LearnerProfile, PracticeAdapter, PracticeSpec, Provider } from "@study-builder/core";
 import { renderBundle } from "../packages/core/src/pipeline/render.js";
+import { readTextbookLesson } from "../packages/core/src/pipeline/publish.js";
 
 const prefix = ["request", "profile", "curriculum", "drafts", "verification", "assessments"];
 const unknown = { level: "unknown", confidence: 0, evidence: [] };
@@ -174,6 +175,49 @@ describe("textbook publication", () => {
     for (const { id } of manifest.chapters) {
       expect(await readFile(studyPath("assessment", `${id}.json`), "utf8")).toContain(hidden);
     }
+  });
+
+  it("projects isolated sections with evidence and deduplicated references in chapter citation order", async () => {
+    const mock = createMockProvider();
+    const provider: Provider = { async generate(request, signal) {
+      const text = await mock.generate(request, signal);
+      if (request.stage !== "draft") return text;
+      const input = DraftProviderInputSchema.parse(request.input);
+      const draft = DraftProposalSchema.parse(JSON.parse(text));
+      for (const [i, section] of draft.sections.entries()) {
+        const facts = input.facts.filter(({ conceptId }) => conceptId === input.sections[i].conceptId).reverse();
+        section.blocks.unshift(...facts.map(({ id, sourceId, statement }) => ({ kind: "claim" as const, factId: id, sourceId, statement })));
+      }
+      return JSON.stringify(draft);
+    } };
+    const { manifest } = await run({ vault: fixtureVaultPath }, provider);
+    const { chapters } = await readTextbookLesson(out);
+    const bibliography = BibliographySchema.parse(await json(bundlePath("sources.json")));
+    for (const [i, chapter] of chapters.entries()) {
+      const content = chapter.steps[0];
+      const published = manifest.chapters[i];
+      expect(content.markdown).toBe(await readFile(bundlePath(published.markdown.path), "utf8"));
+      expect(content.sections.map(({ id }) => id)).toEqual(published.sections.map(({ id }) => id));
+      for (const [j, section] of content.sections.entries()) {
+        const { id, title, mastery } = published.sections[j];
+        expect(section).toMatchObject({ id, title, mastery });
+        expect(section.markdown.startsWith(`## ${title}\n\n`)).toBe(true);
+        expect(section.markdown).toContain("**가상 예시·질문:**");
+        expect(section.markdown).not.toMatch(/<a id=|^## 참고 자료$/mu);
+        const next = published.sections[j + 1];
+        const end = next ? `<a id="${next.id}"></a>` : "## 참고 자료";
+        expect(content.markdown).toContain(`<a id="${id}"></a>\n\n${section.markdown}\n\n${end}`);
+        const cites = [...section.markdown.matchAll(/\[출처 (\d+)\]\(#source-([a-z0-9-]+)\)/gu)];
+        const expected = new Map(cites.map(([, n, sourceId]) => {
+          const { title, url, locator } = bibliography.sources.find(({ id }) => id === sourceId)!;
+          return [sourceId, { sourceId, title, url, locator, n: Number(n) }];
+        }));
+        expect(cites.length).toBeGreaterThan(expected.size);
+        expect(section.references).toEqual([...expected.values()]);
+      }
+    }
+    // Chapter two shares the first cited source across both sections.
+    expect(chapters[1].steps[0].sections.map(({ references }) => references.map(({ n }) => n))).toEqual([[1, 2], [1]]);
   });
 
   it("renders titles and illustrations as literal text, not as new headings, HTML, or links", async () => {

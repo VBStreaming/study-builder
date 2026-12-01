@@ -11,7 +11,7 @@ import { GenerateRequestSchema } from "../domain/request.js";
 import {
   BibliographySchema, chapterResourcePaths, textbookEvidence, TextbookManifestSchema, validateTextbookManifest,
 } from "../domain/textbook.js";
-import type { ResourceRef, TextbookManifest } from "../domain/textbook.js";
+import type { Bibliography, ResourceRef, TextbookManifest } from "../domain/textbook.js";
 import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
 import type { SupportedClaim } from "../domain/verification.js";
 import { SCHEMA_VERSION } from "../domain/wire.js";
@@ -24,6 +24,7 @@ import { MAX_CHECKPOINT_BYTES } from "./stage-files.js";
 import { verifyDrafts } from "./verification.js";
 
 const masteryHint = { known: "핵심 복습", partial: "아는 내용에서 이어가기", unknown: "기초부터 학습" } as const;
+const referencesHeading = "## 참고 자료";
 const contextExample = {
   "loan-service": "가상의 대출 서비스에서 대출 기록의 소유자가 누구인지 생각해 봅시다.",
   "service-api": "가상의 서비스 API에서 다른 서비스에 어떤 요청을 보낼지 생각해 봅시다.",
@@ -50,6 +51,47 @@ function chapterContext(context: ApplicationContextProjection | undefined): stri
   const tags = [...new Set([...context.stack, ...context.infra])].sort();
   const settings = tags.length ? ` (학습 환경: ${tags.join(", ")})` : "";
   return [`**적용 맥락:** ${contextExample[context.projectKind]}${settings}`, ""];
+}
+
+function anchor(id: string) {
+  return `<a id="${id}"></a>`;
+}
+
+function sourceNumber(numbers: Map<string, number>, id: string) {
+  const n = numbers.get(id) ?? numbers.size + 1;
+  numbers.set(id, n);
+  return n;
+}
+
+/** Project the receipt-bound Markdown using the same section boundaries and citation numbering as publication. */
+export function lessonSections(
+  chapter: TextbookManifest["chapters"][number], markdown: string,
+  claims: readonly SupportedClaim[], sources: ReadonlyMap<string, Bibliography["sources"][number]>,
+) {
+  const appendixStart = markdown.lastIndexOf(`\n\n${referencesHeading}\n\n`);
+  if (appendixStart < 0) throw new CheckpointError("PUBLISHED_OUTPUT");
+  const body = markdown.slice(0, appendixStart);
+  const spans = chapter.sections.map(({ id }) => {
+    const marker = `\n\n${anchor(id)}\n\n`;
+    const start = body.indexOf(marker);
+    if (start < 0) throw new CheckpointError("PUBLISHED_OUTPUT");
+    return { start, heading: start + marker.length };
+  });
+  const numbers = new Map<string, number>();
+  return chapter.sections.map(({ id, title, mastery }, i) => {
+    const markdown = body.slice(spans[i].heading, spans[i + 1]?.start);
+    if (!markdown.startsWith(`## ${markdownText(title)}\n\n`)) throw new CheckpointError("PUBLISHED_OUTPUT");
+    // Verification visits factual blocks in their rendered order. Each source gets
+    // one chapter number even if several claims or sections cite it.
+    const cited = new Set(claims.filter(({ sectionId }) => sectionId === id).map(({ sourceId }) => sourceId));
+    const references = [...cited].map((sourceId) => {
+      const source = sources.get(sourceId);
+      if (!source) throw new CheckpointError("PUBLISHED_OUTPUT");
+      const { title, url, locator } = source;
+      return { sourceId, title, url, locator, n: sourceNumber(numbers, sourceId) };
+    });
+    return { id, title, markdown, mastery, references };
+  });
 }
 
 function referencedNotes(curriculum: TextbookManifest["chapters"], profile: LearnerProfile): TextbookManifest["referencedNotes"] {
@@ -80,7 +122,7 @@ function renderChapter(
   for (const { id, title, mastery, objectiveId, activity, blocks } of chapter.sections) {
     const objective = objectives.get(objectiveId);
     if (!objective) return invalid();
-    lines.push(`<a id="${id}"></a>`, "", `## ${markdownText(title)}`, "",
+    lines.push(anchor(id), "", `## ${markdownText(title)}`, "",
       `**학습 모드:** ${masteryHint[mastery.level]}`,
       `**목표:** ${markdownText(objective)}`, "");
     const activityKey = promptKey(activity);
@@ -95,21 +137,20 @@ function renderChapter(
       } else {
         const checked = claims.get(block.id);
         if (!checked || checked.chapterId !== chapter.id || checked.sectionId !== id) return invalid();
-        const n = useOrder.get(checked.sourceId) ?? useOrder.size + 1;
-        useOrder.set(checked.sourceId, n);
+        const n = sourceNumber(useOrder, checked.sourceId);
         lines.push(`${markdownText(block.statement)} [출처 ${n}](#source-${checked.sourceId})`, "");
       }
     }
     if (!activityShown) lines.push(`**활동:** ${markdownText(activity)}`, "");
   }
 
-  lines.push("## 참고 자료", "");
+  lines.push(referencesHeading, "");
   for (const [sourceId, number] of useOrder) {
     const source = sources.get(sourceId);
     if (!source) return invalid();
     // The source pack already restricts protocols; keep delimiters out of the Markdown destination.
     const url = new URL(source.url).href.replace(/[<>"()']/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-    lines.push(`<a id="source-${source.id}"></a>`, "",
+    lines.push(anchor(`source-${source.id}`), "",
       `${number}. [${markdownText(source.title)}](<${url}>) — ${markdownText(source.locator)}`, "");
   }
   return Buffer.from(lines.join("\n"));

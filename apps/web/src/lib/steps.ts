@@ -1,10 +1,7 @@
-import type { ExerciseSpec, Lesson, LessonChapter, Outline, OutlineChapter, QuizItem } from "../api/types";
+import type { Lesson, LessonChapter, LessonSection, LessonStep, Outline, OutlineChapter } from "../api/types";
 
 interface Base { id: string; chapter: LessonChapter; chapterIndex: number; outline: OutlineChapter | undefined }
-export type Step =
-  | (Base & { type: "content"; markdown: string })
-  | (Base & { type: "quiz"; quizId: string; items: QuizItem[] })
-  | (Base & { type: "exercise"; exerciseId: string; spec: ExerciseSpec });
+export type Step = Base & LessonStep;
 
 /** Flattens GET /lesson (content → quiz → exercise per chapter) and joins the outline for mastery. */
 export function buildSteps(lesson: Lesson, outline: Outline | null): Step[] {
@@ -16,7 +13,27 @@ export function buildSteps(lesson: Lesson, outline: Outline | null): Step[] {
 
 export const stepLabel = (s: Step) => (s.type === "content" ? "본문" : s.type === "quiz" ? "퀴즈" : `실습 · ${s.spec.title || "코드"}`);
 
-export interface ContentPart { kind: "intro" | "section" | "refs"; id?: string; markdown: string }
+type ContentPart =
+  | { kind: "intro"; markdown: string }
+  | { kind: "refs"; markdown: string }
+  | { kind: "section"; id: string; markdown: string }
+  | { kind: "references"; references: LessonSection["references"] };
+
+export function chapterContent(step: Extract<Step, { type: "content" }>): { title: string; parts: ContentPart[] } {
+  if (!step.sections.length) return splitContent(step.markdown, step.outline?.sections.map((s) => s.id) ?? []);
+  const parts: ContentPart[] = [];
+  // The chapter introduction precedes the first section and is present only in the full Markdown.
+  const preamble = step.markdown.split(/^(?:<a id="[^"]+"><\/a>|##\s)/m, 1)[0] ?? "";
+  const intro = preamble.replace(/^#\s+[^\n]+/, "").trim();
+  if (intro) parts.push({ kind: "intro", markdown: intro });
+  const references = new Map<string, LessonSection["references"][number]>();
+  for (const section of step.sections) {
+    parts.push({ kind: "section", id: section.id, markdown: section.markdown });
+    for (const ref of section.references) references.set(ref.sourceId, ref);
+  }
+  if (references.size) parts.push({ kind: "references", references: [...references.values()].sort((a, b) => a.n - b.n) });
+  return { title: step.chapter.title, parts };
+}
 
 /** Splits chapter Markdown at the section anchors (`<a id="chapter-1-section-1"></a>`) and the references heading. */
 export function splitContent(md: string, sectionIds: string[]): { title: string; parts: ContentPart[] } {

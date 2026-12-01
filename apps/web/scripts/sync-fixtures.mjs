@@ -1,4 +1,4 @@
-// Records the mock fixtures from a running local API (S10c shapes), so MockApi serves
+// Records the mock fixtures from a running local API, so MockApi serves
 // exactly what HttpApi receives. Run the API from a scratch copy of the repo with the
 // mock provider and only the synthetic vault (fixtures/vault-backend-student):
 //   node packages/cli/bin/study-builder.js serve --port 4317   (in the scratch copy)
@@ -28,7 +28,7 @@ await mkdir(dest, { recursive: true });
 const { packs } = await api("/api/packs");
 await writeFile(join(dest, "packs.json"), JSON.stringify(packs, null, 1) + "\n");
 for (const d of DEMOS) {
-  const { id } = await api("/api/jobs", d.request);
+  const { id } = await api("/api/jobs", { ...d.request, requireOutlineApproval: false });
   let job;
   for (let i = 0; i < 120; i++) {
     job = await api(`/api/jobs/${id}`);

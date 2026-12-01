@@ -25,6 +25,14 @@ describe("v1 wire contracts", () => {
     expect(Object.keys(vectors).sort()).toEqual(schemas.map(([name]) => name).sort());
   });
 
+  it("keeps Korean examples readable in the checked-in vectors", () => {
+    const text = readFileSync(new URL("../contracts/v1/vectors.json", import.meta.url), "utf8");
+    expect(text).toContain("서비스 경계");
+    for (const [, hex] of text.matchAll(/\\u([0-9a-f]{4})/gi)) {
+      expect(String.fromCharCode(parseInt(hex, 16))).not.toMatch(/[가-힣]/u);
+    }
+  });
+
   it.each(schemas.filter(([name]) => name !== "practice-spec"))("%s schema matches the checked-in Draft 2020-12 export", (name, schema) => {
     const exported = exportWireSchema(schema);
     expect(exported.$schema).toBe("https://json-schema.org/draft/2020-12/schema");

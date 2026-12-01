@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "files": {
+      "minItems": 1,
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 200,
+            "allOf": [
+              {
+                "pattern": "^(?![A-Za-z]:)(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+(?:\\/(?!\\.{1,2}(?:\\/|$))[^/\\\\\\x00-\\x1f\\x7f]+)*(?![\\s\\S])"
+              },
+              {
+                "pattern": "^[^\\x80-\\x9f]*$"
+              }
+            ]
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 8192,
+            "description": "Maximum UTF-8 bytes: 8192"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stdin": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "Maximum UTF-8 bytes: 2048"
+    }
+  },
+  "required": [
+    "files"
+  ],
+  "additionalProperties": false,
+  "description": "The combined file contents and stdin must fit within 12 KiB of UTF-8."
+}

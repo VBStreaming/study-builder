@@ -165,7 +165,7 @@ describe("S15 learner personalization", () => {
       const signal = AbortSignal.timeout(5_000);
       const post = await fetch(api.baseUrl + "/api/jobs", {
         method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:5173" },
-        body: JSON.stringify({ topic: "msa", vaultPath: fixtureSelector, consent: true, level: "beginner" }),
+        body: JSON.stringify({ topic: "msa", vaultPath: fixtureSelector, consent: true, level: "beginner", requireOutlineApproval: false }),
         signal,
       });
       expect(post.status).toBe(202);

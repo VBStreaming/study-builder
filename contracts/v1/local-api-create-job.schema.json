@@ -41,6 +41,14 @@
     },
     "shareProfile": {
       "type": "boolean"
+    },
+    "requireOutlineApproval": {
+      "default": true,
+      "type": "boolean"
+    },
+    "requirePublishApproval": {
+      "default": false,
+      "type": "boolean"
     }
   },
   "required": [

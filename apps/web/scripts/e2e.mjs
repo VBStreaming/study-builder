@@ -151,17 +151,20 @@ async function scenario(name, viewport, touch) {
 
   /* failure -> retry (POST /retry keeps the id) */
   const failId = API === "mock" ? await createBook(page, { vault: false, fail: true }) : await createBook(page, { topic: "양자역학", vault: false });
+  if (API === "mock") {
+    await page.waitForURL(/#\/approve\//, { timeout: 30000 });
+    await page.getByRole("button", { name: "승인" }).click();
+  }
   await page.locator(".fail-card").waitFor({ timeout: 30000 });
   assert.match(await page.locator(".fail-card").innerText(), API === "mock" ? /PROVIDER_TIMEOUT/ : /SOURCE_PACK_REQUIRED/);
   await shot(page, `${name}-6-retry`);
-  await page.getByRole("button", { name: /다시 시도/ }).click();
+  const retry = page.getByRole("button", { name: /다시 시도/ });
   if (API === "mock") {
-    await page.waitForURL(/#\/approve\//, { timeout: 30000 });
-    assert.equal(decodeURIComponent(page.url().split("/").pop()), failId, "same job id after retry");
+    await retry.click();
+    await waitStep(page, "content");
+    assert.ok(page.url().includes(`/learn/${failId}/`), "same job id and approved outline after retry");
   } else {
-    await page.waitForTimeout(800);
-    await page.locator(".fail-card").waitFor({ timeout: 15000 });
-    assert.ok(calls.some((c) => c.m === "POST" && c.path === `/api/jobs/${failId}/retry` && c.st === 202), "retry 202");
+    assert.equal(await retry.isDisabled(), true, "permanent failure cannot be retried");
   }
   log(name, "ok");
   return { page, jobId };

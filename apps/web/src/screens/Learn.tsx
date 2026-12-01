@@ -7,7 +7,7 @@ import { MASTERY_CLASS, MASTERY_LABEL } from "../lib/labels";
 import { handleAnchorClick, renderMarkdown } from "../lib/markdown";
 import { useProgress, type Progress } from "../lib/progress";
 import { go, href } from "../lib/router";
-import { buildSteps, splitContent, type Step } from "../lib/steps";
+import { buildSteps, chapterContent, type Step } from "../lib/steps";
 import { useViewer } from "../lib/viewer";
 
 // The editor (CodeMirror) only loads on exercise steps.
@@ -130,16 +130,27 @@ export default function Learn({ jobId, stepId }: { jobId: string; stepId?: strin
 /* ---------- content: chapter Markdown, known sections folded, evidence per section ---------- */
 
 function ContentStep({ step, canNext, next }: { step: Extract<Step, { type: "content" }>; canNext: boolean; next: () => void }) {
-  const sections = step.outline?.sections ?? [];
-  const { title, parts } = useMemo(() => splitContent(step.markdown, sections.map((s) => s.id)), [step.markdown, sections]);
+  const sections = step.sections.length ? step.sections : step.outline?.sections ?? [];
+  const { title, parts } = useMemo(() => chapterContent(step), [step]);
   return (
     <article className="reading">
       {step.outline ? <MasteryChip level={step.outline.mastery.level} /> : null}
       <h1 className="r-title">{title || step.chapter.title}</h1>
       {parts.map((p, i) => {
         if (p.kind === "intro") return <Md key={i} className="r-intro" md={p.markdown} />;
-        if (p.kind === "refs") return (
-          <details key={i} className="fold r-refs"><summary><Icon name="chevR" size={16} /><b>참고 자료</b></summary><Md md={p.markdown} /></details>
+        if (p.kind === "refs" || p.kind === "references") return (
+          <details key={i} className="fold r-refs">
+            <summary><Icon name="chevR" size={16} /><b>참고 자료</b></summary>
+            {p.kind === "refs" ? <Md md={p.markdown} /> : (
+              <div className="prose"><ol>{p.references.map((ref) => (
+                <li key={ref.sourceId} id={`source-${ref.sourceId}`} value={ref.n}>
+                  {/^https?:\/\//i.test(ref.url)
+                    ? <a href={ref.url} target="_blank" rel="noopener noreferrer">{ref.title}</a>
+                    : ref.title} — {ref.locator}
+                </li>
+              ))}</ol></div>
+            )}
+          </details>
         );
         const sec = sections.find((s) => s.id === p.id);
         const ev = sec?.mastery.evidence ?? [];
@@ -283,7 +294,8 @@ function ExerciseStep({ jobId, step, update }: { jobId: string; step: Extract<St
     const at = new Date().toLocaleTimeString("en-GB");
     const file = p.deliverable?.entry || active;
     try {
-      const res = await api.runExercise(jobId, step.exerciseId);
+      const editorFiles = p.starterFiles.map(({ path }) => ({ path, content: files[path] ?? "" }));
+      const res = await api.runExercise(jobId, step.exerciseId, editorFiles.length ? { files: editorFiles } : undefined);
       setLog((l) => [...l, { at, file, res }]);
       update((pr) => ({ ...pr, done: { ...pr.done, [step.id]: true }, runs: { ...pr.runs, [step.id]: (pr.runs[step.id] ?? 0) + 1 } }));
     } catch (e) {

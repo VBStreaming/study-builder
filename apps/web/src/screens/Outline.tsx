@@ -21,8 +21,12 @@ export default function OutlineScreen({ jobId }: { jobId: string }) {
         const [o, j] = await Promise.all([api.getOutline(jobId), api.getJob(jobId)]);
         if (!live) return;
         setJob(j);
-        if (o) setOutline(o); else t = window.setTimeout(tick, 800);
-        if (o && j.status !== "done" && j.status !== "failed") t = window.setTimeout(tick, 1000);
+        if (o) setOutline(o);
+        if (!o && j.status === "failed") {
+          go({ name: "job", jobId }, true);
+        } else if (!o || j.status === "queued" || j.status === "running") {
+          t = window.setTimeout(tick, o ? 1000 : 800);
+        }
       } catch (e) { if (live) setError(e instanceof Error ? e.message : String(e)); }
     };
     void tick();

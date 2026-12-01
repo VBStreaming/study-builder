@@ -6,7 +6,7 @@ import {
   createJobService, createMockProvider, fixtureSelector, fixtureVaultPath, GenerationJobSchema, runTextbookPipeline,
   TextbookContentSchema,
 } from "@study-builder/core";
-import type { LocalJobService, Provider } from "@study-builder/core";
+import type { GenerationJob, LocalJobService, Provider } from "@study-builder/core";
 
 let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "study-jobs-")); });
@@ -21,7 +21,7 @@ function latch() {
   return { arrive, arrived, release, released };
 }
 
-function terminal(service: LocalJobService, id: string, status: "done" | "failed") {
+function waitForJob(service: LocalJobService, id: string, status: GenerationJob["status"]) {
   return vi.waitFor(async () => {
     const job = await service.getJob(id);
     expect(job.status).toBe(status);
@@ -69,15 +69,15 @@ describe("local generation jobs", () => {
 
       expect(a.status).toBe("queued");
       expect(await reopened.getJob(a.id)).toMatchObject({ status: "running", stage: "curriculum", progress: 2 / 7 });
-      expect(await reopened.getJob(b.id)).toEqual({ id: b.id, status: "queued", stage: null, progress: 0 });
-      expect(await reopened.getJob(c.id)).toEqual({ id: c.id, status: "queued", stage: null, progress: 0 });
+      expect(await reopened.getJob(b.id)).toMatchObject({ id: b.id, status: "queued", stage: null, progress: 0, topic: "MSA", usesVault: false });
+      expect(await reopened.getJob(c.id)).toMatchObject({ id: c.id, status: "queued", stage: null, progress: 0, level: "advanced" });
       expect(outlines).toBe(1);
       await expect(reopened.getTextbook(a.id)).rejects.toMatchObject({ code: "NOT_READY" });
       await expect(reopened.getTextbook(b.id)).rejects.toMatchObject({ code: "NOT_READY" });
 
       first.release();
       await second.arrived;
-      expect(await reopened.getJob(a.id)).toEqual({ id: a.id, status: "done", stage: "publish", progress: 1 });
+      expect(await reopened.getJob(a.id)).toMatchObject({ id: a.id, status: "done", stage: "publish", progress: 1 });
       expect(await reopened.getJob(b.id)).toMatchObject({ status: "running", stage: "curriculum" });
       expect(await reopened.getJob(c.id)).toMatchObject({ status: "queued" });
       const textbook = TextbookContentSchema.parse(await reopened.getTextbook(a.id));
@@ -97,7 +97,7 @@ describe("local generation jobs", () => {
       expect(failedRecord).not.toContain("synthetic-provider-diagnostic-canary");
       expect(await reopened.getJob(c.id)).toMatchObject({ status: "running" });
       third.release();
-      await terminal(reopened, c.id, "done");
+      await waitForJob(reopened, c.id, "done");
     } finally {
       for (const gate of gates) gate.release();
     }
@@ -124,8 +124,88 @@ describe("local generation jobs", () => {
     } finally {
       gate.release();
     }
-    await terminal(service, id, "done");
+    await waitForJob(service, id, "done");
     expect(await service.getTextbook(id)).toMatchObject({ manifest: { topic: "msa" } });
+  });
+
+  it("releases both review gates, resumes the same checkpoints once and keeps progress across reopening", async () => {
+    const provider = { generate: vi.fn(createMockProvider().generate) };
+    const first = createJobService({ root, provider });
+    const { id } = await first.createJob({
+      topic: "msa", level: "beginner", requireOutlineApproval: true, requirePublishApproval: true,
+    });
+    const job = await waitForJob(first, id, "awaiting_outline_approval");
+    const metadata = { topic: "msa", level: "beginner", usesVault: false, createdAt: job.createdAt };
+    expect(job).toEqual({ id, ...metadata, status: "awaiting_outline_approval", stage: "curriculum", progress: 3 / 7 });
+    expect(await first.listJobs()).toEqual({ jobs: [job] });
+    expect((await first.getOutline(id)).approved).toBe(false);
+    await expect(first.approvePublish(id)).rejects.toMatchObject({ code: "NOT_READY" });
+    await expect(first.retryJob(id)).rejects.toMatchObject({ code: "NOT_RETRYABLE" });
+    const out = join(root, id);
+    await expect(lstat(join(out, ".study/stages/03-drafts.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    const queued: Array<() => Promise<void>> = [];
+    const reopen = () => createJobService({ root, provider, queue: { enqueue(_id, run) { queued.push(run); } } });
+    const decisions = await Promise.all([reopen().approveOutline(id), reopen().approveOutline(id)]);
+    expect(decisions).toEqual([decisions[0], decisions[0]]);
+    expect(decisions[0].approved).toBe(true);
+    expect(queued).toHaveLength(1);
+    expect(await reopen().getJob(id)).toMatchObject({ stage: "drafts", progress: 3 / 7 });
+    await queued.shift()!();
+    expect(await waitForJob(reopen(), id, "awaiting_publish_approval")).toEqual({
+      id, ...metadata, status: "awaiting_publish_approval", stage: "assessments", progress: 6 / 7,
+    });
+    expect((await first.approveOutline(id)).approved).toBe(true);
+    await expect(first.getTextbook(id)).rejects.toMatchObject({ code: "NOT_READY" });
+    await expect(lstat(join(out, "bundle"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(provider.generate.mock.calls.filter(([req]) => req.stage === "outline")).toHaveLength(1);
+    const calls = provider.generate.mock.calls.length;
+    expect(await Promise.all([reopen().approvePublish(id), reopen().approvePublish(id)]))
+      .toEqual([{ approved: true }, { approved: true }]);
+    expect(queued).toHaveLength(1);
+    await queued.shift()!();
+    expect(await waitForJob(reopen(), id, "done")).toMatchObject({ ...metadata, progress: 1 });
+    expect(await first.approvePublish(id)).toEqual({ approved: true });
+    expect(provider.generate).toHaveBeenCalledTimes(calls);
+    expect((await first.getTextbook(id)).manifest.topic).toBe("msa");
+  });
+
+  it.each([
+    { requireOutlineApproval: true, status: "awaiting_outline_approval" as const },
+    { requirePublishApproval: true, status: "awaiting_publish_approval" as const },
+  ])("supports a single approval gate at $status and restores it after a rejected handoff", async ({ status, ...gates }) => {
+    const service = createJobService({ root });
+    const { id } = await service.createJob({ topic: "msa", ...gates });
+    const paused = await waitForJob(service, id, status);
+    const approve = (s: LocalJobService) => status === "awaiting_outline_approval" ? s.approveOutline(id) : s.approvePublish(id);
+    const unavailable = createJobService({ root, queue: { enqueue() { throw new Error("offline queue unavailable"); } } });
+    await expect(approve(unavailable)).rejects.toThrow("offline queue unavailable");
+    expect(await service.getJob(id)).toEqual(paused);
+    await approve(service);
+    await waitForJob(service, id, "done");
+  });
+
+  it("records a committed outline decision outside its pause and honors it when a retry reaches the gate", async () => {
+    const service = createJobService({ root });
+    const { id } = await service.createJob({ topic: "msa", requireOutlineApproval: true, requirePublishApproval: true });
+    await waitForJob(service, id, "awaiting_outline_approval");
+    const study = join(root, id, ".study");
+    await vi.waitFor(() => readFile(join(study, "lock/0.released")));
+    // Reopen a failed attempt with a committed curriculum, as after an I/O failure
+    // while publishing its waiting status. The original creation inputs are intact.
+    const file = join(study, "job.json");
+    const record = JSON.parse(await readFile(file, "utf8"));
+    delete record.pendingDigest;
+    record.job = { id, status: "failed", stage: "curriculum", progress: 2 / 7, error: { code: "OUTPUT_IO", retryable: true } };
+    await writeFile(file, JSON.stringify(record));
+    const queued: Array<() => Promise<void>> = [];
+    const retry = createJobService({ root, queue: { enqueue(_id, run) { queued.push(run); } } });
+    await retry.retryJob(id);
+    expect((await service.getJob(id)).status).toBe("queued");
+    expect((await service.approveOutline(id)).approved).toBe(true);
+    expect((await service.getOutline(id)).approved).toBe(true);
+    expect(queued).toHaveLength(1);
+    await queued[0]();
+    await waitForJob(service, id, "awaiting_publish_approval");
   });
 
   it("serves concurrent polls while the worker atomically replaces its status record", async () => {
@@ -145,12 +225,13 @@ describe("local generation jobs", () => {
     const out = join(root, "fixed");
     const service = createJobService({ out });
     const previous = await service.createJob({ topic: "MSA" });
-    await terminal(service, previous.id, "done");
+    await waitForJob(service, previous.id, "done");
     await vi.waitFor(() => readFile(join(out, ".study/lock/0.released")));
     const provider = { generate: vi.fn<Provider["generate"]>() };
     const reopened = createJobService({ out, provider });
     expect(await reopened.getJob(previous.id)).toMatchObject({ status: "done", stage: "publish" });
     const original = await reopened.getTextbook(previous.id);
+    await expect(reopened.approvePublish(previous.id)).rejects.toMatchObject({ code: "NOT_READY" });
     expect((await reopened.approveOutline(previous.id)).approved).toBe(true);
 
     await expect(reopened.createJob({ topic: "MSA" })).rejects.toMatchObject({ code: "OUTPUT_NOT_OWNED" });
@@ -159,7 +240,7 @@ describe("local generation jobs", () => {
     });
     const resumed = await reopened.createJob({ topic: "msa", resume: true });
     expect(resumed.id).not.toBe(previous.id);
-    await terminal(reopened, resumed.id, "done");
+    await waitForJob(reopened, resumed.id, "done");
     expect(await reopened.getTextbook(resumed.id)).toEqual(original);
     expect((await reopened.getOutline(resumed.id)).approved).toBe(false);
     expect(provider.generate).not.toHaveBeenCalled();
@@ -176,10 +257,18 @@ describe("local generation jobs", () => {
     const { id } = await create.createJob({
       topic: "colors", sources: "fixtures/packs/colors.v1.json", vault: fixtureSelector,
     });
-    await terminal(create, id, "failed");
+    await waitForJob(create, id, "failed");
     const original = (await create.listJobs()).jobs[0];
-    expect(original).toEqual({ id, topic: "colors", createdAt: expect.any(String), status: "failed" });
+    expect(original).toEqual(await create.getJob(id));
+    expect(original).toMatchObject({ id, topic: "colors", usesVault: true, createdAt: expect.any(String), status: "failed" });
+    expect(original).not.toHaveProperty("level");
     await vi.waitFor(() => readFile(join(store, id, ".study/lock/0.released")));
+    // Older retryable jobs persisted their selectors before approval flags existed.
+    const path = join(store, id, ".study/job.json");
+    const old = JSON.parse(await readFile(path, "utf8"));
+    delete old.creation.request.requireOutlineApproval;
+    delete old.creation.request.requirePublishApproval;
+    await writeFile(path, JSON.stringify(old));
     const work: Array<() => Promise<void>> = [];
     const reopened = () => createJobService({ root: store, queue: { enqueue(_id, run) { work.push(run); } } });
     const results = await Promise.allSettled([reopened().retryJob(id), reopened().retryJob(id)]);
@@ -188,11 +277,13 @@ describe("local generation jobs", () => {
     ]);
     expect(work).toHaveLength(1);
     await work[0]();
-    await terminal(create, id, "done");
-    expect((await create.listJobs()).jobs).toEqual([{ ...original, status: "done" }]);
+    await waitForJob(create, id, "done");
+    expect((await create.listJobs()).jobs).toEqual([{
+      id, topic: original.topic, usesVault: true, createdAt: original.createdAt, status: "done", stage: "publish", progress: 1,
+    }]);
     const { manifest } = await create.getTextbook(id);
     expect(manifest.topic).toBe("colors");
-    const creation = JSON.parse(await readFile(join(store, id, ".study/job.json"), "utf8")).creation;
+    const creation = JSON.parse(await readFile(path, "utf8")).creation;
     expect(creation.request.vault).toBe(fixtureSelector);
     expect(creation.request.sources).toMatch(/fixtures\/packs\/colors\.v1\.json$/);
   });
@@ -200,34 +291,36 @@ describe("local generation jobs", () => {
   it("lists legacy records from their original owner and requires original inputs to retry them", async () => {
     const service = createJobService({ root });
     const { id } = await service.createJob({ topic: "old-topic" });
-    const failed = await terminal(service, id, "failed");
+    const failed = await waitForJob(service, id, "failed");
     const study = join(root, id, ".study");
     await vi.waitFor(() => readFile(join(study, "lock/0.released")));
-    await writeFile(join(study, "job.json"), JSON.stringify({ schemaVersion: 1, job: failed }));
-    expect(await service.getJob(id)).toEqual(failed);
+    const { job } = JSON.parse(await readFile(join(study, "job.json"), "utf8"));
+    await writeFile(join(study, "job.json"), JSON.stringify({ schemaVersion: 1, job }));
     const { mtime } = await lstat(join(study, "owner.json"));
-    expect(await service.listJobs()).toEqual({ jobs: [{ id, topic: "old-topic", status: "failed", createdAt: mtime.toISOString() }] });
+    const expected = { ...failed, createdAt: mtime.toISOString() };
+    expect(await service.getJob(id)).toEqual(expected);
+    expect(await service.listJobs()).toEqual({ jobs: [expected] });
     await expect(service.retryJob(id)).rejects.toMatchObject({ code: "NOT_RETRYABLE" });
   });
 
   it("keeps a failed job eligible for retry if the queue rejects the handoff", async () => {
     const service = createJobService({ root, provider: { async generate() { throw new Error("first attempt"); } } });
     const { id } = await service.createJob({ topic: "msa" });
-    await terminal(service, id, "failed");
+    await waitForJob(service, id, "failed");
     await vi.waitFor(() => readFile(join(root, id, ".study/lock/0.released")));
     const unavailable = createJobService({ root, queue: { enqueue() { throw new Error("queue unavailable"); } } });
     await expect(unavailable.retryJob(id)).rejects.toThrow("queue unavailable");
     expect(await service.getJob(id)).toMatchObject({ status: "failed" });
     const reopened = createJobService({ root });
     expect(await reopened.retryJob(id)).toEqual({ id, status: "queued" });
-    await terminal(reopened, id, "done");
+    await waitForJob(reopened, id, "done");
   });
 
   it("rejects a different but independently valid book for a completed job", async () => {
     const out = join(root, "book");
     const service = createJobService({ out });
     const { id } = await service.createJob({ topic: "MSA" });
-    await terminal(service, id, "done");
+    await waitForJob(service, id, "done");
     const other = join(root, "foreign");
     const foreign = await runTextbookPipeline({ out: other, topic: "MSA", provider: { kind: "mock", seed: 1 } });
     expect((await service.getTextbook(id)).manifest).not.toEqual(foreign.manifest);
@@ -263,7 +356,7 @@ describe("local generation jobs", () => {
       } });
       const { id } = await service.createJob({ topic: "MSA" });
       try {
-        expect(await terminal(createJobService({ out }), id, "failed")).toMatchObject({
+        expect(await waitForJob(createJobService({ out }), id, "failed")).toMatchObject({
           status: "failed", stage: "publish", error: { code: "OUTPUT_IO", retryable: true },
         });
         const { job } = JSON.parse(await readFile(join(study, "job.json"), "utf8")) as { job: { status: string } };
@@ -279,9 +372,10 @@ describe("local generation jobs", () => {
   it("records sanitized intake errors without exposing a nonexistent book", async () => {
     const service = createJobService({ root });
     const { id } = await service.createJob({ topic: "unsupported-synthetic-topic" });
-    expect(await terminal(service, id, "failed")).toMatchObject({
-      stage: "request", progress: 0, error: { code: "SOURCE_PACK_REQUIRED", retryable: false },
+    expect(await waitForJob(service, id, "failed")).toMatchObject({
+      stage: "request", progress: 0, error: { code: "SOURCE_PACK_REQUIRED", retryable: false, message: expect.stringMatching(/[가-힣]/u) },
     });
+    await expect(service.retryJob(id)).rejects.toMatchObject({ code: "NOT_RETRYABLE" });
     await expect(service.getTextbook(id)).rejects.toMatchObject({ code: "NOT_READY" });
   });
 });

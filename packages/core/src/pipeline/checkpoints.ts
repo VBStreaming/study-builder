@@ -156,7 +156,7 @@ async function runLeasedStages(
   plan: readonly PreparedStage[],
   { out, stagesDir }: OutputPaths,
   published: boolean,
-  onStage?: (id: string, completed: number) => Promise<void>,
+  onStage?: (id: string, completed: number, upstream: readonly CheckpointMeta[]) => Promise<void>,
   hasVault?: boolean,
 ) {
   const paths = plan.map(({ stage }, index) => stageFiles(stagesDir, stage.id, index));
@@ -174,7 +174,7 @@ async function runLeasedStages(
   let regenerating = false;
 
   for (const [index, prepared] of plan.entries()) {
-    await onStage?.(prepared.stage.id, index);
+    await onStage?.(prepared.stage.id, index, identities);
     const context = { out, previous, outputs, hasVault };
     const expected = canonicalJson({ ...prepared.identity, upstreamOutputDigest });
     let checkpoint = regenerating ? undefined : await readCheckpoint(paths[index], prepared.stage.schema,
@@ -221,7 +221,7 @@ export function runLeasedPublicationStages(
   paths: OutputPaths,
   stages: readonly CheckpointStage[],
   published: boolean,
-  onStage?: (id: string, completed: number) => Promise<void>,
+  onStage?: (id: string, completed: number, upstream: readonly CheckpointMeta[]) => Promise<void>,
   hasVault?: boolean,
 ) {
   return runLeasedStages(prepare(stages), paths, published, onStage, hasVault);

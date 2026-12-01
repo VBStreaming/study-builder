@@ -4,8 +4,9 @@ import {
 } from "./assessment.js";
 import { PracticeSpecSchema, PublicExerciseSchema } from "./practice.js";
 import {
-  LocalApiCreateJobSchema, LocalApiErrorSchema, LocalApiExerciseRunSchema, LocalApiHealthSchema, LocalApiJobsSchema,
-  LocalApiLessonSchema, LocalApiOutlineSchema, LocalApiPacksSchema, LocalApiProgressSchema, LocalApiQuizAnswersSchema,
+  LocalApiCreateJobSchema, LocalApiErrorSchema, LocalApiExerciseRunSchema, LocalApiExerciseSubmissionSchema,
+  LocalApiHealthSchema, LocalApiJobsSchema, LocalApiLessonSchema, LocalApiOutlineSchema, LocalApiPacksSchema,
+  LocalApiProgressSchema, LocalApiPublishApprovalSchema, LocalApiQuizAnswersSchema, LocalApiQuizAttemptsSchema,
   LocalApiQuizGradeSchema, LocalApiTextbookSchema,
 } from "./local-api.js";
 import { CreateJobRequestSchema, CreatedJobSchema, GenerationJobSchema, TextbookContentSchema } from "./job.js";
@@ -65,12 +66,15 @@ export const wireSchemas = {
   "local-api-create-job": LocalApiCreateJobSchema,
   "local-api-jobs": LocalApiJobsSchema,
   "local-api-outline": LocalApiOutlineSchema,
+  "local-api-publish-approval": LocalApiPublishApprovalSchema,
   "local-api-lesson": LocalApiLessonSchema,
   "local-api-progress": LocalApiProgressSchema,
   "local-api-exercise-run": LocalApiExerciseRunSchema,
+  "local-api-exercise-submission": LocalApiExerciseSubmissionSchema,
   "local-api-textbook": LocalApiTextbookSchema,
   "local-api-quiz-answers": LocalApiQuizAnswersSchema,
   "local-api-quiz-grade": LocalApiQuizGradeSchema,
+  "local-api-quiz-attempts": LocalApiQuizAttemptsSchema,
   "local-api-error": LocalApiErrorSchema,
 };
 

@@ -4,8 +4,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import {
   CheckpointError, createJobService, FixtureSelectionError, IntakeError, JobServiceError, ProviderFault,
-  LocalApiCreateJobSchema, LocalApiExerciseRunSchema, LocalApiLessonSchema, LocalApiPacksSchema, LocalApiTextbookSchema,
-  listBundledPacks, publicQuizItems, runPractice, selectFixtureVault,
+  LocalApiCreateJobSchema, LocalApiExerciseRunSchema, LocalApiExerciseSubmissionSchema, LocalApiPacksSchema, LocalApiTextbookSchema,
+  listBundledPacks, publicErrorMessage, publicQuizItems, runPractice, selectFixtureVault,
 } from "@study-builder/core";
 import type { LocalJobService } from "@study-builder/core";
 
@@ -34,7 +34,8 @@ function handleError(req: IncomingMessage, res: ServerResponse, error: unknown) 
     req.resume();
   }
   const problem = publicError(error);
-  reply(res, problem.status, { error: { code: problem.code, retryable: problem.retryable } });
+  const { code, retryable } = problem;
+  reply(res, problem.status, { error: { code, retryable, message: publicErrorMessage(code) } });
 }
 
 function publicError(error: unknown): ApiError {
@@ -63,18 +64,21 @@ function publicError(error: unknown): ApiError {
   return new ApiError(500, "INTERNAL_ERROR");
 }
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
-  if (req.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
+async function readJson(req: IncomingMessage, optional = false): Promise<unknown> {
+  const json = req.headers["content-type"]?.split(";")[0].trim().toLowerCase() === "application/json";
+  if (!optional && !json) {
     throw new ApiError(415, "JSON_REQUIRED");
   }
   if (Number(req.headers["content-length"]) > MAX_BODY_BYTES) throw new ApiError(413, "BODY_TOO_LARGE");
   let length = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    if (!json) throw new ApiError(415, "JSON_REQUIRED");
     length += chunk.length;
     if (length > MAX_BODY_BYTES) throw new ApiError(413, "BODY_TOO_LARGE");
     chunks.push(chunk);
   }
+  if (!length && optional) return undefined;
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, length)));
   } catch {
@@ -101,11 +105,14 @@ const routes = [
   { path: jobPath("/retry"), POST: "retry" },
   { path: jobPath("/outline"), GET: "outline" },
   { path: jobPath("/outline/approve"), POST: "approve" },
+  { path: jobPath("/publish/approve"), POST: "approvePublish" },
   { path: jobPath("/textbook"), GET: "textbook" },
   { path: jobPath("/lesson"), GET: "lesson" },
   { path: jobPath("/progress"), GET: "progress" },
+  { path: jobPath("/quiz-attempts"), GET: "attempts" },
   { path: jobPath(`/quiz/${idSegment}/answers`), POST: "answers" },
   { path: jobPath(`/exercises/${idSegment}/run`), POST: "run" },
+  { path: jobPath(`/exercises/${idSegment}/submit`), POST: "submit" },
 ] as const;
 
 function routeFor(path: string, method: string | string[] | undefined) {
@@ -121,11 +128,6 @@ function routeFor(path: string, method: string | string[] | undefined) {
     };
   }
   throw new ApiError(404, "NOT_FOUND");
-}
-
-// These actions accept an empty POST. Any supplied payload follows the usual JSON and size limits.
-async function readOptionalJson(req: IncomingMessage) {
-  if (req.headers["transfer-encoding"] || Number(req.headers["content-length"]) > 0) return readJson(req);
 }
 
 async function dispatch(
@@ -170,19 +172,23 @@ async function dispatch(
     case "create": {
       const parsed = LocalApiCreateJobSchema.safeParse(await readJson(req));
       if (!parsed.success) throw new ApiError(400, "INVALID_REQUEST");
-      const { topic, level, vaultPath, consent, provider, model, shareProfile } = parsed.data;
+      const { vaultPath, consent, ...request } = parsed.data;
       return reply(res, 202, await service.createJob({
-        topic, level, provider, model, shareProfile, vault: selectVault(vaultPath, consent),
+        ...request, vault: selectVault(vaultPath, consent),
       }));
     }
     case "list": return reply(res, 200, await service.listJobs());
     case "retry":
-      await readOptionalJson(req);
+      await readJson(req, true);
       return reply(res, 202, await service.retryJob(route.id));
     case "outline": return reply(res, 200, await service.getOutline(route.id));
     case "approve":
-      await readOptionalJson(req);
+      await readJson(req, true);
       return reply(res, 200, await service.approveOutline(route.id));
+    case "approvePublish":
+      await readJson(req, true);
+      return reply(res, 200, await service.approvePublish(route.id));
+    case "attempts": return reply(res, 200, await service.getQuizAttempts(route.id));
     case "progress": return reply(res, 200, await service.getProgress(route.id));
     case "status": return reply(res, 200, await service.getJob(route.id));
     case "textbook": {
@@ -200,26 +206,14 @@ async function dispatch(
         })),
       }));
     }
-    case "lesson": {
-      const book = await service.getTextbook(route.id);
-      return reply(res, 200, LocalApiLessonSchema.parse({
-        chapters: book.chapters.map(({ id, markdown }, i) => {
-          const quiz = book.quizzes[i];
-          const spec = book.exercises[i];
-          return {
-            id, title: book.manifest.chapters[i].title,
-            steps: [
-              { type: "content", id: `${id}/content`, markdown },
-              { type: "quiz", id: `${id}/quiz`, quizId: quiz.chapterId, items: publicQuizItems(quiz) },
-              { type: "exercise", id: `${id}/exercise`, exerciseId: spec.id, spec },
-            ],
-          };
-        }),
-      }));
-    }
+    case "lesson": return reply(res, 200, await service.getLesson(route.id));
     case "answers": return reply(res, 200, await service.submitQuizAnswers(route.id, route.resourceId, await readJson(req)));
-    case "run": {
-      const submission = await readOptionalJson(req);
+    case "run":
+    case "submit": {
+      const submission = await readJson(req, true);
+      if (submission !== undefined && !LocalApiExerciseSubmissionSchema.safeParse(submission).success) {
+        throw new ApiError(400, "INVALID_REQUEST");
+      }
       const book = await service.getTextbook(route.id);
       const exercise = book.exercises.find(({ id }) => id === route.resourceId);
       if (!exercise) throw new ApiError(404, "EXERCISE_NOT_FOUND");

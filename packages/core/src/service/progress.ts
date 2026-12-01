@@ -5,13 +5,15 @@ import { z } from "zod";
 import type { Quiz } from "../domain/assessment.js";
 import { JobIdSchema } from "../domain/job.js";
 import type { TextbookContent } from "../domain/job.js";
-import { LocalApiProgressSchema, LocalApiQuizAnswersSchema, LocalApiQuizGradeSchema } from "../domain/local-api.js";
+import { LocalApiProgressSchema, LocalApiQuizAnswersSchema, LocalApiQuizAttemptsSchema, LocalApiQuizGradeSchema } from "../domain/local-api.js";
 import { IdSchema, SCHEMA_VERSION } from "../domain/wire.js";
 import { CheckpointError } from "../pipeline/output-lease.js";
-import { ensurePrivateDirectory, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "../pipeline/stage-files.js";
+import { ensurePrivateDirectory, entry, hasPrivateDirectory, parseArtifact, readArtifact, writeArtifact } from "../pipeline/stage-files.js";
 import { JobServiceError } from "./job-error.js";
 
-const attemptSchema = LocalApiQuizAnswersSchema.extend({ schemaVersion: z.literal(SCHEMA_VERSION), quizId: IdSchema });
+const attemptSchema = LocalApiQuizAnswersSchema.extend({
+  schemaVersion: z.literal(SCHEMA_VERSION), quizId: IdSchema, submittedAt: z.iso.datetime().optional(),
+});
 const attemptIdSchema = z.uuidv4();
 type Answers = z.infer<typeof LocalApiQuizAnswersSchema>["answers"];
 type ConceptProgress = z.infer<typeof LocalApiProgressSchema>["mastery"][number];
@@ -54,23 +56,32 @@ async function attemptDirectory(out: string, jobId: string, create: boolean) {
   return directory;
 }
 
-async function collectAttempts(
-  directory: string, book: TextbookContent, concepts: Map<string, ConceptProgress>, seen: Set<string>,
-) {
+async function* validatedAttempts(directory: string, book: TextbookContent, seen?: Set<string>) {
   const names = await readdir(directory).catch(() => { throw new CheckpointError("OUTPUT_IO"); });
   for (const name of names) {
     // Atomic writes may leave private temporary files after an interrupted process.
-    if (name.endsWith(".tmp") || seen.has(name)) continue;
-    if (!name.endsWith(".json") || !attemptIdSchema.safeParse(name.slice(0, -5)).success) {
+    if (name.endsWith(".tmp") || seen?.has(name)) continue;
+    const id = name.slice(0, -5);
+    if (!name.endsWith(".json") || !attemptIdSchema.safeParse(id).success) {
       throw new CheckpointError("OUTPUT_IO");
     }
-    const bytes = await readArtifact(join(directory, name), 2048);
+    const path = join(directory, name);
+    const bytes = await readArtifact(path, 2048);
     const attempt = attemptSchema.safeParse(bytes && parseArtifact(bytes));
     if (!attempt.success) throw new CheckpointError("OUTPUT_IO");
     const quiz = book.quizzes.find(({ chapterId }) => chapterId === attempt.data.quizId);
     if (!quiz) throw new CheckpointError("OUTPUT_IO");
     const results = gradeItems(quiz, attempt.data.answers);
     if (!results) throw new CheckpointError("OUTPUT_IO");
+    seen?.add(name);
+    yield { id, path, quiz, results, attempt: attempt.data };
+  }
+}
+
+async function collectProgress(
+  directory: string, book: TextbookContent, concepts: Map<string, ConceptProgress>, seen?: Set<string>,
+) {
+  for await (const { quiz, results } of validatedAttempts(directory, book, seen)) {
     for (const [index, { correct }] of results.entries()) {
       for (const conceptId of quiz.items[index].conceptIds) {
         const concept = concepts.get(conceptId);
@@ -80,15 +91,32 @@ async function collectAttempts(
         concept.level = concept.correct === 0 ? "unknown" : concept.correct === concept.answered ? "known" : "partial";
       }
     }
-    seen.add(name);
   }
 }
 
 export async function readLearningProgress(out: string, jobId: string, book: TextbookContent) {
   const concepts = textbookBaseline(book);
   const directory = await attemptDirectory(out, jobId, false);
-  if (directory) await collectAttempts(directory, book, concepts, new Set());
+  if (directory) await collectProgress(directory, book, concepts);
   return LocalApiProgressSchema.parse({ mastery: [...concepts.values()] });
+}
+
+export async function readQuizAttempts(out: string, jobId: string, book: TextbookContent) {
+  const directory = await attemptDirectory(out, jobId, false);
+  const attempts: z.infer<typeof LocalApiQuizAttemptsSchema>["attempts"] = [];
+  if (directory) {
+    for await (const { id, path, results, attempt } of validatedAttempts(directory, book)) {
+      // Older stores recorded the commit time only as the attempt file's mtime.
+      const submittedAt = attempt.submittedAt ?? (await entry(path))?.mtime.toISOString();
+      if (!submittedAt) throw new CheckpointError("OUTPUT_IO");
+      attempts.push({
+        id, quizId: attempt.quizId, submittedAt, answers: attempt.answers,
+        score: results.filter(({ correct }) => correct).length, total: results.length,
+      });
+    }
+  }
+  attempts.sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt) || a.id.localeCompare(b.id));
+  return LocalApiQuizAttemptsSchema.parse({ attempts });
 }
 
 export async function recordQuizAttempt(out: string, jobId: string, book: TextbookContent, quizId: string, input: unknown) {
@@ -103,11 +131,11 @@ export async function recordQuizAttempt(out: string, jobId: string, book: Textbo
   const concepts = textbookBaseline(book);
   const seen = new Set<string>();
   // Refuse a damaged history before committing another attempt.
-  await collectAttempts(directory, book, concepts, seen);
-  const attempt = { schemaVersion: SCHEMA_VERSION, quizId, answers: parsed.data.answers };
+  await collectProgress(directory, book, concepts, seen);
+  const attempt = { schemaVersion: SCHEMA_VERSION, quizId, submittedAt: new Date().toISOString(), answers: parsed.data.answers };
   await writeArtifact(join(directory, `${randomUUID()}.json`), Buffer.from(JSON.stringify(attempt) + "\n"));
   // Include every attempt committed during our write, including our own.
-  await collectAttempts(directory, book, concepts, seen);
+  await collectProgress(directory, book, concepts, seen);
   return LocalApiQuizGradeSchema.parse({
     quizId, score: results.filter(({ correct }) => correct).length, total: results.length, results,
     mastery: [...concepts.values()],

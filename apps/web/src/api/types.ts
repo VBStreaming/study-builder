@@ -9,12 +9,19 @@ export interface Mastery { level: MasteryLevel; confidence: number; evidence: Ev
 
 export interface Pack { id: string; topics: string[]; concepts: { id: string; label: string; aliases: string[] }[] }
 
-export type JobStatus = "queued" | "running" | "done" | "failed";
-export interface JobError { code: string; retryable: boolean }
-export interface Job { id: string; status: JobStatus; stage: string | null; progress: number; error?: JobError | null }
-export interface JobSummary { id: string; status: JobStatus; topic: string; createdAt: string }
+export type JobStatus = "queued" | "running" | "awaiting_outline_approval" | "awaiting_publish_approval" | "done" | "failed";
+export type JobLevel = "beginner" | "intermediate" | "advanced";
+export interface JobError { code: string; retryable: boolean; message: string }
+export interface Job {
+  id: string; status: JobStatus; topic: string; level?: JobLevel; usesVault: boolean; createdAt: string;
+  stage: string | null; progress: number; error?: JobError | null;
+}
+export type JobSummary = Job;
 
-export interface CreateJobInput { topic: string; level?: string; vaultPath?: string; consent?: boolean }
+export interface CreateJobInput {
+  topic: string; level?: JobLevel; vaultPath?: string; consent?: boolean;
+  requireOutlineApproval?: boolean; requirePublishApproval?: boolean;
+}
 
 /* Outline (GET /outline) */
 export interface OutlineSection { id: string; title: string; conceptId: string; objectiveId: string; activity: string; mastery: Mastery }
@@ -33,8 +40,12 @@ export interface ExerciseSpec {
   conceptIds: string[];
   hiddenCaseCount: number | null;
 }
+export interface LessonSection {
+  id: string; title: string; markdown: string; mastery: Mastery;
+  references: { sourceId: string; title: string; url: string; locator: string; n: number }[];
+}
 export type LessonStep =
-  | { type: "content"; id: string; markdown: string }
+  | { type: "content"; id: string; markdown: string; sections: LessonSection[] }
   | { type: "quiz"; id: string; quizId: string; items: QuizItem[] }
   | { type: "exercise"; id: string; exerciseId: string; spec: ExerciseSpec };
 export interface LessonChapter { id: string; title: string; steps: LessonStep[] }
@@ -48,6 +59,7 @@ export interface QuizGrade { quizId: string; score: number; total: number; resul
 
 /** Raw body of POST /exercises/:id/run, shown as-is in the console. */
 export interface RunResponse { httpStatus: number; body: Record<string, unknown> }
+export interface ExerciseRunInput { files: { path: string; content: string }[]; stdin?: string }
 
 export type ApiMode = "mock" | "http";
 
@@ -62,12 +74,13 @@ export interface StudyApi {
   /** null while the curriculum checkpoint does not exist (409 NOT_READY). */
   getOutline(jobId: string): Promise<Outline | null>;
   approveOutline(jobId: string): Promise<Outline>;
+  approvePublish(jobId: string): Promise<{ approved: boolean }>;
   /** null until the job is done (409 NOT_READY). */
   getLesson(jobId: string): Promise<Lesson | null>;
   getProgress(jobId: string): Promise<ConceptProgress[]>;
   /** One answer per item, whole quiz at once. Each call is one stored attempt. */
   submitQuiz(jobId: string, quizId: string, answers: QuizAnswer[]): Promise<QuizGrade>;
-  runExercise(jobId: string, exerciseId: string): Promise<RunResponse>;
+  runExercise(jobId: string, exerciseId: string, input?: ExerciseRunInput): Promise<RunResponse>;
 }
 
 export const PIPELINE_STAGES: { id: string; label: string }[] = [

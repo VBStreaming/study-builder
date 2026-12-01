@@ -27,6 +27,9 @@ describe("built offline CLI", () => {
     expect(made.status, made.stderr).toBe(0);
     expect(made.stderr).toBe("");
     expect(made.stdout.trim()).toBe(join(out, "bundle", "manifest.json"));
+    const { job, creation } = JSON.parse(await readFile(join(out, ".study/job.json"), "utf8"));
+    expect(job.status).toBe("done");
+    expect(creation.request).toMatchObject({ requireOutlineApproval: false, requirePublishApproval: false });
     const book = await readTextbookContent(out);
     expect(book.manifest.referencedNotes).toEqual([]);
     const summary = cli("inspect", out);

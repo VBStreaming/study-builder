@@ -31,20 +31,21 @@ The header badge shows the active mode (`목 데이터` / `로컬 API`).
 
 - HTTP: the dev server proxies `/api` to `http://127.0.0.1:4317` (override with `SB_API_TARGET=http://host:port npm run dev`, or set `VITE_API_BASE` to call an absolute origin directly — the API then needs CORS).
 - Mock: serves responses recorded from the real local API (`src/mock/fixtures/{packs,msa-beginner,msa-backend}.json`: outline, lesson, baseline progress and the answer key). `MockApi` simulates jobs (7 stages), failure/retry (same id), outline approval, quiz attempts and mastery in localStorage with the server's rules (`packages/core/src/service/progress.ts`). Two demo 학습서 are always in ‘내 학습서’.
-  - Failure/retry: tick “실패 시뮬레이션” (fails at `verification` with `PROVIDER_TIMEOUT`, retry succeeds). A topic without a pack fails at `request` with `SOURCE_PACK_REQUIRED` (as the server does; retry fails again).
+  - “실패 시뮬레이션” triggers a retryable `PROVIDER_TIMEOUT` at `verification`. A topic without a pack fails at `request` with permanent `SOURCE_PACK_REQUIRED` and disables retry.
   - Refresh fixtures: run the API from a scratch copy of the repo (mock provider, synthetic vault only) and `node scripts/sync-fixtures.mjs` (`SB_API=http://127.0.0.1:4317`).
 
-## API (docs/api/local-api.md, S10c)
+## API (docs/api/local-api.md)
 
 | GUI | Call |
 |---|---|
 | 내 학습서 | `GET /api/jobs` |
 | 생성 / 진행 / 재시도 | `POST /api/jobs`, `GET /api/jobs/:id`, `POST /api/jobs/:id/retry` |
 | 목차 승인 | `GET /api/jobs/:id/outline`, `POST /api/jobs/:id/outline/approve` |
-| 레슨 | `GET /api/jobs/:id/lesson` (+ `/outline` for section mastery/evidence, `/api/packs` for concept labels) |
+| 발행 승인 | `POST /api/jobs/:id/publish/approve` when the job requests publish approval |
+| 레슨 | `GET /api/jobs/:id/lesson` for section content, mastery, and references. The reader also uses `/outline` for chapter mastery and older lessons, and `/api/packs` for concept labels. |
 | 퀴즈 | `POST /api/jobs/:id/quiz/:quizId/answers` with one answer per item (one stored attempt; response carries `mastery`) |
 | 지식 수준 | `GET /api/jobs/:id/progress` |
-| 실습 실행 | `POST /api/jobs/:id/exercises/:exerciseId/run` (empty body; the console prints the response body) |
+| 실습 실행 | `POST /api/jobs/:id/exercises/:exerciseId/run` with the current editor files. The console prints the response body. |
 
 The dev proxy strips the browser `Origin`; the server also allows `http://localhost:5173` and `http://127.0.0.1:5173` directly. Only 409 `NOT_READY` (outline/lesson polled during generation) is an expected error.
 
