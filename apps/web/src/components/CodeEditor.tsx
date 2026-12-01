@@ -34,7 +34,7 @@ const highlight = HighlightStyle.define([
 ]);
 const lang = (l: string) => (l === "java" ? java() : l === "python" ? python() : javascript());
 
-export default function CodeEditor({ value, language, onChange, label }: { value: string; language: string; onChange: (v: string) => void; label: string }) {
+export default function CodeEditor({ value, language, onChange, label, readOnly = false }: { value: string; language: string; onChange: (v: string) => void; label: string; readOnly?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const cb = useRef(onChange);
@@ -47,7 +47,7 @@ export default function CodeEditor({ value, language, onChange, label }: { value
         doc: value,
         extensions: [
           basicSetup, keymap.of([indentWithTab]), lang(language), theme, syntaxHighlighting(highlight),
-          EditorState.tabSize.of(2),
+          EditorState.tabSize.of(2), EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
           EditorView.contentAttributes.of({ "aria-label": label, autocapitalize: "off", autocorrect: "off", spellcheck: "false" }),
           EditorView.updateListener.of((u) => { if (u.docChanged) cb.current(u.state.doc.toString()); }),
         ],
@@ -56,7 +56,7 @@ export default function CodeEditor({ value, language, onChange, label }: { value
     view.current = v;
     return () => v.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [language, label]);
+  }, [language, label, readOnly]);
 
   useEffect(() => {
     const v = view.current;

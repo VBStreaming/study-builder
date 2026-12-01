@@ -110,9 +110,22 @@ async function approveOutline(page, jobId, shotName) {
 /** awaiting_publish_approval → 발행 전 검토 screen → POST /publish/approve → lesson */
 async function approvePublish(page, jobId, shotName) {
   await page.waitForURL(/#\/review\//, { timeout: 30000 });
-  await page.locator('.outline[data-gate="publish"][data-status="awaiting_publish_approval"] .ol-chapter').first().waitFor({ timeout: 30000 });
+  await page.locator('.outline[data-gate="publish"][data-status="awaiting_publish_approval"] .dr-stage .r-title').first().waitFor({ timeout: 30000 });
+  if (API === "http") assert.ok(calls.some((c) => c.m === "GET" && c.path === `/api/jobs/${jobId}/draft` && c.st === 200), "GET /draft");
   if (shotName) {
-    await page.locator(".ol-evidence summary").first().click();
+    // the draft is rendered with the lesson renderers, read-only
+    assert.ok(await page.locator(".dr-step").count() >= 3, "draft steps");
+    assert.ok(await page.locator(".dr-stage .r-section").count() >= 1, "draft sections");
+    await page.locator('.dr-step[data-step$="/quiz"]').first().click();
+    await page.locator(".dr-stage .qz").first().waitFor();
+    assert.equal(await page.locator(".dr-stage .qz-opt:not([disabled])").count(), 0, "draft quiz is read-only");
+    await page.locator('.dr-step[data-step$="/exercise"]').first().click();
+    await page.locator(".dr-stage .p-title").waitFor();
+    assert.doesNotMatch(await page.locator(".dr-stage").innerText(), /hidden/i, "hiddenSetId never shown");
+    await page.locator('.dr-step[data-step$="/content"]').first().click();
+    const sec = page.locator(".dr-stage .r-section").filter({ has: page.locator(".r-evidence") }).first();
+    await sec.locator(".r-evidence summary").click();
+    await page.evaluate(() => window.scrollTo(0, 0));
     await shot(page, shotName);
     await assertTaps(page, shotName);
   }
@@ -125,6 +138,26 @@ async function scenario(name, viewport, touch) {
   const page = await newPage(viewport, touch);
   await page.goto(url("/"));
   await page.evaluate(() => localStorage.clear());
+
+  /* unknown topic: POST /api/jobs answers 400 SOURCE_PACK_REQUIRED; the input shows it and the pack topics */
+  await page.reload();
+  await page.locator(".pack [data-topic]").first().waitFor();
+  await page.fill("input[name=topic]", "양자역학");
+  await page.getByRole("button", { name: /생성/ }).click();
+  await page.locator(".topic-error").waitFor();
+  assert.equal(await page.locator(".topic-error").innerText(), "이 주제에 맞는 학습 자료 묶음이 필요합니다.");
+  assert.equal(await page.locator(".pack-suggest.is-hint").count(), 1, "pack topics highlighted");
+  assert.equal(await page.locator("input[name=topic]").getAttribute("aria-invalid"), "true");
+  assert.ok(page.url().endsWith("#/"), "stays on input");
+  if (API === "http") assert.equal(posted("/api/jobs").at(-1)?.st, 400, "400 on creation");
+  await shot(page, `${name}-0-input-unknown-topic`);
+  await assertTaps(page, `${name} input`);
+  const pick = page.locator('.pack[data-pack="msa"] [data-topic]').last();
+  const picked = await pick.getAttribute("data-topic");
+  await pick.click();
+  assert.equal(await page.locator("input[name=topic]").inputValue(), picked, "pack topic selected");
+  assert.equal(await page.locator(".topic-error").count(), 0, "error cleared on selection");
+  await shot(page, `${name}-0b-input-pack-selected`);
 
   /* 목차 승인 → 생성 → 발행 전 검토 → 레슨 */
   const jobId = await createBook(page);
@@ -142,7 +175,13 @@ async function scenario(name, viewport, touch) {
   await sec.scrollIntoViewIfNeeded();
   await shot(page, `${name}-4-lesson-sections`);
   await assertTaps(page, `${name} content`);
+  const contentId = idFromUrl(page);
   await next(page);
+  if (API === "http") {
+    const read = await page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/steps/"), { timeout: 5000 }).catch(() => null);
+    const hit = calls.find((c) => c.m === "POST" && c.path === `/api/jobs/${jobId}/steps/${encodeURIComponent(contentId)}/read`) ?? (read && { st: read.status() });
+    assert.equal(hit?.st, 200, "POST /steps/:stepId/read (encoded)");
+  }
 
   /* quiz: one submission with every item = one stored attempt; history from GET /quiz-attempts */
   await waitStep(page, "quiz");
@@ -150,36 +189,41 @@ async function scenario(name, viewport, touch) {
   const items = page.locator(".qz");
   const n = await items.count();
   assert.ok(n >= 2);
-  // first item right (index 0 in the synthetic set), the rest wrong -> mixed mastery
-  for (let i = 0; i < n; i++) await items.nth(i).locator(".qz-opt").nth(i === 0 ? 0 : 1).click();
+  // first attempt all right (index 0 in the synthetic set)
+  for (let i = 0; i < n; i++) await items.nth(i).locator(".qz-opt").nth(0).click();
   await page.getByRole("button", { name: "제출" }).click();
   await page.locator(".qz-score").waitFor();
-  assert.match(await page.locator(".qz-score").innerText(), new RegExp(`1/${n}`));
+  assert.match(await page.locator(".qz-score").innerText(), new RegExp(`${n}/${n}`));
   assert.ok(await page.locator(".qz-mastery li").count() >= 1, "mastery returned");
   assert.equal(await page.locator(".qz-opt.is-correct").count(), n, "correct option shown per item");
   await page.locator(".qz-history li").first().waitFor();
   assert.equal(await page.locator(".qz-history li").count(), 1, "one attempt in history");
   assert.equal(await page.locator(".lhead .btn-primary").isDisabled(), false, "next unlocked after submit");
-  // second attempt, all right
+  // second attempt: first item right, the rest wrong -> mixed
   await page.getByRole("button", { name: "다시 풀기" }).click();
-  for (let i = 0; i < n; i++) await items.nth(i).locator(".qz-opt").nth(0).click();
+  for (let i = 0; i < n; i++) await items.nth(i).locator(".qz-opt").nth(i === 0 ? 0 : 1).click();
   await page.getByRole("button", { name: "제출" }).click();
   await page.locator(".qz-history li:nth-child(2)").waitFor();
-  assert.match(await page.locator(".qz-score").innerText(), new RegExp(`${n}/${n}`));
-  // the gate and the history survive a reload without any browser-side grade
-  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("sb.progress")).forEach((k) => localStorage.removeItem(k)));
+  assert.match(await page.locator(".qz-score").innerText(), new RegExp(`1/${n}`));
+  // gate, history and per-item correctness survive a reload; nothing about grades is in the browser
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith("sb.code.") && !k.startsWith("sb.viewer") && !k.startsWith("sb.mock."))), [], "no browser-side learning records");
   await page.reload();
   await waitStep(page, "quiz");
   await page.locator(".qz-history li:nth-child(2)").waitFor();
   assert.equal(await page.locator(".lhead .btn-primary").isDisabled(), false, "gate from server history");
+  const marks = await page.locator(".qz").evaluateAll((els) => els.map((e) => e.dataset.correct));
+  assert.deepEqual(marks, Array.from({ length: n }, (_, i) => String(i === 0)), "per-item correctness from the last attempt");
+  assert.equal(await page.locator(".qz-mark.ok").count(), 1);
+  assert.equal(await page.locator(".qz-history li:first-child .qh-marks i.bad").count(), n - 1, "per-item marks in history");
   if (API === "http") {
     const posts = calls.filter((c) => c.m === "POST" && c.path.startsWith(`/api/jobs/${jobId}/quiz/`) && c.path.endsWith("/answers"));
     assert.equal(posts.length, 2, "two answers POSTs");
     assert.ok(posts.every((p) => p.st === 200 && p.body.answers.length === n), "whole quiz per POST");
     assert.ok(calls.some((c) => c.m === "GET" && c.path === `/api/jobs/${jobId}/quiz-attempts` && c.st === 200), "quiz-attempts read");
   }
+  await shot(page, `${name}-5-quiz-item-correctness`);
   await page.locator(".qz-history").scrollIntoViewIfNeeded();
-  await shot(page, `${name}-5-quiz-history`);
+  await shot(page, `${name}-5b-quiz-history`);
   await assertTaps(page, `${name} quiz`);
 
   /* exercise: run and submit send {files:[{path,content}], stdin?}; responses as-is in the console */
@@ -207,9 +251,37 @@ async function scenario(name, viewport, touch) {
     assert.ok(run.body.files.length >= 1 && run.body.files[0].content.includes("// e2e") && run.body.stdin === undefined, "run body");
     assert.equal(sub.body.stdin, "loan-24", "submit body carries stdin");
   }
+  // run history comes from GET /progress runs after a reload
+  await page.reload();
+  await waitStep(page, "exercise");
+  await page.locator(".term-entry.is-history").nth(1).waitFor();
+  assert.deepEqual(await page.locator(".term-entry.is-history").evaluateAll((els) => els.map((e) => e.dataset.action)), ["run", "submit"], "run history from server");
+  await page.getByRole("button", { name: "실행", exact: true }).click();
+  await page.locator('.term-entry:not(.is-history)[data-action="run"]').waitFor();
+  await page.locator('.console-count[data-runs="3"]').waitFor();
   if (viewport.width < viewport.height) await page.locator(".console").scrollIntoViewIfNeeded();
-  await shot(page, `${name}-6-exercise-run-submit`);
+  await shot(page, `${name}-6-exercise-run-history`);
   await assertTaps(page, `${name} exercise`);
+
+  /* tree completion marks from the server (readSteps, quiz-attempts, runs) after a reload */
+  await page.goto(url(`/learn/${encodeURIComponent(jobId)}/${encodeURIComponent(contentId)}`));
+  await page.reload();
+  await waitStep(page, "content");
+  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
+  const ch1 = contentId.split("/")[0];
+  for (const t of ["quiz", "exercise"]) await page.locator(`a.tree-step.is-done[data-step="${ch1}/${t}"]`).waitFor();
+  assert.ok(await page.locator(".tree-ch-count").first().innerText().then((t) => t.startsWith("2/") || t.startsWith("3/")), "chapter count");
+  // the content step itself is current; leave and come back to see its done mark
+  await page.goto(url(`/learn/${encodeURIComponent(jobId)}/${encodeURIComponent(`${ch1}/quiz`)}`));
+  await waitStep(page, "quiz");
+  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
+  await page.locator(`a.tree-step.is-done[data-step="${contentId}"]`).waitFor();
+  // chapter 2 opens once chapter 1's quiz was submitted; chapter 1 shows all three marks
+  await page.goto(url(`/learn/${encodeURIComponent(jobId)}/${encodeURIComponent("chapter-2/content")}`));
+  await waitStep(page, "content");
+  if (!(await page.locator(".tree-col").count())) { await page.locator(".lhead .icon-btn").first().click(); await page.locator(".drawer .tree").waitFor(); }
+  assert.equal(await page.locator(`a.tree-step.is-done[data-step^="${ch1}/"]`).count(), 3, "chapter 1 done marks");
+  await shot(page, `${name}-4b-lesson-tree-done`);
 
   /* knowledge level from GET /progress */
   await page.goto(url(`/knowledge/${encodeURIComponent(jobId)}`));

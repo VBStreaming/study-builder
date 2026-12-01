@@ -12,16 +12,16 @@ export function buildSteps(lesson: Lesson): Step[] {
 export const stepLabel = (s: Step) => (s.type === "content" ? "본문" : s.type === "quiz" ? "퀴즈" : `실습 · ${s.spec.title || "코드"}`);
 
 /**
- * The chapter lead-in (e.g. **적용 맥락**) sits before the first section and only exists in the
- * full chapter Markdown: take everything above the first section's own Markdown, minus the H1.
- * No anchor parsing; if the first section cannot be found verbatim there is no lead-in.
+ * The chapter lead-in (e.g. **적용 맥락**) is not part of any section; it only exists in the full
+ * chapter Markdown, above the first section heading (sections run "from its heading", docs
+ * "Follow a lesson"). Take that part without the H1. The full Markdown keeps the published
+ * file's backslash escaping, which the Markdown renderer resolves as usual.
  */
 export function chapterLead(step: ContentStep): string {
-  const first = step.sections[0]?.markdown;
-  if (!first) return "";
-  const at = step.markdown.indexOf(first);
+  if (!step.sections.length) return "";
+  const at = step.markdown.search(/^##\s/m);
   if (at <= 0) return "";
-  return step.markdown.slice(0, at).replace(/^#\s+[^\n]*\n/, "").replace(/<a id="[^"]*"><\/a>\s*$/, "").trim();
+  return step.markdown.slice(0, at).replace(/^#\s+[^\n]*\n/, "").trim();
 }
 
 export function readingMinutes(md: string): number {

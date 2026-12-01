@@ -74,16 +74,34 @@ function normOutline(v: unknown): Outline {
 function normItem(v: Json, i: number): QuizItem {
   return { id: str(v.id, `item-${i + 1}`), question: str(v.question), options: strs(v.options), objectiveId: str(v.objectiveId), claimIds: strs(v.claimIds), conceptIds: strs(v.conceptIds) };
 }
+const opt = <K extends string, V>(k: K, v: V | undefined): { [P in K]?: V } => (v === undefined ? {} : ({ [k]: v } as { [P in K]?: V }));
+const optStr = (v: unknown) => (typeof v === "string" ? v : undefined);
+const optNum = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 function normSpec(v: unknown): ExerciseSpec {
   const s = isObj(v) ? v : {};
   const d = isObj(s.deliverable) ? s.deliverable : null;
+  const ad = isObj(s.adapter) ? s.adapter : null;
+  const rt = isObj(s.runtime) ? s.runtime : null;
+  const lm = isObj(s.limits) ? s.limits : null;
+  const mf = isObj(s.masteryFeedback) ? s.masteryFeedback : null;
   return {
-    id: str(s.id), chapterId: str(s.chapterId), title: str(s.title), problem: str(s.problem), language: str(s.language, "text"),
-    deliverable: d ? { kind: str(d.kind), entry: str(d.entry), functionName: typeof d.functionName === "string" ? d.functionName : undefined } : null,
-    starterFiles: arr(s.starterFiles).filter(isObj).map((f) => ({ path: str(f.path), content: str(f.content) })),
-    publicExamples: arr(s.publicExamples).filter(isObj).map((e, i) => ({ id: str(e.id, `example-${i + 1}`), input: str(e.input), expected: str(e.expected) })),
-    criteria: arr(s.criteria).filter(isObj).map((c, i) => ({ id: str(c.id, `criterion-${i + 1}`), description: str(c.description), measure: str(c.measure) })),
-    conceptIds: strs(s.conceptIds),
+    schemaVersion: str(s.schemaVersion), id: str(s.id), chapterId: str(s.chapterId), conceptIds: strs(s.conceptIds), objectiveIds: strs(s.objectiveIds),
+    title: str(s.title), problem: str(s.problem), language: str(s.language, "text"),
+    deliverable: d ? { kind: str(d.kind), entry: str(d.entry), ...opt("functionName", optStr(d.functionName)) } : null,
+    adapter: ad ? { id: str(ad.id), version: num(ad.version) } : null,
+    runtime: rt ? { image: str(rt.image), ...opt("buildCommandId", optStr(rt.buildCommandId)) } : null,
+    limits: lm ? { timeMs: num(lm.timeMs), memoryMb: num(lm.memoryMb), ...opt("outputKb", optNum(lm.outputKb)), ...(lm.network === false ? { network: false as const } : {}) } : null,
+    starterFiles: arr(s.starterFiles).filter(isObj).map((f) => ({ path: str(f.path), content: str(f.content), ...(typeof f.editable === "boolean" ? { editable: f.editable } : {}) })),
+    publicExamples: arr(s.publicExamples).filter(isObj).map((e, i) => ({
+      id: str(e.id, `example-${i + 1}`), input: str(e.input), expected: str(e.expected),
+      ...opt("compare", optStr(e.compare)), ...(Array.isArray(e.conceptIds) ? { conceptIds: strs(e.conceptIds) } : {}), ...opt("explanation", optStr(e.explanation)),
+    })),
+    criteria: arr(s.criteria).filter(isObj).map((c, i) => ({
+      id: str(c.id, `criterion-${i + 1}`), description: str(c.description), measure: str(c.measure),
+      ...opt("threshold", optNum(c.threshold)), ...opt("objectiveId", optStr(c.objectiveId)),
+    })),
+    ...(mf ? { masteryFeedback: { ...opt("onFailConceptState", optStr(mf.onFailConceptState)), ...opt("onPassConceptState", optStr(mf.onPassConceptState)) } } : {}),
+    hiddenSetId: str(s.hiddenSetId),
     hiddenCaseCount: typeof s.hiddenCaseCount === "number" ? s.hiddenCaseCount : null,
   };
 }

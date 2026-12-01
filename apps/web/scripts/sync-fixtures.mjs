@@ -54,12 +54,15 @@ for (const d of DEMOS) {
   await api(`/api/jobs/${id}/outline/approve`, {});
   const gate2 = await until(id, ["awaiting_publish_approval", "failed"]);
   if (gate2.status !== "awaiting_publish_approval") throw new Error(`${d.name}: ${JSON.stringify(gate2)}`);
+  const draft = await api(`/api/jobs/${id}/draft`);
   await api(`/api/jobs/${id}/publish/approve`, {});
   const job = await until(id, ["done", "failed"]);
   if (job.status !== "done") throw new Error(`${d.name}: ${JSON.stringify(job)}`);
   const outline = await api(`/api/jobs/${id}/outline`);
   const lesson = await api(`/api/jobs/${id}/lesson`);
   const progress = await api(`/api/jobs/${id}/progress`);
+  // MockApi serves the lesson as the draft; check the recorded draft really is the published lesson.
+  if (JSON.stringify(draft) !== JSON.stringify(lesson)) throw new Error(`${d.name}: draft differs from lesson`);
   const key = {};
   for (const ch of lesson.chapters) for (const s of ch.steps) {
     if (s.type === "quiz") {

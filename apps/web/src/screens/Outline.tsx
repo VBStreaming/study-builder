@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { conceptLabel, useApi } from "../App";
 import { errorCode, errorText } from "../api/client";
-import type { Job, Outline, Pack } from "../api/types";
-import { Chip, EvidenceList, ErrorState, Header, Icon, JobMeta, Loading, MasteryChip } from "../components/ui";
+import type { Job, Lesson, Outline, Pack } from "../api/types";
+import { ChapterBody, ExerciseProblem, QuizItems } from "../components/LessonView";
+import { buildSteps } from "../lib/steps";
+import { Chip, ErrorState, Header, Icon, JobMeta, Loading, MasteryChip } from "../components/ui";
 import { STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
 import { go, href } from "../lib/router";
 import { jobRoute } from "./Home";
@@ -11,8 +13,7 @@ import { jobRoute } from "./Home";
  * The two draft approvals.
  * - gate "outline" (목차 승인): job paused at awaiting_outline_approval → POST /outline/approve.
  * - gate "publish" (발행 전 검토): job paused at awaiting_publish_approval → POST /publish/approve.
- *   Before publication only the outline is readable (lesson/textbook answer 409 NOT_READY),
- *   so the review shows the approved curriculum with section mastery and evidence.
+ *   The body draft comes from GET /draft (lesson-shaped) and is shown with the lesson renderers, read-only.
  */
 export default function OutlineScreen({ jobId, gate }: { jobId: string; gate: "outline" | "publish" }) {
   const api = useApi();
@@ -81,7 +82,7 @@ export default function OutlineScreen({ jobId, gate }: { jobId: string; gate: "o
               <span className="ol-count mono">{c.chapters.length}장 · {sections}절</span>
             </div>
           </div>
-          {c.modules.map((m) => (
+          {gate === "publish" ? <DraftReview jobId={jobId} /> : c.modules.map((m) => (
             <section key={m.id} className="ol-module">
               {c.modules.length > 1 ? <h2 className="ol-module-title">{m.title}</h2> : null}
               {m.chapterIds.map((id) => c.chapters.find((x) => x.id === id)).filter(Boolean).map((ch) => (
@@ -99,12 +100,6 @@ export default function OutlineScreen({ jobId, gate }: { jobId: string; gate: "o
                           {conceptLabel(packs, s.conceptId) !== s.title ? <span className="tag tag-muted">{conceptLabel(packs, s.conceptId)}</span> : null}
                           <MasteryChip level={s.mastery.level} />
                         </div>
-                        {gate === "publish" && s.mastery.evidence.length ? (
-                          <details className="fold ol-evidence">
-                            <summary><Icon name="chevR" size={16} /><b>근거</b><span className="mono">{s.mastery.evidence.length}</span></summary>
-                            <EvidenceList evidence={s.mastery.evidence} />
-                          </details>
-                        ) : null}
                       </li>
                     ))}
                   </ol>
@@ -124,5 +119,57 @@ export default function OutlineScreen({ jobId, gate }: { jobId: string; gate: "o
         </div>
       </main>
     </>
+  );
+}
+
+/** Read-only draft: chapter/step picker plus the same renderers the lesson player uses. */
+function DraftReview({ jobId }: { jobId: string }) {
+  const api = useApi();
+  const [draft, setDraft] = useState<Lesson | null | undefined>(undefined);
+  const [error, setError] = useState<{ text: string; code: string | null } | null>(null);
+  const [at, setAt] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.getDraft(jobId).then((d) => live && setDraft(d), (e: unknown) => live && setError({ text: errorText(e), code: errorCode(e) }));
+    return () => { live = false; };
+  }, [api, jobId]);
+  const steps = useMemo(() => (draft ? buildSteps(draft) : []), [draft]);
+  if (error) return <p className="form-error" data-code={error.code ?? undefined}>{error.text}</p>;
+  if (draft === undefined) return <Loading />;
+  if (!draft) return null;
+  const step = steps.find((s) => s.id === at) ?? steps[0];
+  const pick = (id: string) => { setAt(id); document.querySelector(".dr-stage")?.scrollIntoView({ block: "start" }); };
+  return (
+    <section className="draft" aria-label="초안">
+      <nav className="dr-nav" aria-label="초안 목차">
+        {draft.chapters.map((ch, i) => (
+          <div key={ch.id} className="dr-ch" data-chapter={ch.id}>
+            <span className="ol-n">{i + 1}</span>
+            <span className="dr-ch-title">{ch.title}</span>
+            <span className="dr-steps">
+              {ch.steps.map((s) => (
+                <button key={s.id} type="button" className={`dr-step ${step?.id === s.id ? "is-on" : ""}`} aria-pressed={step?.id === s.id} data-step={s.id} onClick={() => pick(s.id)}>
+                  {s.type === "content" ? "본문" : s.type === "quiz" ? "퀴즈" : "실습"}
+                </button>
+              ))}
+            </span>
+          </div>
+        ))}
+      </nav>
+      {step ? (
+        <div className="dr-stage" data-step={step.id} data-type={step.type}>
+          {step.type === "content" ? <ChapterBody key={step.id} step={step} />
+            : step.type === "quiz" ? (
+              <article className="reading">
+                <p className="r-kicker">{step.chapter.title}</p>
+                <h1 className="r-title">퀴즈</h1>
+                <QuizItems items={step.items} marks={{}} />
+              </article>
+            ) : (
+              <article className="dr-problem"><ExerciseProblem spec={step.spec} fallbackTitle={step.chapter.title} /></article>
+            )}
+        </div>
+      ) : null}
+    </section>
   );
 }

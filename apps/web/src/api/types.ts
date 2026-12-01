@@ -39,13 +39,19 @@ export interface Outline { curriculum: Curriculum; approved: boolean }
 
 /* Lesson (GET /lesson) */
 export interface QuizItem { id: string; question: string; options: string[]; objectiveId: string; claimIds: string[]; conceptIds: string[] }
+/** Public exercise spec (`public-exercise.schema.json`, docs "Follow a lesson"). `hiddenSetId` is kept but never rendered. */
 export interface ExerciseSpec {
-  id: string; chapterId: string; title: string; problem: string; language: string;
+  schemaVersion: string; id: string; chapterId: string; conceptIds: string[]; objectiveIds: string[];
+  title: string; problem: string; language: string;
   deliverable: { kind: string; entry: string; functionName?: string } | null;
-  starterFiles: { path: string; content: string }[];
-  publicExamples: { id: string; input: string; expected: string }[];
-  criteria: { id: string; description: string; measure: string }[];
-  conceptIds: string[];
+  adapter: { id: string; version: number } | null;
+  runtime: { image: string; buildCommandId?: string } | null;
+  limits: { timeMs: number; memoryMb: number; outputKb?: number; network?: false } | null;
+  starterFiles: { path: string; content: string; editable?: boolean }[];
+  publicExamples: { id: string; input: string; expected: string; compare?: string; conceptIds?: string[]; explanation?: string }[];
+  criteria: { id: string; description: string; measure: string; threshold?: number; objectiveId?: string }[];
+  masteryFeedback?: { onFailConceptState?: string; onPassConceptState?: string };
+  hiddenSetId: string;
   hiddenCaseCount: number | null;
 }
 /** `n` is the chapter's 출처 number; each source appears once per section, in order of first citation. */

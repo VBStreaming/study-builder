@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "../App";
-import { errorText, getMockFailNext, setMockFailNext, type MockFailure } from "../api/client";
+import { errorCode, errorText, getMockFailNext, setMockFailNext, type MockFailure } from "../api/client";
 import type { Job, JobLevel, Pack } from "../api/types";
 import { Chip, Header, Icon, JobMeta } from "../components/ui";
 import { LEVELS, STATUS_CLASS, STATUS_LABEL } from "../lib/labels";
@@ -28,13 +28,15 @@ export default function Home() {
   const [consent, setConsent] = useState(false);
   const [simulateFail, setSimulateFail] = useState<MockFailure>(getMockFailNext());
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; code: string | null } | null>(null);
 
   useEffect(() => {
     api.listPacks().then(setPacks, (e: unknown) => setPackError(errorText(e)));
     api.listJobs().then(setLibrary, () => setLibrary([]));
   }, [api]);
 
+  /** POST /api/jobs answers 400 SOURCE_PACK_REQUIRED at once for a topic outside the reviewed packs. */
+  const noPack = error?.code === "SOURCE_PACK_REQUIRED";
   const vaultOk = !useVault || (vaultPath.trim() !== "" && consent);
   const canSubmit = topic.trim() !== "" && vaultOk && !busy;
 
@@ -55,7 +57,7 @@ export default function Home() {
       });
       go({ name: "job", jobId: id });
     } catch (err) {
-      setError(errorText(err));
+      setError({ text: errorText(err), code: errorCode(err) });
       setBusy(false);
     }
   }
@@ -70,13 +72,20 @@ export default function Home() {
           <form className="panel form" onSubmit={submit} aria-label="학습서 생성">
             <label className="field">
               <span className="field-label">주제</span>
-              <input className="input" name="topic" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="MSA" autoComplete="off" />
+              <input className="input" name="topic" value={topic} list="pack-topics" aria-invalid={noPack || undefined} aria-describedby={noPack ? "topic-error" : undefined}
+                onChange={(e) => { setTopic(e.target.value); if (noPack) setError(null); }} placeholder="MSA" autoComplete="off" />
+              <datalist id="pack-topics">{packs?.flatMap((p) => p.topics.map((a) => <option key={`${p.id}-${a}`} value={a} />))}</datalist>
             </label>
-            <div className="pack-suggest" aria-label="사용 가능한 주제 팩">
+            {noPack ? <p className="form-error topic-error" id="topic-error" role="alert">{error!.text}</p> : null}
+            <div className={`pack-suggest ${noPack ? "is-hint" : ""}`} aria-label="주제 팩">
               {packError ? <span className="form-error">{packError}</span> : null}
-              {packs?.flatMap((p) => p.topics.slice(0, 3).map((a) => (
-                <button type="button" key={`${p.id}-${a}`} className={`suggest ${topic === a ? "is-on" : ""}`} onClick={() => setTopic(a)}>{a}</button>
-              )))}
+              {packs?.map((p) => (
+                <div className="pack" key={p.id} data-pack={p.id}>
+                  {p.topics.map((a) => (
+                    <button type="button" key={a} data-topic={a} className={`suggest ${topic === a ? "is-on" : ""}`} onClick={() => { setTopic(a); setError(null); }}>{a}</button>
+                  ))}
+                </div>
+              ))}
             </div>
 
             <fieldset className="field">
@@ -121,7 +130,7 @@ export default function Home() {
               </fieldset>
             ) : null}
 
-            {error ? <p className="form-error" role="alert">{error}</p> : null}
+            {error && !noPack ? <p className="form-error" role="alert">{error.text}</p> : null}
             <div className="form-actions">
               <button className="btn btn-primary" type="submit" disabled={!canSubmit}>{busy ? <span className="spinner" /> : null}생성<Icon name="arrow" size={18} /></button>
             </div>
