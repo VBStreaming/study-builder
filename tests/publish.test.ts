@@ -8,9 +8,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BibliographySchema, canonicalJson, createMockProvider, defaultPracticeAdapter, DraftProposalSchema, OutlineProposalSchema, PublicExerciseSchema, QuizSchema, readTextbook,
-  runTextbookPipeline, TextbookManifestSchema, VerificationReportSchema,
+  prepareStudyInput, runTextbookPipeline, TextbookManifestSchema, VerificationReportSchema,
 } from "@study-builder/core";
 import type { LearnerProfile, PracticeAdapter, PracticeSpec, Provider } from "@study-builder/core";
+import { renderBundle } from "../packages/core/src/pipeline/render.js";
 
 const prefix = ["request", "profile", "curriculum", "drafts", "verification", "assessments"];
 const unknown = { level: "unknown", confidence: 0, evidence: [] };
@@ -202,6 +203,34 @@ describe("textbook publication", () => {
     expect(markdown).not.toMatch(/^## extra|<script>|\[label\]\(/m);
   });
 
+  it.each([
+    ["서비스 경계를 설명합니다.", false],
+    ["서비스\n  경계를 설명합니다".normalize("NFD"), false],
+    ["서비스 경계를 설명합니다. 대출 서비스의 예를 들어 보세요.", true],
+  ] as const)("renders a separate activity only when the illustration differs: %s", async (prompt, separateActivity) => {
+    const activity = "서비스 경계를 설명합니다.";
+    const mock = createMockProvider();
+    const provider: Provider = { async generate(request, signal) {
+      const text = await mock.generate(request, signal);
+      if (request.stage === "outline") {
+        const proposal = OutlineProposalSchema.parse(JSON.parse(text));
+        proposal.chapters[0].sections[0].activity = activity;
+        return JSON.stringify(proposal);
+      }
+      if (request.stage !== "draft") return text;
+      const proposal = DraftProposalSchema.parse(JSON.parse(text));
+      const section = proposal.sections[0];
+      section.blocks = [...section.blocks.filter((block) => block.kind === "claim"), { kind: "illustration", prompt }];
+      if (!separateActivity) section.blocks.push({ kind: "illustration", prompt: activity });
+      return JSON.stringify(proposal);
+    } };
+    await run({ caps: { chapters: 1, sectionsPerChapter: 1 } }, provider);
+    const markdown = await readFile(bundlePath("chapters", "chapter-1.md"), "utf8");
+    expect(markdown.match(/\*\*가상 예시·질문:\*\* 서비스 경계를 설명합니다/g)).toHaveLength(1);
+    expect(markdown.includes("**활동:** 서비스 경계를 설명합니다\\.")).toBe(separateActivity);
+    if (separateActivity) expect(markdown).toContain("대출 서비스의 예를 들어 보세요");
+  });
+
   it("does not publish a manifest or an intent when factual verification fails", async () => {
     const mock = createMockProvider();
     const provider = { generate: vi.fn<Provider["generate"]>(async (request, signal) => {
@@ -219,6 +248,35 @@ describe("textbook publication", () => {
     await expect(lstat(receiptPath())).rejects.toMatchObject({ code: "ENOENT" });
     expect(await json(studyPath("reports", "verification.failed.json"))).toMatchObject({ status: "failed" });
     expect(provider.generate.mock.calls.map(([request]) => request.stage)).not.toContain("assess");
+  });
+
+  it("resumes a version 1 publication with its original bytes and requires matching proof", async () => {
+    const caps = { chapters: 1, sectionsPerChapter: 1 };
+    const fresh = await run({ caps });
+    expect(fresh.receipt.algorithmVersion).toBe(2);
+
+    const input = await prepareStudyInput({ topic: "MSA", caps });
+    const legacy = renderBundle(input, fresh.outputs, 1);
+    const manifestDigest = createHash("sha256").update(legacy.files.get("manifest.json")!).digest("hex");
+    // Captured from a one-section MSA book before the renderer changed.
+    expect(manifestDigest).toBe("da2045715b63d9a01a167e8ea77e5277b5100dde598610d3efb6083cd567f81f");
+    for (const [path, bytes] of legacy.files) await writeFile(bundlePath(path), bytes);
+    const intent = { schemaVersion: 1, algorithmVersion: 1, upstreamDigest: fresh.receipt.upstreamDigest, manifestDigest };
+    const receipt = { ...intent, status: "published" };
+    await writeFile(intentPath(), canonicalJson(intent) + "\n");
+    await writeFile(receiptPath(), canonicalJson(receipt) + "\n");
+    const before = await snapshot(bundlePath());
+    const provider = noReplay();
+    const resumed = await run({ caps, resume: true }, provider);
+    expect(resumed.manifest).toEqual(legacy.manifest);
+    expect(resumed.receipt).toEqual(receipt);
+    expect(resumed.executed).toEqual([]);
+    expect(await snapshot(bundlePath())).toEqual(before);
+    expect(provider.generate).not.toHaveBeenCalled();
+
+    await writeFile(intentPath(), canonicalJson({ ...intent, algorithmVersion: 2 }) + "\n");
+    await writeFile(receiptPath(), canonicalJson({ ...receipt, algorithmVersion: 2 }) + "\n");
+    await expect(run({ caps, resume: true }, provider)).rejects.toMatchObject({ code: "PUBLISHED_OUTPUT" });
   });
 
   it("gives byte-identical fresh bundles and performs no generation on identical resume", async () => {

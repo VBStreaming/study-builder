@@ -5,6 +5,8 @@ import { DraftsSchema } from "../domain/drafts.js";
 import type { DraftChapter } from "../domain/drafts.js";
 import { checkProfile, LearnerProfileSchema, projectContext } from "../domain/profile.js";
 import type { ApplicationContextProjection, LearnerProfile } from "../domain/profile.js";
+import { PUBLISH_ALGORITHM_VERSION } from "../domain/publish.js";
+import type { PublishIntent } from "../domain/publish.js";
 import { GenerateRequestSchema } from "../domain/request.js";
 import {
   BibliographySchema, chapterResourcePaths, textbookEvidence, TextbookManifestSchema, validateTextbookManifest,
@@ -38,6 +40,11 @@ function markdownText(text: string): string {
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+function promptKey(text: string): string {
+  const normalized = normalizeReviewedText(text);
+  return normalized.replace(/[.!?。！？]+$/u, "").trimEnd() || normalized;
+}
+
 function chapterContext(context: ApplicationContextProjection | undefined): string[] {
   if (!context) return [];
   const tags = [...new Set([...context.stack, ...context.infra])].sort();
@@ -59,6 +66,7 @@ function renderChapter(
   input: StudyInput,
   claims: ReadonlyMap<string, SupportedClaim>,
   context: ApplicationContextProjection | undefined,
+  algorithmVersion: PublishIntent["algorithmVersion"],
 ): Buffer {
   const sources = new Map(input.pack.sources.map((source) => [source.id, source]));
   const objectives = new Map(input.pack.objectives.map(({ id, outcome }) => [id, outcome]));
@@ -75,8 +83,14 @@ function renderChapter(
     lines.push(`<a id="${id}"></a>`, "", `## ${markdownText(title)}`, "",
       `**학습 모드:** ${masteryHint[mastery.level]}`,
       `**목표:** ${markdownText(objective)}`, "");
+    const activityKey = promptKey(activity);
+    let activityShown = false;
     for (const block of blocks) {
       if (block.kind === "illustration") {
+        if (algorithmVersion >= 2 && promptKey(block.prompt) === activityKey) {
+          if (activityShown) continue;
+          activityShown = true;
+        }
         lines.push(`**가상 예시·질문:** ${markdownText(block.prompt)}`, "");
       } else {
         const checked = claims.get(block.id);
@@ -86,7 +100,7 @@ function renderChapter(
         lines.push(`${markdownText(block.statement)} [출처 ${n}](#source-${checked.sourceId})`, "");
       }
     }
-    lines.push(`**활동:** ${markdownText(activity)}`, "");
+    if (!activityShown) lines.push(`**활동:** ${markdownText(activity)}`, "");
   }
 
   lines.push("## 참고 자료", "");
@@ -106,7 +120,11 @@ function jsonBytes(value: JsonValue): Buffer {
 }
 
 /** Render a complete book from the trusted local checkpoint boundary, with no filesystem effects. */
-export function renderBundle(input: StudyInput, outputs: ReadonlyMap<string, CheckpointPayload>): {
+export function renderBundle(
+  input: StudyInput,
+  outputs: ReadonlyMap<string, CheckpointPayload>,
+  algorithmVersion: PublishIntent["algorithmVersion"] = PUBLISH_ALGORITHM_VERSION,
+): {
   manifest: TextbookManifest;
   files: ReadonlyMap<string, Buffer>;
 } {
@@ -157,7 +175,7 @@ export function renderBundle(input: StudyInput, outputs: ReadonlyMap<string, Che
           }))) return invalid();
     const paths = chapterResourcePaths(id);
     return { ...chapter,
-      markdown: add(paths.markdown, renderChapter(drafts.data.chapters[index], input, claims, context)),
+      markdown: add(paths.markdown, renderChapter(drafts.data.chapters[index], input, claims, context, algorithmVersion)),
       quiz: add(paths.quiz, jsonBytes(quiz)),
       exercise: add(paths.exercise, jsonBytes(exercise)),
     };

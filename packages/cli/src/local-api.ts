@@ -4,19 +4,17 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import {
   CheckpointError, createJobService, FixtureSelectionError, IntakeError, JobServiceError, ProviderFault,
-  LocalApiCreateJobSchema, LocalApiPacksSchema, LocalApiQuizAnswersSchema, LocalApiQuizGradeSchema, LocalApiTextbookSchema,
-  listBundledPacks, selectFixtureVault,
+  LocalApiCreateJobSchema, LocalApiExerciseRunSchema, LocalApiLessonSchema, LocalApiPacksSchema, LocalApiTextbookSchema,
+  listBundledPacks, runPractice, selectFixtureVault,
 } from "@study-builder/core";
 import type { LocalJobService, Quiz } from "@study-builder/core";
 
 export const DEFAULT_LOCAL_API_PORT = 4317;
 const HOST = "127.0.0.1";
-const WEB_ORIGIN = "http://localhost:5173";
+const WEB_ORIGINS = new Set(["http://localhost:5173", "http://127.0.0.1:5173"]);
 const MAX_BODY_BYTES = 16 * 1024;
 const roots = new URL("../../../", import.meta.url);
 const jobRoot = fileURLToPath(new URL("out/local-api-jobs", roots));
-
-type ApiService = Pick<LocalJobService, "createJob" | "getJob" | "getTextbook">;
 
 class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly retryable = false) {
@@ -44,8 +42,11 @@ function publicError(error: unknown): ApiError {
   if (error instanceof FixtureSelectionError) return new ApiError(400, error.code);
   if (error instanceof JobServiceError) {
     switch (error.code) {
+      case "QUIZ_NOT_FOUND":
       case "NOT_FOUND": return new ApiError(404, error.code);
       case "NOT_READY": return new ApiError(409, error.code, true);
+      case "NOT_RETRYABLE": return new ApiError(409, error.code);
+      case "INVALID_ANSWERS":
       case "INVALID_REQUEST": return new ApiError(400, error.code);
     }
   }
@@ -88,42 +89,53 @@ function selectVault(path: string | undefined, consent: boolean | undefined) {
   return selectFixtureVault(path);
 }
 
-async function gradeQuiz(req: IncomingMessage, quiz: Quiz) {
-  const parsed = LocalApiQuizAnswersSchema.safeParse(await readJson(req));
-  if (!parsed.success) throw new ApiError(400, "INVALID_ANSWERS");
-  const submitted = parsed.data.answers;
-  const selections = new Map(submitted.map(({ itemId, selectedIndex }) => [itemId, selectedIndex]));
-  if (selections.size !== submitted.length || selections.size !== quiz.items.length) {
-    throw new ApiError(400, "INVALID_ANSWERS");
-  }
-  const results = quiz.items.map(({ id, correctIndex, options, rationale }) => {
-    const selectedIndex = selections.get(id);
-    if (selectedIndex === undefined || options[selectedIndex] === undefined) throw new ApiError(400, "INVALID_ANSWERS");
-    return { itemId: id, selectedIndex, correctIndex, correct: selectedIndex === correctIndex, rationale };
-  });
-  return LocalApiQuizGradeSchema.parse({
-    quizId: quiz.chapterId,
-    score: results.filter(({ correct }) => correct).length,
-    total: results.length,
-    results,
-  });
+function publicQuizItems(quiz: Quiz) {
+  return quiz.items.map(({ id, objectiveId, conceptIds, claimIds, question, options }) => ({
+    id, objectiveId, conceptIds, claimIds, question, options,
+  }));
 }
 
-const jobRoute = /^\/api\/jobs\/([a-z0-9-]{1,64})(?:(\/textbook)|\/quiz\/([a-z0-9-]{1,64})\/answers)?$/;
-function routeFor(path: string) {
-  if (path === "/api/health") return { method: "GET", target: "health" } as const;
-  if (path === "/api/packs") return { method: "GET", target: "packs" } as const;
-  if (path === "/api/jobs") return { method: "POST", target: "create" } as const;
-  const match = jobRoute.exec(path);
-  if (!match) throw new ApiError(404, "NOT_FOUND");
-  const [, id, textbook, quizId] = match;
-  if (quizId) return { method: "POST", target: "answers", id, quizId } as const;
-  if (textbook) return { method: "GET", target: "textbook", id } as const;
-  return { method: "GET", target: "status", id } as const;
+const idSegment = "([a-z0-9-]{1,64})";
+function jobPath(suffix = "") {
+  return new RegExp(`^/api/jobs/${idSegment}${suffix}$`);
+}
+const routes = [
+  { path: /^\/api\/health$/, GET: "health" },
+  { path: /^\/api\/packs$/, GET: "packs" },
+  { path: /^\/api\/jobs$/, GET: "list", POST: "create" },
+  { path: jobPath(), GET: "status" },
+  { path: jobPath("/retry"), POST: "retry" },
+  { path: jobPath("/outline"), GET: "outline" },
+  { path: jobPath("/outline/approve"), POST: "approve" },
+  { path: jobPath("/textbook"), GET: "textbook" },
+  { path: jobPath("/lesson"), GET: "lesson" },
+  { path: jobPath("/progress"), GET: "progress" },
+  { path: jobPath(`/quiz/${idSegment}/answers`), POST: "answers" },
+  { path: jobPath(`/exercises/${idSegment}/run`), POST: "run" },
+] as const;
+
+function routeFor(path: string, method: string | string[] | undefined) {
+  for (const route of routes) {
+    const match = route.path.exec(path);
+    if (!match) continue;
+    const get = "GET" in route ? route.GET : undefined;
+    const post = "POST" in route ? route.POST : undefined;
+    return {
+      target: method === "GET" ? get : method === "POST" ? post : undefined,
+      allow: [get && "GET", post && "POST", "OPTIONS"].filter(Boolean).join(", "),
+      id: match[1], resourceId: match[2],
+    };
+  }
+  throw new ApiError(404, "NOT_FOUND");
+}
+
+// These actions accept an empty POST. Any supplied payload follows the usual JSON and size limits.
+async function readOptionalJson(req: IncomingMessage) {
+  if (req.headers["transfer-encoding"] || Number(req.headers["content-length"]) > 0) return readJson(req);
 }
 
 async function dispatch(
-  req: IncomingMessage, res: ServerResponse, port: number, service: ApiService, packs: ReturnType<typeof LocalApiPacksSchema.parse>,
+  req: IncomingMessage, res: ServerResponse, port: number, service: LocalJobService, packs: ReturnType<typeof LocalApiPacksSchema.parse>,
 ) {
   res.setHeader("Vary", "Origin");
   res.setHeader("Cache-Control", "no-store");
@@ -132,25 +144,29 @@ async function dispatch(
     throw new ApiError(403, "FORBIDDEN_HOST");
   }
   const origin = req.headers.origin;
-  if (origin === WEB_ORIGIN) res.setHeader("Access-Control-Allow-Origin", WEB_ORIGIN);
-  else if (origin !== undefined) throw new ApiError(403, "FORBIDDEN_ORIGIN");
+  if (origin !== undefined) {
+    if (!WEB_ORIGINS.has(origin)) throw new ApiError(403, "FORBIDDEN_ORIGIN");
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
 
-  const route = routeFor(req.url ?? "");
-  if (req.method === "OPTIONS") {
-    if (origin !== WEB_ORIGIN || req.headers["access-control-request-method"] !== route.method
+  const preflight = req.method === "OPTIONS";
+  const method = preflight ? req.headers["access-control-request-method"] : req.method;
+  const route = routeFor(req.url ?? "", method);
+  if (preflight) {
+    if (!origin || typeof method !== "string" || !route.target
         || ![undefined, "content-type"].includes(req.headers["access-control-request-headers"]?.toLowerCase().trim())) {
       throw new ApiError(403, "FORBIDDEN_PREFLIGHT");
     }
     res.writeHead(204, {
-      "Access-Control-Allow-Methods": route.method,
+      "Access-Control-Allow-Methods": method,
       "Access-Control-Allow-Headers": "Content-Type",
       "Vary": "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
     });
     res.end();
     return;
   }
-  if (req.method !== route.method) {
-    res.setHeader("Allow", `${route.method}, OPTIONS`);
+  if (!route.target) {
+    res.setHeader("Allow", route.allow);
     throw new ApiError(405, "METHOD_NOT_ALLOWED");
   }
 
@@ -165,6 +181,15 @@ async function dispatch(
         topic, level, provider, model, shareProfile, vault: selectVault(vaultPath, consent),
       }));
     }
+    case "list": return reply(res, 200, await service.listJobs());
+    case "retry":
+      await readOptionalJson(req);
+      return reply(res, 202, await service.retryJob(route.id));
+    case "outline": return reply(res, 200, await service.getOutline(route.id));
+    case "approve":
+      await readOptionalJson(req);
+      return reply(res, 200, await service.approveOutline(route.id));
+    case "progress": return reply(res, 200, await service.getProgress(route.id));
     case "status": return reply(res, 200, await service.getJob(route.id));
     case "textbook": {
       const book = await service.getTextbook(route.id);
@@ -177,15 +202,34 @@ async function dispatch(
         quizzes: book.quizzes.map((quiz) => ({
           ...quiz,
           id: quiz.chapterId,
-          items: quiz.items.map(({ correctIndex: _correctIndex, rationale: _rationale, ...item }) => item),
+          items: publicQuizItems(quiz),
         })),
       }));
     }
-    case "answers": {
+    case "lesson": {
       const book = await service.getTextbook(route.id);
-      const quiz = book.quizzes.find(({ chapterId }) => chapterId === route.quizId);
-      if (!quiz) throw new ApiError(404, "QUIZ_NOT_FOUND");
-      return reply(res, 200, await gradeQuiz(req, quiz));
+      return reply(res, 200, LocalApiLessonSchema.parse({
+        chapters: book.chapters.map(({ id, markdown }, i) => {
+          const quiz = book.quizzes[i];
+          const spec = book.exercises[i];
+          return {
+            id, title: book.manifest.chapters[i].title,
+            steps: [
+              { type: "content", id: `${id}/content`, markdown },
+              { type: "quiz", id: `${id}/quiz`, quizId: quiz.chapterId, items: publicQuizItems(quiz) },
+              { type: "exercise", id: `${id}/exercise`, exerciseId: spec.id, spec },
+            ],
+          };
+        }),
+      }));
+    }
+    case "answers": return reply(res, 200, await service.submitQuizAnswers(route.id, route.resourceId, await readJson(req)));
+    case "run": {
+      const submission = await readOptionalJson(req);
+      const book = await service.getTextbook(route.id);
+      const exercise = book.exercises.find(({ id }) => id === route.resourceId);
+      if (!exercise) throw new ApiError(404, "EXERCISE_NOT_FOUND");
+      return reply(res, 200, LocalApiExerciseRunSchema.parse(runPractice(exercise, submission)));
     }
   }
 }
@@ -193,7 +237,7 @@ async function dispatch(
 export interface LocalApiOptions {
   port?: number;
   root?: string;
-  service?: ApiService;
+  service?: LocalJobService;
 }
 
 /** Bind IPv4 loopback only; the optional port 0 lets offline tests use an ephemeral port. */

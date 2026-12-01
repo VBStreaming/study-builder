@@ -8,7 +8,10 @@
     },
     "algorithmVersion": {
       "type": "number",
-      "const": 1
+      "enum": [
+        1,
+        2
+      ]
     },
     "upstreamDigest": {
       "type": "string",

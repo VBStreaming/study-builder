@@ -4,8 +4,9 @@ import {
 } from "./assessment.js";
 import { PracticeSpecSchema, PublicExerciseSchema } from "./practice.js";
 import {
-  LocalApiCreateJobSchema, LocalApiErrorSchema, LocalApiHealthSchema, LocalApiPacksSchema,
-  LocalApiQuizAnswersSchema, LocalApiQuizGradeSchema, LocalApiTextbookSchema,
+  LocalApiCreateJobSchema, LocalApiErrorSchema, LocalApiExerciseRunSchema, LocalApiHealthSchema, LocalApiJobsSchema,
+  LocalApiLessonSchema, LocalApiOutlineSchema, LocalApiPacksSchema, LocalApiProgressSchema, LocalApiQuizAnswersSchema,
+  LocalApiQuizGradeSchema, LocalApiTextbookSchema,
 } from "./local-api.js";
 import { CreateJobRequestSchema, CreatedJobSchema, GenerationJobSchema, TextbookContentSchema } from "./job.js";
 import { CheckpointMetaSchema } from "./checkpoint-meta.js";
@@ -62,6 +63,11 @@ export const wireSchemas = {
   "local-api-health": LocalApiHealthSchema,
   "local-api-packs": LocalApiPacksSchema,
   "local-api-create-job": LocalApiCreateJobSchema,
+  "local-api-jobs": LocalApiJobsSchema,
+  "local-api-outline": LocalApiOutlineSchema,
+  "local-api-lesson": LocalApiLessonSchema,
+  "local-api-progress": LocalApiProgressSchema,
+  "local-api-exercise-run": LocalApiExerciseRunSchema,
   "local-api-textbook": LocalApiTextbookSchema,
   "local-api-quiz-answers": LocalApiQuizAnswersSchema,
   "local-api-quiz-grade": LocalApiQuizGradeSchema,

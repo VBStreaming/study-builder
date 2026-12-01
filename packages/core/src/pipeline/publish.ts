@@ -226,21 +226,28 @@ async function prepareTextbookWork(
     const destination = join(out, "bundle");
     const receiptPath = join(stagesDir, receiptName);
     const intentPath = join(study, "publish-intent.json");
-    const { manifest, files } = renderBundle(input, outputs);
+    const recordedIntent = published ? await requiredArtifact(intentPath) : undefined;
+    let algorithmVersion: PublishIntent["algorithmVersion"] = PUBLISH_ALGORITHM_VERSION;
+    if (recordedIntent) {
+      // Reproduce the bytes of an immutable book with its original renderer.
+      const parsed = PublishIntentSchema.safeParse(parseArtifact(recordedIntent));
+      if (!parsed.success) refused();
+      algorithmVersion = parsed.data.algorithmVersion;
+    }
+    const { manifest, files } = renderBundle(input, outputs, algorithmVersion);
     const manifestBytes = files.get(manifestName);
     if (!manifestBytes) refused();
     const intent: PublishIntent = {
       schemaVersion: SCHEMA_VERSION,
-      algorithmVersion: PUBLISH_ALGORITHM_VERSION,
+      algorithmVersion,
       upstreamDigest: digestJson(identities),
       manifestDigest: sha256(manifestBytes),
     };
     const receipt: PublishReceipt = { ...intent, status: "published" };
     const expectedReceipt = jsonBytes(receipt);
     await assertArtifact(receiptPath);
-    if (published) {
-      const provedIntent = await requiredArtifact(intentPath);
-      if (!PublishIntentSchema.safeParse(parseArtifact(provedIntent)).success || !provedIntent.equals(jsonBytes(intent))) refused();
+    if (recordedIntent) {
+      if (!recordedIntent.equals(jsonBytes(intent))) refused();
       if ((await inspectBundle(destination)).manifestDigest !== intent.manifestDigest) refused();
 
       // Post-rename kill leaves no receipt; any existing receipt must match the intent.

@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { DigestSchema, SCHEMA_VERSION } from "./wire.js";
 
-export const PUBLISH_ALGORITHM_VERSION = 1;
+export const PUBLISH_ALGORITHM_VERSION = 2;
 
 export const PublishIntentSchema = z.strictObject({
   schemaVersion: z.literal(SCHEMA_VERSION),
-  algorithmVersion: z.literal(PUBLISH_ALGORITHM_VERSION),
+  algorithmVersion: z.literal([1, PUBLISH_ALGORITHM_VERSION]),
   upstreamDigest: DigestSchema,
   manifestDigest: DigestSchema,
 });

@@ -88,9 +88,9 @@ function stageFiles(dir: string, id: string, index: number) {
   return { payload: `${base}.json`, meta: `${base}.meta.json` };
 }
 
-function stagePayload(stage: CheckpointStage, data: unknown): CheckpointPayload | undefined {
+function stagePayload<T extends CheckpointPayload>(schema: z.ZodType<T>, data: unknown): T | undefined {
   try {
-    const validated = stage.schema.safeParse(data);
+    const validated = schema.safeParse(data);
     if (validated.success && validated.data.schemaVersion === SCHEMA_VERSION) return validated.data;
   } catch {
     // An invalid or failed validator cannot establish a reusable checkpoint.
@@ -98,21 +98,19 @@ function stagePayload(stage: CheckpointStage, data: unknown): CheckpointPayload 
   return undefined;
 }
 
-async function readCheckpoint(
-  prepared: PreparedStage,
+async function readCheckpoint<T extends CheckpointPayload>(
   files: ReturnType<typeof stageFiles>,
-  upstreamOutputDigest: string | null,
+  schema: z.ZodType<T>,
+  matches: (meta: CheckpointMeta) => boolean,
 ) {
   const metaBytes = await readArtifact(files.meta, 4096);
   if (!metaBytes) return undefined;
   const result = CheckpointMetaSchema.safeParse(parseArtifact(metaBytes));
-  if (!result.success) return undefined;
+  if (!result.success || !matches(result.data)) return undefined;
 
-  const { payloadDigest, ...recorded } = result.data;
-  if (canonicalJson(recorded) !== canonicalJson({ ...prepared.identity, upstreamOutputDigest })) return undefined;
   const bytes = await readArtifact(files.payload);
-  if (!bytes || sha256(bytes) !== payloadDigest) return undefined;
-  const payload = stagePayload(prepared.stage, parseArtifact(bytes));
+  if (!bytes || sha256(bytes) !== result.data.payloadDigest) return undefined;
+  const payload = stagePayload(schema, parseArtifact(bytes));
   if (!payload) return undefined;
   try {
     if (!bytes.equals(Buffer.from(canonicalJson(payload) + "\n"))) return undefined;
@@ -122,6 +120,13 @@ async function readCheckpoint(
   return { payload, meta: result.data };
 }
 
+/** Read a committed stage for display. Resume also checks its input and upstream identities. */
+export function readCommittedCheckpoint<T extends CheckpointPayload>(
+  stagesDir: string, id: string, index: number, schema: z.ZodType<T>,
+) {
+  return readCheckpoint(stageFiles(stagesDir, id, index), schema, (meta) => meta.stage === id);
+}
+
 async function writeCheckpoint(
   prepared: PreparedStage,
   files: ReturnType<typeof stageFiles>,
@@ -129,7 +134,7 @@ async function writeCheckpoint(
   context: StageContext,
 ) {
   const output = await prepared.stage.run(context);
-  const payload = stagePayload(prepared.stage, output);
+  const payload = stagePayload(prepared.stage.schema, output);
   if (!payload) throw new CheckpointError("INVALID_STAGE_OUTPUT");
 
   let serialized: string;
@@ -171,8 +176,9 @@ async function runLeasedStages(
   for (const [index, prepared] of plan.entries()) {
     await onStage?.(prepared.stage.id, index);
     const context = { out, previous, outputs, hasVault };
-    let checkpoint: Awaited<ReturnType<typeof readCheckpoint>> = regenerating
-      ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
+    const expected = canonicalJson({ ...prepared.identity, upstreamOutputDigest });
+    let checkpoint = regenerating ? undefined : await readCheckpoint(paths[index], prepared.stage.schema,
+      ({ payloadDigest: _digest, ...recorded }) => canonicalJson(recorded) === expected);
     if (checkpoint && prepared.stage.canReuse && !await prepared.stage.canReuse(context, checkpoint.payload)) {
       checkpoint = undefined;
     }

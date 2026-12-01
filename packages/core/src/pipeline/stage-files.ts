@@ -51,30 +51,35 @@ export async function assertArtifact(path: string) {
 }
 
 export async function readArtifact(path: string, maximum = MAX_CHECKPOINT_BYTES): Promise<Buffer | undefined> {
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch((error: unknown) => {
-    if (errorCode(error) === "ENOENT") return undefined;
-    if (errorCode(error) === "ELOOP") throw new CheckpointError("UNSAFE_OUTPUT_PATH");
-    throw new CheckpointError("OUTPUT_IO");
-  });
-  if (handle === undefined) return undefined;
-  try {
-    const info = await handle.stat();
-    if (!isPrivateFile(info)) throw new CheckpointError("UNSAFE_OUTPUT_PATH");
-    if (info.size > maximum) return undefined;
+  for (;;) {
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch((error: unknown) => {
+      if (errorCode(error) === "ENOENT") return undefined;
+      if (errorCode(error) === "ELOOP") throw new CheckpointError("UNSAFE_OUTPUT_PATH");
+      throw new CheckpointError("OUTPUT_IO");
+    });
+    if (handle === undefined) return undefined;
+    try {
+      const info = await handle.stat();
+      // An atomic replacement can unlink the opened inode before fstat. Reopen
+      // the current path and apply the same ownership, link and size checks.
+      if (info.nlink === 0) continue;
+      if (!isPrivateFile(info)) throw new CheckpointError("UNSAFE_OUTPUT_PATH");
+      if (info.size > maximum) return undefined;
 
-    const buffer = Buffer.alloc(info.size + 1);
-    let offset = 0;
-    while (offset < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, null);
-      if (bytesRead === 0) break;
-      offset += bytesRead;
+      const buffer = Buffer.alloc(info.size + 1);
+      let offset = 0;
+      while (offset < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, null);
+        if (bytesRead === 0) break;
+        offset += bytesRead;
+      }
+      return offset === info.size ? buffer.subarray(0, offset) : undefined;
+    } catch (error) {
+      if (error instanceof CheckpointError) throw error;
+      throw new CheckpointError("OUTPUT_IO");
+    } finally {
+      await handle.close().catch(() => { throw new CheckpointError("OUTPUT_IO"); });
     }
-    return offset === info.size ? buffer.subarray(0, offset) : undefined;
-  } catch (error) {
-    if (error instanceof CheckpointError) throw error;
-    throw new CheckpointError("OUTPUT_IO");
-  } finally {
-    await handle.close().catch(() => { throw new CheckpointError("OUTPUT_IO"); });
   }
 }
 

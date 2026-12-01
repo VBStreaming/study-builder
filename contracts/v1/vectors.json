@@ -2546,6 +2546,12 @@
         "algorithmVersion": 1,
         "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 2,
+        "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     ],
     "bad": [
@@ -2553,6 +2559,12 @@
         "schemaVersion": 1,
         "algorithmVersion": 1,
         "upstreamDigest": "short",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 3,
+        "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     ]
@@ -2565,6 +2577,13 @@
         "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "status": "published"
+      },
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 2,
+        "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "published"
       }
     ],
     "bad": [
@@ -2574,6 +2593,13 @@
         "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "status": "staged"
+      },
+      {
+        "schemaVersion": 1,
+        "algorithmVersion": 3,
+        "upstreamDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "manifestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "status": "published"
       }
     ]
   },
@@ -3427,6 +3453,19 @@
             "correct": true,
             "rationale": "A reviewed technical statement."
           }
+        ],
+        "mastery": [
+          {
+            "conceptId": "rest",
+            "baseline": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "level": "known",
+            "answered": 1,
+            "correct": 1
+          }
         ]
       }
     ],
@@ -3435,7 +3474,20 @@
         "quizId": "chapter-1",
         "score": 5,
         "total": 1,
-        "results": []
+        "results": [],
+        "mastery": [
+          {
+            "conceptId": "rest",
+            "baseline": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "level": "known",
+            "answered": 1,
+            "correct": 1
+          }
+        ]
       }
     ]
   },
@@ -3455,6 +3507,386 @@
           "retryable": true,
           "message": "raw exception"
         }
+      }
+    ]
+  },
+  "local-api-jobs": {
+    "good": [
+      {
+        "jobs": []
+      },
+      {
+        "jobs": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "status": "queued",
+            "topic": "서비스 경계",
+            "createdAt": "2026-12-01T01:23:45.678Z"
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "jobs": [
+          {
+            "id": "2102ce24-4c1b-4cd4-b4da-58ac68f09366",
+            "status": "queued",
+            "topic": "서비스 경계",
+            "createdAt": "어제"
+          }
+        ]
+      }
+    ]
+  },
+  "local-api-outline": {
+    "good": [
+      {
+        "curriculum": {
+          "schemaVersion": 1,
+          "topic": "msa",
+          "title": "서비스 경계 살펴보기",
+          "language": "ko",
+          "modules": [
+            {
+              "id": "module-1",
+              "title": "서비스 경계 살펴보기",
+              "chapterIds": [
+                "chapter-1"
+              ]
+            }
+          ],
+          "chapters": [
+            {
+              "id": "chapter-1",
+              "title": "서비스 경계 살펴보기",
+              "conceptIds": [
+                "data-boundary"
+              ],
+              "objectiveIds": [
+                "identify-data-owner"
+              ],
+              "prerequisiteIds": [],
+              "mastery": {
+                "level": "unknown",
+                "confidence": 0,
+                "evidence": []
+              },
+              "sections": [
+                {
+                  "id": "chapter-1-section-1",
+                  "title": "서비스 경계 살펴보기",
+                  "conceptId": "data-boundary",
+                  "objectiveId": "identify-data-owner",
+                  "activity": "예시에서 소유 서비스를 정합니다.",
+                  "mastery": {
+                    "level": "unknown",
+                    "confidence": 0,
+                    "evidence": []
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "approved": false
+      }
+    ],
+    "bad": [
+      {
+        "curriculum": {
+          "schemaVersion": 1,
+          "topic": "msa",
+          "title": "서비스 경계 살펴보기",
+          "language": "ko",
+          "modules": [
+            {
+              "id": "module-1",
+              "title": "서비스 경계 살펴보기",
+              "chapterIds": [
+                "chapter-1"
+              ]
+            }
+          ],
+          "chapters": [
+            {
+              "id": "chapter-1",
+              "title": "서비스 경계 살펴보기",
+              "conceptIds": [
+                "data-boundary"
+              ],
+              "objectiveIds": [
+                "identify-data-owner"
+              ],
+              "prerequisiteIds": [],
+              "mastery": {
+                "level": "unknown",
+                "confidence": 0,
+                "evidence": []
+              },
+              "sections": [
+                {
+                  "id": "chapter-1-section-1",
+                  "title": "서비스 경계 살펴보기",
+                  "conceptId": "data-boundary",
+                  "objectiveId": "identify-data-owner",
+                  "activity": "예시에서 소유 서비스를 정합니다.",
+                  "mastery": {
+                    "level": "unknown",
+                    "confidence": 0,
+                    "evidence": []
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "approved": null
+      }
+    ]
+  },
+  "local-api-lesson": {
+    "good": [
+      {
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "steps": [
+              {
+                "type": "content",
+                "id": "chapter-1/content",
+                "markdown": "# Chapter\n"
+              },
+              {
+                "type": "quiz",
+                "id": "chapter-1/quiz",
+                "quizId": "chapter-1",
+                "items": [
+                  {
+                    "objectiveId": "describe-rest",
+                    "question": "Which statement is supported?",
+                    "options": [
+                      "A reviewed technical statement.",
+                      "Not enough information."
+                    ],
+                    "claimIds": [
+                      "chapter-1-section-1-block-1"
+                    ],
+                    "id": "chapter-1-quiz-1",
+                    "conceptIds": [
+                      "rest"
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "exercise",
+                "id": "chapter-1/exercise",
+                "exerciseId": "msa-ch1-practice",
+                "spec": {
+                  "schemaVersion": "practice-spec-public/1",
+                  "id": "msa-ch1-practice",
+                  "chapterId": "msa-ch1",
+                  "conceptIds": [
+                    "service-boundary"
+                  ],
+                  "objectiveIds": [
+                    "obj-split-by-domain"
+                  ],
+                  "title": "주문 이벤트 라우팅",
+                  "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+                  "deliverable": {
+                    "kind": "stdio",
+                    "entry": "src/Main.java"
+                  },
+                  "language": "java",
+                  "runtime": {
+                    "image": "java-21"
+                  },
+                  "limits": {
+                    "timeMs": 2000,
+                    "memoryMb": 256,
+                    "network": false
+                  },
+                  "starterFiles": [
+                    {
+                      "path": "src/Main.java",
+                      "content": "public class Main { public static void main(String[] a) {} }"
+                    }
+                  ],
+                  "publicExamples": [
+                    {
+                      "id": "ex1",
+                      "input": "order.created\n",
+                      "expected": "order-service\n"
+                    }
+                  ],
+                  "criteria": [
+                    {
+                      "id": "c1",
+                      "description": "숨김 테스트 전부 통과",
+                      "measure": "all_hidden_pass",
+                      "objectiveId": "obj-split-by-domain"
+                    }
+                  ],
+                  "adapter": {
+                    "id": "mock-practice-v1",
+                    "version": 1
+                  },
+                  "hiddenSetId": "msa-ch1-hidden",
+                  "hiddenCaseCount": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "chapters": [
+          {
+            "id": "chapter-1",
+            "title": "서비스 경계 살펴보기",
+            "steps": [
+              {
+                "type": "content",
+                "id": "chapter-1/content",
+                "markdown": "# Chapter\n"
+              },
+              {
+                "type": "quiz",
+                "id": "chapter-1/quiz",
+                "quizId": "chapter-1",
+                "items": [
+                  {
+                    "objectiveId": "describe-rest",
+                    "question": "Which statement is supported?",
+                    "options": [
+                      "A reviewed technical statement.",
+                      "Not enough information."
+                    ],
+                    "claimIds": [
+                      "chapter-1-section-1-block-1"
+                    ],
+                    "id": "chapter-1-quiz-1",
+                    "conceptIds": [
+                      "rest"
+                    ],
+                    "correctIndex": 0
+                  }
+                ]
+              },
+              {
+                "type": "exercise",
+                "id": "chapter-1/exercise",
+                "exerciseId": "msa-ch1-practice",
+                "spec": {
+                  "schemaVersion": "practice-spec-public/1",
+                  "id": "msa-ch1-practice",
+                  "chapterId": "msa-ch1",
+                  "conceptIds": [
+                    "service-boundary"
+                  ],
+                  "objectiveIds": [
+                    "obj-split-by-domain"
+                  ],
+                  "title": "주문 이벤트 라우팅",
+                  "problem": "입력으로 이벤트 타입이 한 줄씩 주어질 때 담당 서비스 이름을 출력하세요.",
+                  "deliverable": {
+                    "kind": "stdio",
+                    "entry": "src/Main.java"
+                  },
+                  "language": "java",
+                  "runtime": {
+                    "image": "java-21"
+                  },
+                  "limits": {
+                    "timeMs": 2000,
+                    "memoryMb": 256,
+                    "network": false
+                  },
+                  "starterFiles": [
+                    {
+                      "path": "src/Main.java",
+                      "content": "public class Main { public static void main(String[] a) {} }"
+                    }
+                  ],
+                  "publicExamples": [
+                    {
+                      "id": "ex1",
+                      "input": "order.created\n",
+                      "expected": "order-service\n"
+                    }
+                  ],
+                  "criteria": [
+                    {
+                      "id": "c1",
+                      "description": "숨김 테스트 전부 통과",
+                      "measure": "all_hidden_pass",
+                      "objectiveId": "obj-split-by-domain"
+                    }
+                  ],
+                  "adapter": {
+                    "id": "mock-practice-v1",
+                    "version": 1
+                  },
+                  "hiddenSetId": "msa-ch1-hidden",
+                  "hiddenCaseCount": 1
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "local-api-progress": {
+    "good": [
+      {
+        "mastery": [
+          {
+            "conceptId": "rest",
+            "baseline": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "level": "known",
+            "answered": 1,
+            "correct": 1
+          }
+        ]
+      }
+    ],
+    "bad": [
+      {
+        "mastery": [
+          {
+            "conceptId": "rest",
+            "baseline": {
+              "level": "unknown",
+              "confidence": 0,
+              "evidence": []
+            },
+            "level": "guessed",
+            "answered": 1,
+            "correct": 1
+          }
+        ]
+      }
+    ]
+  },
+  "local-api-exercise-run": {
+    "good": [
+      {
+        "status": "not_implemented"
+      }
+    ],
+    "bad": [
+      {
+        "status": "passed"
       }
     ]
   }

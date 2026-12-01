@@ -215,6 +215,19 @@ async function claimGeneration(lock: string, fresh: boolean): Promise<() => Prom
   };
 }
 
+/** Read the original topic from the owner record of a validated OUT. */
+export async function readOwnedTopic(out: string): Promise<string> {
+  const dir = await statEntry(out);
+  assertOwnedDirectory(dir, "OUTPUT_NOT_OWNED");
+  const study = join(out, ".study");
+  assertOwnedDirectory(await statEntry(study), "OUTPUT_NOT_OWNED");
+  const previous = await readMetadata(join(study, "owner.json"), ownerSchema, "OUTPUT_NOT_OWNED");
+  if (previous.dev !== String(dir.dev) || previous.ino !== String(dir.ino)) {
+    throw new CheckpointError("OUTPUT_NOT_OWNED");
+  }
+  return previous.topic;
+}
+
 async function prepare(options: OutputOptions, forPublication: boolean): Promise<OutputPaths & { release: () => Promise<void> }> {
   const topic = normalizeTopic(options.topic);
   if (!ownerSchema.shape.topic.safeParse(topic).success) throw new CheckpointError("INVALID_CHECKPOINT_CONFIG");
@@ -225,13 +238,7 @@ async function prepare(options: OutputOptions, forPublication: boolean): Promise
   const owner = join(study, "owner.json");
 
   if (options.resume) {
-    const dir = await statEntry(out);
-    assertOwnedDirectory(dir, "OUTPUT_NOT_OWNED");
-    assertOwnedDirectory(await statEntry(study), "OUTPUT_NOT_OWNED");
-    const previous = await readMetadata(owner, ownerSchema, "OUTPUT_NOT_OWNED");
-    if (previous.topic !== topic || previous.dev !== String(dir.dev) || previous.ino !== String(dir.ino)) {
-      throw new CheckpointError("OUTPUT_NOT_OWNED");
-    }
+    if (await readOwnedTopic(out) !== topic) throw new CheckpointError("OUTPUT_NOT_OWNED");
     assertOwnedDirectory(await statEntry(lock), "OUTPUT_BUSY");
     assertOwnedDirectory(await statEntry(stagesDir), "OUTPUT_NOT_OWNED");
     // Ordinary checkpoints cannot authorize an existing public tree.
