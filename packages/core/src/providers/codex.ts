@@ -2,12 +2,14 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { z } from "zod";
-import { canonicalJson } from "../pipeline/canonical-json.js";
 import { entry, readArtifact } from "../pipeline/stage-files.js";
 import { MAX_STAGE_RESPONSE_BYTES } from "./policy.js";
 import { ProviderFault, safeProviderFault } from "./port.js";
-import type { Provider, ProviderRequest } from "./port.js";
+import type { Provider } from "./port.js";
+import { privacyOptionsSchema, withPrivacyGate } from "./privacy.js";
+import type { PrivacyOptions } from "./privacy.js";
 import type { CodexProcessDriver } from "./process-driver.js";
+import { serializeProviderRequest } from "./serialize.js";
 
 /** Exact TOML assignments passed to exec, using the Codex CLI 0.172.0 config schema. */
 export const CODEX_CONFIG_OVERRIDES = Object.freeze([
@@ -54,7 +56,7 @@ export interface CodexCapabilities {
   readonly noTools: boolean;
 }
 
-export interface CodexProviderOptions {
+export interface CodexProviderOptions extends PrivacyOptions {
   readonly executable: string;
   readonly model: string;
   readonly driver: CodexProcessDriver;
@@ -63,6 +65,7 @@ export interface CodexProviderOptions {
 }
 
 const optionsSchema = z.strictObject({
+  ...privacyOptionsSchema.shape,
   executable: z.string().refine((path) => isAbsolute(path) && !path.includes("\0")),
   model: z.string().min(1).refine((model) => !model.startsWith("-") && !/[\s\x00-\x1f\x7f]/u.test(model)),
   driver: z.custom<CodexProcessDriver>((driver) => typeof driver === "function"),
@@ -75,19 +78,6 @@ const optionsSchema = z.strictObject({
   }),
   timeoutMs: z.int().min(1).max(2 ** 31 - 1).default(60_000),
 });
-
-function serializeRequest(request: ProviderRequest): string {
-  try {
-    // Pick the port's fields explicitly so structural typing cannot widen the prompt.
-    const { stage, promptVersion, input, repair } = request;
-    return canonicalJson({
-      stage, promptVersion, input,
-      ...(repair && { repair: { issues: repair.issues.map(({ code, path }) => ({ code, path })) } }),
-    });
-  } catch {
-    throw new ProviderFault("INVALID_PROVIDER_INPUT");
-  }
-}
 
 async function createTempDirectory(): Promise<string> {
   const base = tmpdir();
@@ -125,7 +115,7 @@ export function createCodexProvider(options: CodexProviderOptions): Provider {
     throw new ProviderFault("INVALID_PROVIDER_INPUT");
   }
 
-  return {
+  return withPrivacyGate({
     async generate(request, signal) {
       if (signal?.aborted) throw new ProviderFault("PROVIDER_ABORTED");
       const deadline = performance.now() + timeoutMs;
@@ -139,7 +129,7 @@ export function createCodexProvider(options: CodexProviderOptions): Provider {
       }
 
       try {
-        const stdin = serializeRequest(request);
+        const stdin = serializeProviderRequest(request);
         checkCancellation();
         const cwd = await createTempDirectory();
         try {
@@ -164,11 +154,13 @@ export function createCodexProvider(options: CodexProviderOptions): Provider {
       } catch (error) {
         checkCancellation();
         const code = safeProviderFault(error, "PROVIDER_TRANSPORT");
-        throw new ProviderFault(code === "INVALID_STAGE_OUTPUT" ? "PROVIDER_TRANSPORT" : code);
+        throw new ProviderFault(
+          code === "INVALID_STAGE_OUTPUT" || code === "UNKNOWN_CONCEPT_ID" ? "PROVIDER_TRANSPORT" : code,
+        );
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
       }
     },
-  };
+  }, parsed.data);
 }

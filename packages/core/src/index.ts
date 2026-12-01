@@ -38,3 +38,6 @@ export * from "./vault/fixture-profile.js";
 export { inferLearnerProfile } from "./vault/infer-profile.js";
 export * from "./providers/codex.js";
 export * from "./providers/process-driver.js";
+export * from "./providers/http.js";
+export { assertLiveProviderConsent, projectKnowledge, projectSafeProfile, withPrivacyGate } from "./providers/privacy.js";
+export type { PrivacyOptions } from "./providers/privacy.js";

@@ -3,13 +3,15 @@ import { chapterMastery, CurriculumSchema } from "../domain/curriculum.js";
 import type { Curriculum } from "../domain/curriculum.js";
 import { OutlineProposalSchema, OutlineProviderInputSchema } from "../domain/outline-proposal.js";
 import type { OutlineProposal, OutlineProviderInput } from "../domain/outline-proposal.js";
-import { checkProfile, createEmptyProfile, LearnerProfileSchema, projectContext } from "../domain/profile.js";
+import { checkProfile, createEmptyProfile, LearnerProfileSchema } from "../domain/profile.js";
 import type { LearnerProfile } from "../domain/profile.js";
 import { GenerateRequestSchema } from "../domain/request.js";
 import { SCHEMA_VERSION, unknownMastery } from "../domain/wire.js";
 import { createMockProvider } from "../providers/mock.js";
 import { generateProposal } from "../providers/policy.js";
+import { assertStudyConsent, projectSafeProfile, providerForProjectedStage } from "../providers/privacy.js";
 import type { Provider } from "../providers/port.js";
+import { repairFields } from "../providers/repair.js";
 import { loadFixtureProfile, selectFixtureVault, validateFixtureOutput } from "../vault/fixture-profile.js";
 import { canonicalJson } from "./canonical-json.js";
 import { runCheckpointStages } from "./checkpoints.js";
@@ -24,14 +26,12 @@ const chapterId = (index: number) => `chapter-${index + 1}`;
 const unique = (ids: string[]) => [...new Set(ids)];
 
 function projectOutlineInput({ request, pack }: StudyInput, profile: LearnerProfile): OutlineProviderInput {
-  const context = projectContext(profile);
   return OutlineProviderInputSchema.parse({
     topic: request.topic,
     caps: request.caps,
     concepts: pack.concepts.map(({ id, label }) => ({ id, label })),
     objectives: pack.objectives.map(({ id, conceptIds }) => ({ id, conceptIds })),
-    knowledge: profile.knowledge.map(({ conceptId, mastery }) => ({ conceptId, level: mastery.level })),
-    ...(context ? { context } : {}),
+    ...projectSafeProfile(profile, pack.concepts),
   });
 }
 
@@ -105,6 +105,7 @@ function joinCurriculum({ title, chapters }: OutlineProposal, { request }: Study
 export interface FoundationStageOptions {
   /** Local profile from a vault adapter or a synthetic test; never raw notes. */
   readonly profile?: LearnerProfile;
+  readonly shareProfile?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -146,16 +147,17 @@ export function createFoundationStages(
       promptVersion,
       provider: request.provider.kind === "mock" ? { kind: "mock" } : request.provider,
       schema: curriculumSchema,
-      async run({ previous }) {
+      async run({ previous, hasVault }) {
         const currentProfile = profileSchema.parse(previous);
+        const privacy = { hasVault: hasVault || options.profile !== undefined, shareProfile: options.shareProfile };
         let curriculum: Curriculum | undefined;
-        await generateProposal(provider, {
+        await generateProposal(providerForProjectedStage(provider, request.provider.kind, privacy), {
           stage: "outline",
           promptVersion,
           input: projectOutlineInput(input, currentProfile),
         }, {
           schema: OutlineProposalSchema,
-          repairFields: ["title", "chapters", "prerequisiteChapters", "sections", "conceptId", "objectiveId", "activity"],
+          repairFields: repairFields.outline,
           check(proposal) {
             const joined = joinCurriculum(proposal, input, currentProfile);
             dictionary.requireChapters(joined.chapters);
@@ -178,10 +180,9 @@ export interface CurriculumPipelineOptions extends StudyIntakeOptions, Foundatio
 export async function prepareProfiledStudy(options: CurriculumPipelineOptions, provider?: Provider) {
   const input = await prepareStudyInput(options);
   const { request } = input;
-  if (request.provider.kind !== "mock" && (options.vault !== undefined || options.profile !== undefined)) {
-    // No live vault projection is enabled before the shared adapter consent gate lands.
-    throw new IntakeError("PROFILE_CONSENT_REQUIRED");
-  }
+  assertStudyConsent(provider, request.provider.kind, {
+    hasVault: options.vault !== undefined || options.profile !== undefined, shareProfile: options.shareProfile,
+  });
   if ((!provider && request.provider.kind !== "mock") || (options.profile !== undefined && options.vault === undefined)) {
     throw new IntakeError("INVALID_REQUEST");
   }

@@ -1,4 +1,5 @@
 import { UnknownConceptError } from "../domain/concept-references.js";
+import type { repairIssueCodes } from "./repair.js";
 
 export const providerStages = ["outline", "draft", "assess"] as const;
 export type ProviderStage = typeof providerStages[number];
@@ -6,8 +7,7 @@ export type ProviderStage = typeof providerStages[number];
 export type JsonValue = null | boolean | number | string
   | readonly JsonValue[] | { readonly [key: string]: JsonValue };
 
-export type RepairIssueCode = "NON_TEXT" | "INVALID_JSON" | "RESPONSE_TOO_LARGE"
-  | "INVALID_TYPE" | "INVALID_VALUE" | "OUT_OF_BOUNDS" | "UNRECOGNIZED_FIELD" | "INVALID_SHAPE";
+export type RepairIssueCode = typeof repairIssueCodes[number];
 
 export interface RepairIssue {
   readonly code: RepairIssueCode;
@@ -32,6 +32,7 @@ const faultCodes = [
   "PROVIDER_TIMEOUT",
   "PROVIDER_TRANSPORT",
   "INVALID_PROVIDER_INPUT",
+  "PROFILE_CONSENT_REQUIRED",
   "SOURCE_PACK_REQUIRED",
   "UNSUPPORTED_CLAIM",
 ] as const;

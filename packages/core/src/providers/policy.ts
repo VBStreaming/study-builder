@@ -1,10 +1,9 @@
 import type { z } from "zod";
 import { ProviderStageError, safeProviderFault } from "./port.js";
 import type { Provider, ProviderRequest, RepairIssue, RepairIssueCode } from "./port.js";
+import { MAX_REPAIR_ISSUES, MAX_REPAIR_PATH } from "./repair.js";
 
 export const MAX_STAGE_RESPONSE_BYTES = 64 * 1024;
-const MAX_REPAIR_ISSUES = 8;
-const MAX_REPAIR_PATH = 8;
 
 interface ProposalPolicy<Output> {
   readonly schema: z.ZodType<Output>;

@@ -218,6 +218,7 @@ async function prepareTextbookWork(
     const published = await hasPublished(paths);
     const { outputs, reused, executed, identities } = await runLeasedPublicationStages(
       paths, stages, published, onStage && ((id, completed) => onStage(id, completed, total)),
+      vault !== undefined,
     );
     await onStage?.("publish", stages.length, total);
     const { out, stagesDir } = paths;

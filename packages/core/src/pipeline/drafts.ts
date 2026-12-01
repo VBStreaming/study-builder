@@ -6,7 +6,9 @@ import { LearnerProfileSchema, projectContext } from "../domain/profile.js";
 import type { LearnerProfile } from "../domain/profile.js";
 import { SCHEMA_VERSION } from "../domain/wire.js";
 import { generateProposal } from "../providers/policy.js";
+import { providerForProjectedStage } from "../providers/privacy.js";
 import type { Provider } from "../providers/port.js";
+import { repairFields } from "../providers/repair.js";
 import type { CheckpointStage } from "./checkpoints.js";
 import type { FoundationStageOptions } from "./curriculum.js";
 import type { StudyInput } from "./intake.js";
@@ -55,20 +57,26 @@ export function createDraftStage(input: StudyInput, provider: Provider, options:
     provider: request.provider.kind === "mock" ? { kind: "mock" } : request.provider,
     input: request.pack,
     schema: DraftsSchema,
-    async run({ outputs }) {
+    async run({ outputs, hasVault }) {
       const curriculum = CurriculumSchema.safeParse(outputs.get("curriculum"));
       const profile = LearnerProfileSchema.safeParse(outputs.get("profile"));
       if (!curriculum.success || !profile.success) throw new CheckpointError("INVALID_STAGE_OUTPUT");
+      const privacy = {
+        hasVault: hasVault || options.profile !== undefined || profile.data.context !== undefined
+          || profile.data.knowledge.some(({ mastery }) => mastery.evidence.length > 0),
+        shareProfile: options.shareProfile,
+      };
+      const selected = providerForProjectedStage(provider, request.provider.kind, privacy);
 
       const chapters: DraftChapter[] = [];
       for (const chapter of curriculum.data.chapters) {
-        const { value } = await generateProposal(provider, {
+        const { value } = await generateProposal(selected, {
           stage: "draft",
           promptVersion,
           input: projectDraftInput(chapter, input, profile.data),
         }, {
           schema: DraftProposalSchema,
-          repairFields: ["chapterId", "sections", "id", "blocks", "kind", "factId", "sourceId", "locator", "statement", "prompt"],
+          repairFields: repairFields.draft,
           check(proposal) {
             checkMembership(chapter, proposal);
           },

@@ -15,6 +15,8 @@ export type CheckpointPayload = { readonly schemaVersion: 1; readonly [key: stri
 
 export interface StageContext {
   readonly out: string;
+  /** Run-local signal for providers. The vault path stays at the lease boundary. */
+  readonly hasVault?: boolean;
   readonly previous: CheckpointPayload | null;
   readonly outputs: ReadonlyMap<string, CheckpointPayload>;
 }
@@ -150,6 +152,7 @@ async function runLeasedStages(
   { out, stagesDir }: OutputPaths,
   published: boolean,
   onStage?: (id: string, completed: number) => Promise<void>,
+  hasVault?: boolean,
 ) {
   const paths = plan.map(({ stage }, index) => stageFiles(stagesDir, stage.id, index));
   for (const { payload, meta } of paths) {
@@ -167,7 +170,7 @@ async function runLeasedStages(
 
   for (const [index, prepared] of plan.entries()) {
     await onStage?.(prepared.stage.id, index);
-    const context = { out, previous, outputs };
+    const context = { out, previous, outputs, hasVault };
     let checkpoint: Awaited<ReturnType<typeof readCheckpoint>> = regenerating
       ? undefined : await readCheckpoint(prepared, paths[index], upstreamOutputDigest);
     if (checkpoint && prepared.stage.canReuse && !await prepared.stage.canReuse(context, checkpoint.payload)) {
@@ -202,7 +205,7 @@ export async function runCheckpointStages(
   const plan = prepare(stages);
   return withOutputLease(options, async (paths) => {
     if (await entry(join(paths.out, "bundle"))) throw new CheckpointError("PUBLISHED_OUTPUT");
-    const { outputs, reused, executed } = await runLeasedStages(plan, paths, false);
+    const { outputs, reused, executed } = await runLeasedStages(plan, paths, false, undefined, options.vault !== undefined);
     return { outputs, reused, executed };
   });
 }
@@ -213,6 +216,7 @@ export function runLeasedPublicationStages(
   stages: readonly CheckpointStage[],
   published: boolean,
   onStage?: (id: string, completed: number) => Promise<void>,
+  hasVault?: boolean,
 ) {
-  return runLeasedStages(prepare(stages), paths, published, onStage);
+  return runLeasedStages(prepare(stages), paths, published, onStage, hasVault);
 }

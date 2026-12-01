@@ -12,7 +12,9 @@ import type { PracticeAdapter, PracticeSpec } from "../domain/practice.js";
 import { normalizeReviewedText, VerificationReportSchema } from "../domain/verification.js";
 import { SCHEMA_VERSION } from "../domain/wire.js";
 import { generateProposal } from "../providers/policy.js";
+import { providerForProjectedStage } from "../providers/privacy.js";
 import type { Provider } from "../providers/port.js";
+import { repairFields } from "../providers/repair.js";
 import { canonicalJson, sha256 } from "./canonical-json.js";
 import type { CheckpointStage, StageContext } from "./checkpoints.js";
 import type { StudyInput } from "./intake.js";
@@ -107,13 +109,14 @@ function sidecarBytes(set: PracticeSpec): Buffer {
 export interface AssessmentStageOptions {
   readonly practiceAdapter?: PracticeAdapter;
   readonly signal?: AbortSignal;
+  readonly shareProfile?: boolean;
 }
 
 /** Generate quizzes from verified claims and store full practice specs in private sidecars. */
 export function createAssessmentStage(
   input: StudyInput,
   provider: Provider,
-  { practiceAdapter = defaultPracticeAdapter, signal }: AssessmentStageOptions = {},
+  { practiceAdapter = defaultPracticeAdapter, signal, shareProfile }: AssessmentStageOptions = {},
 ): CheckpointStage {
   const parsedAdapter = PublicExerciseSchema.shape.adapter.safeParse({
     id: practiceAdapter.id, version: practiceAdapter.version,
@@ -153,14 +156,15 @@ export function createAssessmentStage(
       return true;
     },
     async run(context) {
+      const selected = providerForProjectedStage(provider, request.provider.kind, { hasVault: context.hasVault, shareProfile });
       const chapters: Assessments["chapters"] = [];
       const sidecars: { chapterId: string; bytes: Buffer }[] = [];
       for (const { chapter, projected, conceptByClaim } of assessmentChapters(input, context)) {
-        const { value } = await generateProposal(provider, {
+        const { value } = await generateProposal(selected, {
           stage: "assess", promptVersion, input: projected,
         }, {
           schema: AssessmentProposalSchema,
-          repairFields: ["chapterId", "items", "objectiveId", "question", "options", "correctIndex", "claimIds"],
+          repairFields: repairFields.assess,
           check(proposal) { joinQuiz(proposal, projected, conceptByClaim); },
         }, signal);
         const quiz = joinQuiz(value, projected, conceptByClaim);

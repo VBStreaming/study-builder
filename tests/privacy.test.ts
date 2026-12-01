@@ -1,13 +1,16 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  AssessmentProviderInputSchema, createMockProvider, DraftProviderInputSchema, fixtureSelector,
-  inferLearnerProfile, OutlineProviderInputSchema, prepareStudyInput, readTextbookContent,
-  runTextbookPipeline, scanVault,
+  AssessmentProviderInputSchema, canonicalJson, CODEX_CONFIG_OVERRIDES, createCodexProvider,
+  createFoundationStages, createHttpProvider, createMockProvider, DraftProviderInputSchema,
+  fixtureSelector, inferLearnerProfile, OutlineProposalSchema, OutlineProviderInputSchema,
+  prepareStudyInput, projectKnowledge, projectSafeProfile, readTextbookContent,
+  runCheckpointStages, runCurriculumPipeline, runTextbookPipeline, scanVault,
 } from "@study-builder/core";
-import type { Provider, ProviderRequest } from "@study-builder/core";
+import type { CodexProcessDriver, LearnerProfile, Provider, ProviderRequest } from "@study-builder/core";
 import { generateCommand } from "../packages/cli/src/book-commands.js";
 
 let root: string;
@@ -145,4 +148,245 @@ describe("S15 privacy boundaries", () => {
     expect(persisted).not.toMatch(/fixture-local-plain-prose|HTTP Review|Loan Lab|S15-synthetic-provider-response/u);
     expect(await readdir(out)).toEqual([".study"]);
   });
+});
+
+const local = {
+  notePath: "10-Projects/Synthetic Private Ledger.md",
+  supportingNote: "20-Areas/Synthetic Review.md",
+  alias: "Synthetic Private Alias",
+  reason: "Synthetic local mastery explanation.",
+  prose: "Synthetic note text for a local study plan.",
+  slug: "synthetic-private-alias",
+};
+
+const profile = {
+  schemaVersion: 1 as const,
+  knowledge: [{
+    conceptId: "rest",
+    mastery: {
+      level: "known" as const,
+      confidence: 0.85,
+      evidence: [{ concept: "rest", notePath: local.notePath, reason: local.reason }],
+    },
+    aliases: [local.alias],
+  }],
+  context: {
+    projectKind: "loan-service" as const,
+    stack: ["spring" as const], infra: ["docker" as const],
+    supportingNotes: [local.supportingNote],
+    projectName: local.alias,
+  },
+  noteBody: local.prose,
+};
+const expectedProfile = {
+  knowledge: [{ conceptId: "rest", level: "known" }],
+  context: { projectKind: "loan-service", stack: ["spring"], infra: ["docker"] },
+};
+
+function fault(code: "INVALID_PROVIDER_INPUT" | "PROFILE_CONSENT_REQUIRED") {
+  return expect.objectContaining({ name: "ProviderFault", code, message: code });
+}
+
+function expectNoLocalValues(text: string) {
+  for (const value of Object.values(local)) expect(text).not.toContain(value);
+}
+
+describe("outbound learner profile", () => {
+  it("projects only catalog IDs, mastery levels and application vocabulary", () => {
+    expect(projectKnowledge(profile)).toStrictEqual(expectedProfile.knowledge);
+    expect(projectSafeProfile(profile)).toStrictEqual(expectedProfile);
+    expect(projectSafeProfile({ schemaVersion: 1, knowledge: [] })).toStrictEqual({ knowledge: [] });
+    expectNoLocalValues(JSON.stringify(projectSafeProfile(profile)));
+  });
+
+  it("supports IDs from an explicitly supplied source pack", () => {
+    const concepts = [{ id: "color-mixing", label: "Color mixing", aliases: ["Mixing"] }];
+    const customProfile = {
+      schemaVersion: 1 as const,
+      knowledge: [{ conceptId: "color-mixing", mastery: { level: "unknown" as const, confidence: 0, evidence: [] } }],
+    };
+    const knowledge = [{ conceptId: "color-mixing", level: "unknown" }];
+    expect(projectKnowledge(customProfile, concepts)).toStrictEqual(knowledge);
+    expect(projectSafeProfile(customProfile, concepts)).toStrictEqual({ knowledge });
+  });
+
+  it.each([local.notePath, local.slug])("refuses a non-catalog concept ID %s", (conceptId) => {
+    const unknown = { ...profile, knowledge: [{ ...profile.knowledge[0], conceptId }] };
+    expect(() => projectKnowledge(unknown)).toThrow(fault("INVALID_PROVIDER_INPUT"));
+    expect(() => projectSafeProfile(unknown)).toThrow(fault("INVALID_PROVIDER_INPUT"));
+  });
+
+  it.each([
+    { knowledge: [{ ...profile.knowledge[0], mastery: { ...profile.knowledge[0].mastery, level: local.prose } }] },
+    { context: { ...profile.context, projectKind: local.alias } },
+    { context: { ...profile.context, stack: [local.slug] } },
+    { context: { ...profile.context, infra: [local.slug] } },
+  ])("refuses runtime values outside the mastery and context vocabularies", (overrides) => {
+    expect(() => projectSafeProfile({ ...profile, ...overrides } as LearnerProfile))
+      .toThrow(fault("INVALID_PROVIDER_INPUT"));
+  });
+});
+
+const reply = '{"ok":true}';
+const model = "fixture-model";
+const capabilities = {
+  flags: [
+    "--model", "--skip-git-repo-check", "--sandbox", "--ephemeral", "--ignore-user-config",
+    "--ignore-rules", "--strict-config", "--output-last-message", "-c",
+  ],
+  approvalPolicies: ["never"], sandboxModes: ["read-only"], noTools: true,
+  configOverrides: CODEX_CONFIG_OVERRIDES,
+};
+
+function outlineRequest(input: ProviderRequest["input"], repairPath?: readonly (string | number)[]) {
+  return {
+    stage: "outline", promptVersion: 1, input,
+    ...(repairPath && { repair: { issues: [{ code: "INVALID_TYPE" as const, path: repairPath }] } }),
+  } satisfies ProviderRequest;
+}
+
+function observeTransport(kind: "http" | "codex", options: { hasVault?: boolean; shareProfile?: boolean }) {
+  const driver = vi.fn<CodexProcessDriver>(async (spawn) => {
+    await writeFile(join(spawn.cwd, "last-message.txt"), reply);
+    return { exitCode: 0 };
+  });
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({
+    choices: [{ finish_reason: "stop", message: { role: "assistant", content: reply } }],
+  }));
+  const create = () => kind === "http"
+    ? createHttpProvider({ baseUrl: "https://study.invalid/v1", model, fetch, ...options })
+    : createCodexProvider({ executable: "/synthetic/bin/codex", model, driver, capabilities, ...options });
+  return {
+    send: async (request: ProviderRequest) => create().generate(request),
+    expectNoCalls() {
+      expect(fetch).not.toHaveBeenCalled();
+      expect(driver).not.toHaveBeenCalled();
+    },
+    expectRequest(request: ReturnType<typeof outlineRequest>) {
+      if (kind === "http") {
+        expect(fetch).toHaveBeenCalledTimes(1);
+        const [[url, init]] = fetch.mock.calls;
+        const body = JSON.parse(String(init?.body));
+        expect(body.messages.filter((message: { role: string }) => message.role === "user"))
+          .toStrictEqual([{ role: "user", content: canonicalJson(request) }]);
+        expectNoLocalValues(JSON.stringify([String(url), Object.fromEntries(new Headers(init?.headers)), body]));
+      } else {
+        expect(driver).toHaveBeenCalledTimes(1);
+        const [[spawn]] = driver.mock.calls;
+        expect(spawn.stdin).toBe(canonicalJson(request));
+        expectNoLocalValues(JSON.stringify(spawn));
+      }
+    },
+  };
+}
+
+describe.each(["http", "codex"] as const)("%s vault consent", (kind) => {
+  it.each([{}, { shareProfile: false }])("calls no transport without explicit sharing consent", async (options) => {
+    const transport = observeTransport(kind, { hasVault: true, ...options });
+    await expect(transport.send(outlineRequest(projectSafeProfile(profile))))
+      .rejects.toThrow(fault("PROFILE_CONSENT_REQUIRED"));
+    transport.expectNoCalls();
+  });
+
+  it.each([
+    ["local profile", profile],
+    ["unprojected knowledge", { knowledge: profile.knowledge }],
+    ["local context", { ...expectedProfile, context: profile.context }],
+    ["nested evidence", { ...expectedProfile, extra: { evidence: profile.knowledge[0].mastery.evidence } }],
+    ["freeform note", { ...expectedProfile, note: local.prose }],
+    ["unknown slug", { knowledge: [{ conceptId: local.slug, level: "partial" }] }],
+    ["non-catalog vocabulary", { ...expectedProfile, context: { ...expectedProfile.context, stack: [local.slug] } }],
+  ] as const)("rejects %s before calling the transport even with consent", async (_label, input) => {
+    const transport = observeTransport(kind, { hasVault: true, shareProfile: true });
+    await expect(transport.send(outlineRequest(input))).rejects.toThrow(fault("INVALID_PROVIDER_INPUT"));
+    transport.expectNoCalls();
+  });
+
+  it("rejects a private slug in the repair path before calling the transport", async () => {
+    const transport = observeTransport(kind, { hasVault: true, shareProfile: true });
+    const request = outlineRequest(projectSafeProfile(profile), [local.slug]);
+    await expect(transport.send(request)).rejects.toThrow(fault("INVALID_PROVIDER_INPUT"));
+    transport.expectNoCalls();
+  });
+
+  it.each([
+    ["initial", undefined], ["repair", ["sections", 0]],
+  ] as const)("sends the exact projected %s request once when sharing has consent", async (_label, path) => {
+    const transport = observeTransport(kind, { hasVault: true, shareProfile: true });
+    await expect(transport.send(outlineRequest(projectSafeProfile(profile), path))).resolves.toBe(reply);
+    transport.expectRequest(outlineRequest(expectedProfile, path));
+  });
+
+  it("accepts an ordinary request without a vault", async () => {
+    const transport = observeTransport(kind, { hasVault: false });
+    const request = outlineRequest({ topic: "Public lesson on MSA" });
+    await expect(transport.send(request)).resolves.toBe(reply);
+    transport.expectRequest(request);
+  });
+});
+
+it("uses the same profile projection in a mock outline without a consent flag", async () => {
+  const request = outlineRequest({
+    topic: "MSA", caps: { chapters: 1, sectionsPerChapter: 1 },
+    concepts: [{ id: "rest", label: "REST" }],
+    objectives: [{ id: "identify-rest", conceptIds: ["rest"] }],
+    ...projectSafeProfile(profile),
+  });
+  const text = await createMockProvider().generate(request);
+  const section = OutlineProposalSchema.parse(JSON.parse(text)).chapters[0].sections[0];
+  expect(section.conceptId).toBe("rest");
+  expect(section.activity).toContain("docker");
+  expectNoLocalValues(text);
+});
+
+it("requires run consent before sending projected outline, draft and assessment inputs", async () => {
+  const outRoot = await mkdtemp(join(tmpdir(), "study-builder-s13-"));
+  const vault = fileURLToPath(new URL("../fixtures/vault-backend-student", import.meta.url));
+  const mock = createMockProvider();
+  const sent: ProviderRequest[] = [];
+  const fetch: typeof globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    const request = JSON.parse(body.messages[0].content) as ProviderRequest;
+    sent.push(request);
+    return Response.json({ choices: [{ message: { content: await mock.generate(request) } }] });
+  };
+  const adapter = createHttpProvider({ fetch, baseUrl: "https://study.invalid", model, hasVault: true, shareProfile: true });
+  const { projectKind, stack, infra, supportingNotes } = profile.context;
+  const options = {
+    topic: "msa", vault, out: join(outRoot, "book"), caps: { chapters: 1, sectionsPerChapter: 1 },
+    profile: {
+      schemaVersion: 1 as const,
+      knowledge: [{ conceptId: "rest", mastery: profile.knowledge[0].mastery }],
+      context: { projectKind, stack, infra, supportingNotes },
+    },
+  };
+  try {
+    // Even an injected live adapter under the pipeline's default mock selector needs consent.
+    await expect(runCurriculumPipeline(options, adapter)).rejects.toThrow(fault("PROFILE_CONSENT_REQUIRED"));
+    const explicit = { ...options, provider: { kind: "http" as const, model } };
+    await expect(runTextbookPipeline(explicit, adapter)).rejects.toThrow(fault("PROFILE_CONSENT_REQUIRED"));
+
+    // A caller can also assemble stages directly, or decorate a provider before injection.
+    const unscoped = createHttpProvider({ fetch, baseUrl: "https://study.invalid", model });
+    const wrapped = { generate: (request: ProviderRequest) => unscoped.generate(structuredClone(request)) };
+    const input = await prepareStudyInput({ topic: "msa" });
+    await expect(runCheckpointStages({ out: join(outRoot, "stages"), topic: "msa" },
+      createFoundationStages(input, wrapped, { profile: options.profile }),
+    )).rejects.toMatchObject({ code: "PROFILE_CONSENT_REQUIRED" });
+
+    const contaminated = { generate: (request: ProviderRequest) =>
+      unscoped.generate({ ...request, input: { noteBody: local.prose } }) };
+    await expect(runCurriculumPipeline({
+      ...explicit, out: join(outRoot, "invalid"), shareProfile: true,
+    }, contaminated)).rejects.toMatchObject({ code: "INVALID_PROVIDER_INPUT" });
+    expect(sent).toHaveLength(0);
+
+    const result = await runTextbookPipeline({ ...explicit, shareProfile: true }, adapter);
+    expect(sent.map(({ stage }) => stage)).toEqual(["outline", "draft", "assess"]);
+    expect(sent[0].input).toMatchObject(expectedProfile);
+    expectNoLocalValues(JSON.stringify(sent));
+    expect(JSON.stringify(result.outputs.get("profile"))).toContain(local.notePath);
+  } finally {
+    await rm(outRoot, { recursive: true, force: true });
+  }
 });
